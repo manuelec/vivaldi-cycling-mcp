@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/manuelec/vivaldi-cycling-mcp/security/advisories/new
+    about: Please report security flaws, XXE/ReDoS bypasses, or privacy issues privately rather than in a public issue.
+  - name: Documentation
+    url: https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/README.md
+    about: Architecture, formulas, science references, and standards decisions.

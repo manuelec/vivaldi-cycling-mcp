@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Vivaldi Cycling">
+  <title>Vivaldi Cycling</title>
+  <rect x="26" y="26" width="204" height="204" rx="44" fill="#0B0F19" stroke="#D1FF1A" stroke-width="6"/>
+  <path d="M46 178 H210" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+  <path d="M50 176 L92 128 L124 148 L164 84 L206 176" fill="none" stroke="#F8FAFC" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M74 110 L108 176 L146 92" fill="none" stroke="#D1FF1A" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="164" cy="84" r="10" fill="#D1FF1A" stroke="#0B0F19" stroke-width="4"/>
+  <circle cx="146" cy="92" r="6" fill="#0B0F19" stroke="#D1FF1A" stroke-width="4"/>
+</svg>

@@ -1,0 +1,24 @@
+Vivaldi Cycling MCP
+Copyright 2026 Vivaldi Cycling (Manuele Caddeo)
+
+This product includes software developed by Vivaldi Cycling (Manuele Caddeo)
+and contributors to the Vivaldi Cycling MCP repository.
+
+1. Open-Source License (Apache License 2.0)
+   All repository contents, including src/, schemas/, skills/, rules/, scripts/,
+   tests/, assets/, knowledge/, manifests, and documentation, are licensed under
+   the Apache License, Version 2.0. See LICENSE for the full text.
+
+2. Trademarks and Separate Hosted Service (Apache-2.0 Section 6)
+   - Trademarks: The Apache License 2.0 does not grant permission to use the
+     trade names, trademarks, service marks, or product names of "Vivaldi
+     Cycling", except for reasonable and customary use in describing the origin
+     of the work and reproducing this NOTICE file.
+   - Hosted service operations: Infrastructure, custom domains, and uptime for
+     https://mcp.vivaldi-cycling.app and https://vivaldi-cycling.app are
+     operated separately and are not covered by this repository license.
+
+3. Third-Party Independence
+   - No external activity-platform scraping, API credentials, activity streams,
+     or account data are included in or queried by this repository.
+   - No raw third-party GPX files are redistributed.

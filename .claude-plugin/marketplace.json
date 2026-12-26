@@ -1,0 +1,31 @@
+{
+  "name": "vivaldi-cycling-marketplace",
+  "owner": {
+    "name": "Vivaldi Cycling",
+    "url": "https://vivaldi-cycling.app"
+  },
+  "metadata": {
+    "description": "Official Vivaldi Cycling public stateless cycling physics and periodized training plan plugins.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "vivaldi-cycling",
+      "source": "./",
+      "description": "Free, stateless cycling physics, W-prime climb pacing, GPX route analysis, endurance fueling, physiology calculators, and periodized training plans.",
+      "version": "1.0.0",
+      "license": "Apache-2.0",
+      "homepage": "https://vivaldi-cycling.app",
+      "repository": "https://github.com/manuelec/vivaldi-cycling-mcp",
+      "category": "sports-science",
+      "keywords": [
+        "cycling",
+        "pacing",
+        "gpx",
+        "fueling",
+        "physiology",
+        "training-plan"
+      ]
+    }
+  ]
+}

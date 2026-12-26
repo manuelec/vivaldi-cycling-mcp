@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a calculation bug, schema mismatch, GPX parsing issue, or protocol defect.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue. **Do not include personal names, emails, or home-address coordinates in GPX snippets or payloads.** For security vulnerabilities, use the [private security advisory form](https://github.com/manuelec/vivaldi-cycling-mcp/security/advisories/new) instead.
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Affected tool or area
+      options:
+        - optimize_climb_pacing
+        - analyze_route_gpx
+        - calculate_fueling_plan
+        - calculate_cycling_physiology
+        - generate_training_plan
+        - MCP HTTP handler / security / edge
+        - Agent skills / docs / manifests
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: MCP protocol era / runtime
+      options:
+        - 2026-07-28 (modern stateless)
+        - 2025-11-25 (legacy initialize)
+        - Direct TypeScript / Node.js call
+        - Not sure
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducible input (anonymized JSON or synthetic GPX)
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: actual_vs_expected
+    attributes:
+      label: Actual vs expected behavior
+      description: Include the returned JSON fields, error code (`-32602`, `isError`, HTTP status), or scientific discrepancy.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Client and versions
+      placeholder: "e.g., Claude Desktop / Codex / Gemini CLI, Node v22.23.5, commit SHA"

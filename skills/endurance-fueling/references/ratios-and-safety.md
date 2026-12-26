@@ -1,0 +1,25 @@
+# Fueling Ratios, Conversions, Bounds, and Error Recovery
+
+## Imperial to Metric Conversions
+
+| Quantity | Formula |
+| --- | --- |
+| Mass | `lb * 0.453592 = kg` |
+| Temperature | `(°F - 32) * 5/9 = °C` |
+| Elevation | `ft * 0.3048 = m` |
+| Fluid volume | `fl oz * 29.5735 = mL` (`qt * 0.946353 = L`) |
+
+## Carbohydrate Ratio Cutoffs
+
+| Target CHO (`g/h`) | `glucoseFructoseRatio` | Note |
+| --- | --- | --- |
+| `0` (`< 45 min`, `IF < 0.70`) | `"none"` | Water only; optional mouth rinse |
+| `1 - 50` | `"1:0"` | Single-source glucose or maltodextrin |
+| `51 - 80` | `"2:1"` | Dual-transporter onset margin below ~60 g/h SGLT1 saturation |
+| `81 - 120` | `"1:0.8"` | High-oxidation blend; requires prior gut training |
+
+## Parameter Bounds and Debugging Loop
+
+1. **Unknown-key error (`-32602`):** Inspect the allowed keys returned by the tool (e.g., `tempC` not `temperatureC`, `sweatRateLPerH` not `sweatRate`, `choToleranceGPerH` not `carbTolerance`) and retry once.
+2. **Range / `isError: true` errors:** Confirm `durationMinutes` (`15-1440`), `weightKg` (`35-160`), `choToleranceGPerH` (`30-120`), `intensityFactor` (`0.4-1.2`), `tempC` (`-15` to `45`), `humidityPct` (`0-100`), `altitudeM` (`0-4500`), `sweatRateLPerH` (`0.25-3.0`), `sweatSodiumMgPerL` (`300-2000`).
+3. **High `giDistressRisk` (`>= 60`):** Suggest lowering CHO intake by `10-15 g/h`, taking smaller frequent sips/bites, cooling strategies, and testing in training before race day.

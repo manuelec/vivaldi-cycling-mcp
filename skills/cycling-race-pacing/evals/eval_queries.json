@@ -1,0 +1,22 @@
+[
+  { "query": "How hard should I pace a 14 km climb gaining 980 m starting at 1,100 m with 260 W FTP and 72 kg?", "should_trigger": true },
+  { "query": "A quanti watt salgo il Passo Giau da Selva di Cadore se ho 275 W di FTP e peso 69 kg?", "should_trigger": true },
+  { "query": "Here is my route.gpx file. Can you break down the climbs and target power for a race effort?", "should_trigger": true },
+  { "query": "Quanto tempo risparmio su una salita di 10 km all'8% passando da una bici endurance a una aero da 6.8 kg?", "should_trigger": true },
+  { "query": "I have a 100-mile hill climb with 6,000 ft of climbing, 180 lb rider, 80°F and a 12 mph headwind. Plan my pacing.", "should_trigger": true },
+  { "query": "Quanto incide la scia in gruppo su un tratto vallonato da 25 km al 1% rispetto ad andare da solo?", "should_trigger": true },
+  { "query": "Can I finish Alpe d'Huez under 55 minutes at 70 kg, and what W' reserve would remain?", "should_trigger": true },
+  { "query": "Analizzami questo profilo altimetrico: 0 km 300 m, 5 km 450 m, 12 km 1080 m.", "should_trigger": true },
+  { "query": "Check how much slower chipseal tarmac is than smooth tarmac for my mountain pass climb.", "should_trigger": true },
+  { "query": "What target power should I hold on two back-to-back climbs separated by a 15 km valley?", "should_trigger": true },
+  { "query": "Build me a 6-week polarized training plan for 8 hours a week.", "should_trigger": false },
+  { "query": "Fammi una tabella di allenamento di 4 settimane con 75 minuti max in settimana.", "should_trigger": false },
+  { "query": "What should I eat and drink during a 5-hour ride in 30°C heat?", "should_trigger": false },
+  { "query": "Quanti grammi di carboidrati e sodio mi servono per 4 ore in bici?", "should_trigger": false },
+  { "query": "When is the next spring charity ride registration deadline?", "should_trigger": false },
+  { "query": "Quali eventi ciclistici di club ci sono in Toscana il prossimo weekend?", "should_trigger": false },
+  { "query": "I feel chest pain and dizziness after climbing hard. Should I ride tomorrow?", "should_trigger": false },
+  { "query": "How should I pace a 10K road running race in 40 minutes?", "should_trigger": false },
+  { "query": "Who won the 2024 Tour de France stage on the Galibier?", "should_trigger": false },
+  { "query": "Fix a TypeScript error in src/physics.ts where Newton-Raphson returns NaN.", "should_trigger": false }
+]

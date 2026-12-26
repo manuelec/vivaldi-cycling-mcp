@@ -1,0 +1,658 @@
+/**
+ * Pure-TS Dual-Era Stateless Streamable HTTP MCP JSON-RPC 2.0 handler.
+ *
+ * Supports BOTH:
+ * - Modern era: MCP `2026-07-28` (`server/discover`, required `_meta` envelope,
+ *   `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, error codes `-32020`,
+ *   `-32021`, `-32022`, `ttlMs`, `cacheScope`, `resultType: "complete"`,
+ *   notifications -> HTTP 202 empty).
+ * - Legacy era: MCP `2025-11-25` (`initialize`, `notifications/initialized`,
+ *   `tools/list`, `tools/call` — strictly omits `resultType`, `ttlMs`, `cacheScope`).
+ *
+ * Never emits retired error codes `-32002` or `-32042`.
+ */
+
+import {
+  CACHE_TTL_DISCOVER_MS,
+  CACHE_TTL_TOOLS_LIST_MS,
+  MCP_PROTOCOL_LEGACY,
+  MCP_PROTOCOL_MODERN,
+  SERVER_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from "./types.ts";
+import {
+  executeToolCall,
+  getToolsForSurface,
+  InvalidParamsError,
+  isToolAllowedOnSurface,
+  type McpSurface,
+} from "./tools.ts";
+import { clipDiagnosticSample } from "./security.ts";
+
+const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
+const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
+const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
+
+function getSurfaceMetadata(surface: McpSurface): { name: string; instructions: string } {
+  if (surface === "physics") {
+    return {
+      name: "vivaldi-cycling-physics",
+      instructions:
+        "Stateless deterministic cycling physics and training engine: W'-aware climb pacing, GPX or elevation-profile route analysis, fueling & hydration plans, physiology/power calculators, and Coggan/Friel periodized training plans. Evergreen scientific model; zero user data is stored.",
+    };
+  }
+  if (surface === "training") {
+    return {
+      name: "vivaldi-cycling-training-plan",
+      instructions:
+        "Standalone stateless deterministic cycling training plan engine: structured Coggan-normalized interval blocks, 1-12 week periodization, readiness/fatigue deloads, hard weekday duration caps, cross-week HIT spacing, and Banister/Coggan PMC simulation. Zero user data is stored.",
+    };
+  }
+  return {
+    name: "vivaldi-cycling-physics",
+    instructions:
+      "Stateless deterministic cycling physics and training engine: W'-aware climb pacing, GPX or elevation-profile route analysis, fueling & hydration plans, physiology/power calculators, and Coggan/Friel periodized training plans. Evergreen scientific model; zero user data is stored.",
+  };
+}
+
+export interface McpHandleInput {
+  body: unknown;
+  headers: Headers;
+  surface?: McpSurface;
+}
+
+export interface McpHandleOutput {
+  status: number;
+  body: Record<string, unknown> | null;
+  meta: {
+    tool: string | null;
+    era: "2026-07-28" | "2025-11-25" | "unknown";
+    method: string | null;
+    isError: boolean;
+  };
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function rpcError(
+  id: string | number | null,
+  code: number,
+  message: string,
+  data?: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: data ? { code, message, data } : { code, message },
+  };
+}
+
+function rpcResult(
+  id: string | number | null,
+  result: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    jsonrpc: "2.0",
+    id,
+    result,
+  };
+}
+
+/**
+ * Helper for spec-compliant `-32021` (MissingRequiredClientCapability) responses.
+ * Exported so callers/extensions can emit the exact reserved 2026-07-28 code.
+ */
+export function buildMissingCapabilityError(
+  id: string | number | null,
+  requiredCapabilities: string[],
+): Record<string, unknown> {
+  return rpcError(
+    id,
+    -32021,
+    `Missing required client capabilities: ${requiredCapabilities.join(", ")}.`,
+    { requiredCapabilities },
+  );
+}
+
+function isLegacyHandshakeMethod(method: string): boolean {
+  return (
+    method === "initialize" ||
+    method === "notifications/initialized" ||
+    method === "ping"
+  );
+}
+
+export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
+  const { body, headers, surface = "physics" } = input;
+  const surfaceMeta = getSurfaceMetadata(surface);
+
+  if (!isRecord(body) || body.jsonrpc !== "2.0" || typeof body.method !== "string") {
+    return {
+      status: 400,
+      body: rpcError(null, -32600, "Invalid Request: expected JSON-RPC 2.0 object with string 'method'."),
+      meta: { tool: null, era: "unknown", method: null, isError: true },
+    };
+  }
+
+  const method = body.method;
+  const hasId = Object.prototype.hasOwnProperty.call(body, "id") && body.id !== undefined;
+  if (
+    hasId &&
+    body.id !== null &&
+    typeof body.id !== "string" &&
+    (typeof body.id !== "number" || !Number.isFinite(body.id))
+  ) {
+    return {
+      status: 400,
+      body: rpcError(
+        null,
+        -32600,
+        "Invalid Request: JSON-RPC 'id' must be a string, finite number, or null.",
+      ),
+      meta: { tool: null, era: "unknown", method, isError: true },
+    };
+  }
+  const id: string | number | null = hasId ? (body.id as string | number | null) : null;
+  const isNotification = !hasId;
+  const headerVersion = headers.get("mcp-protocol-version")?.trim() || null;
+  const headerMethod = headers.get("mcp-method")?.trim() || null;
+  const headerName = headers.get("mcp-name")?.trim() || null;
+
+  // Reject clearly unsupported protocol version headers with -32022
+  if (headerVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(headerVersion)) {
+    return {
+      status: 400,
+      body: rpcError(
+        id,
+        -32022,
+        `Unsupported MCP protocol version '${clipDiagnosticSample(headerVersion)}'.`,
+        { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
+      ),
+      meta: { tool: null, era: "unknown", method, isError: true },
+    };
+  }
+
+  const hasParams = Object.prototype.hasOwnProperty.call(body, "params") && body.params !== undefined;
+  if (hasParams && !isRecord(body.params)) {
+    return {
+      status: 400,
+      body: rpcError(id, -32602, "Invalid params: expected a JSON object or omitted 'params'."),
+      meta: { tool: null, era: "unknown", method, isError: true },
+    };
+  }
+  const params = hasParams ? (body.params as Record<string, unknown>) : {};
+  const metaEnvelope = isRecord(params._meta) ? params._meta : null;
+  const metaVersion =
+    metaEnvelope && typeof metaEnvelope[META_PROTOCOL_VERSION] === "string"
+      ? String(metaEnvelope[META_PROTOCOL_VERSION]).trim()
+      : null;
+
+  // Notifications without id -> 202 Accepted (empty body), after checking Mcp-Method/Mcp-Name if supplied
+  if (isNotification) {
+    const era: "2026-07-28" | "2025-11-25" =
+      headerVersion === MCP_PROTOCOL_MODERN || metaVersion === MCP_PROTOCOL_MODERN
+        ? "2026-07-28"
+        : "2025-11-25";
+    if (headerMethod && headerMethod !== method) {
+      return {
+        status: 400,
+        body: rpcError(
+          null,
+          -32020,
+          `HeaderMismatch: 'Mcp-Method' header ('${clipDiagnosticSample(headerMethod)}') must match JSON-RPC method ('${clipDiagnosticSample(method)}').`,
+        ),
+        meta: { tool: null, era, method, isError: true },
+      };
+    }
+    if (headerName) {
+      const notifName = typeof params.name === "string" ? params.name : null;
+      if (notifName !== headerName) {
+        return {
+          status: 400,
+          body: rpcError(
+            null,
+            -32020,
+            `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(headerName)}') must match notification name ('${clipDiagnosticSample(notifName ?? "")}').`,
+          ),
+          meta: { tool: null, era, method, isError: true },
+        };
+      }
+    }
+    return {
+      status: 202,
+      body: null,
+      meta: { tool: null, era, method, isError: false },
+    };
+  }
+
+  // Reject server/discover on legacy 2025-11-25 protocol version
+  if (
+    method === "server/discover" &&
+    (headerVersion === MCP_PROTOCOL_LEGACY || metaVersion === MCP_PROTOCOL_LEGACY)
+  ) {
+    return {
+      status: 400,
+      body: rpcError(
+        id,
+        -32022,
+        `Method 'server/discover' is not supported under protocol version '${MCP_PROTOCOL_LEGACY}'. Use 'initialize' or '${MCP_PROTOCOL_MODERN}'.`,
+        { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
+      ),
+      meta: { tool: null, era: "2025-11-25", method, isError: true },
+    };
+  }
+
+  // Reject mixed-era headers/meta when caller explicitly selects legacy 2025-11-25
+  if (headerVersion === MCP_PROTOCOL_LEGACY) {
+    if (metaVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(metaVersion)) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32022,
+          `Unsupported protocol version '${clipDiagnosticSample(metaVersion)}' in params._meta.`,
+          { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
+        ),
+        meta: { tool: null, era: "2025-11-25", method, isError: true },
+      };
+    }
+    if (metaVersion && metaVersion !== headerVersion) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: MCP-Protocol-Version '${headerVersion}' does not match _meta protocolVersion '${clipDiagnosticSample(metaVersion)}'.`,
+        ),
+        meta: { tool: null, era: "2025-11-25", method, isError: true },
+      };
+    }
+    if (headerMethod || headerName) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: 'Mcp-Method' and 'Mcp-Name' headers cannot be combined with legacy protocol version '${MCP_PROTOCOL_LEGACY}'.`,
+        ),
+        meta: { tool: null, era: "2025-11-25", method, isError: true },
+      };
+    }
+  }
+
+  // Determine protocol era
+  const isModernRequest =
+    headerVersion === MCP_PROTOCOL_MODERN ||
+    (headerVersion !== MCP_PROTOCOL_LEGACY &&
+      (metaVersion === MCP_PROTOCOL_MODERN ||
+        method === "server/discover" ||
+        Boolean(headerMethod)));
+
+  // Enforce MCP-Protocol-Version, _meta consistency, Mcp-Method matching, and reject stray Mcp-Name on modern ping/initialize/notifications-like handshake calls
+  if (isModernRequest && isLegacyHandshakeMethod(method)) {
+    if (!headerVersion) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `Missing required 'MCP-Protocol-Version' header (expected '${MCP_PROTOCOL_MODERN}').`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+    if (metaVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(metaVersion)) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32022,
+          `Unsupported protocol version '${clipDiagnosticSample(metaVersion)}' in params._meta.`,
+          { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+    if (metaVersion && metaVersion !== headerVersion) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: MCP-Protocol-Version '${clipDiagnosticSample(headerVersion)}' does not match _meta protocolVersion '${clipDiagnosticSample(metaVersion)}'.`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+    if (!headerMethod || headerMethod !== method) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: 'Mcp-Method' header ('${clipDiagnosticSample(headerMethod ?? "")}') must match JSON-RPC method ('${clipDiagnosticSample(method)}').`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+    if (headerName) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: unexpected 'Mcp-Name' header on non-named method '${clipDiagnosticSample(method)}'.`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+  }
+
+  // ========================================================================
+  // MODERN ERA: 2026-07-28
+  // ========================================================================
+  if (isModernRequest && !isLegacyHandshakeMethod(method)) {
+    // 1. Check MCP-Protocol-Version header (SEP-2243 -> -32020)
+    if (!headerVersion) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `Missing required 'MCP-Protocol-Version' header (expected '${MCP_PROTOCOL_MODERN}').`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+
+    // 2. Check _meta version compatibility (-32022)
+    if (metaVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(metaVersion)) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32022,
+          `Unsupported protocol version '${clipDiagnosticSample(metaVersion)}' in params._meta.`,
+          { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+    if (metaVersion && metaVersion !== headerVersion) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: MCP-Protocol-Version '${clipDiagnosticSample(headerVersion)}' does not match _meta protocolVersion '${clipDiagnosticSample(metaVersion)}'.`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+
+    // 3. Check Mcp-Method header matches body.method (-32020)
+    if (!headerMethod || headerMethod !== method) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: 'Mcp-Method' header ('${clipDiagnosticSample(headerMethod ?? "")}') must match JSON-RPC method ('${clipDiagnosticSample(method)}').`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+
+    // Reject stray Mcp-Name on non-named methods (everything except tools/call)
+    if (method !== "tools/call" && headerName) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32020,
+          `HeaderMismatch: unexpected 'Mcp-Name' header on non-named method '${clipDiagnosticSample(method)}'.`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+
+    // 4. Check required per-request _meta fields (-32602 per 2026-07-28 spec)
+    if (!metaEnvelope) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32602,
+          `Missing required 'params._meta' containing '${META_PROTOCOL_VERSION}' and '${META_CLIENT_CAPABILITIES}'.`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+    if (!metaVersion) {
+      return {
+        status: 400,
+        body: rpcError(id, -32602, `Missing required '_meta["${META_PROTOCOL_VERSION}"]'.`),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+    if (!isRecord(metaEnvelope[META_CLIENT_CAPABILITIES])) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32602,
+          `Missing required object '_meta["${META_CLIENT_CAPABILITIES}"]' (use {} if none).`,
+        ),
+        meta: { tool: null, era: "2026-07-28", method, isError: true },
+      };
+    }
+
+    const serverMeta = {
+      [META_SERVER_INFO]: { name: surfaceMeta.name, version: SERVER_VERSION },
+    };
+
+    if (method === "server/discover") {
+      return {
+        status: 200,
+        body: rpcResult(id, {
+          resultType: "complete",
+          supportedVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
+          capabilities: { tools: { listChanged: false } },
+          instructions: surfaceMeta.instructions,
+          ttlMs: CACHE_TTL_DISCOVER_MS,
+          cacheScope: "public",
+          _meta: serverMeta,
+        }),
+        meta: { tool: null, era: "2026-07-28", method, isError: false },
+      };
+    }
+
+    if (method === "tools/list") {
+      return {
+        status: 200,
+        body: rpcResult(id, {
+          resultType: "complete",
+          tools: getToolsForSurface(surface),
+          ttlMs: CACHE_TTL_TOOLS_LIST_MS,
+          cacheScope: "public",
+          _meta: serverMeta,
+        }),
+        meta: { tool: null, era: "2026-07-28", method, isError: false },
+      };
+    }
+
+    if (method === "tools/call") {
+      const toolName = typeof params.name === "string" ? params.name : null;
+      if (!toolName) {
+        return {
+          status: 400,
+          body: rpcError(id, -32602, "tools/call requires string 'params.name'."),
+          meta: { tool: null, era: "2026-07-28", method, isError: true },
+        };
+      }
+      if (!headerName || headerName !== toolName) {
+        return {
+          status: 400,
+          body: rpcError(
+            id,
+            -32020,
+            `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(headerName ?? "")}') must match tool name ('${clipDiagnosticSample(toolName)}').`,
+          ),
+          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+        };
+      }
+      if (!isToolAllowedOnSurface(toolName, surface)) {
+        return {
+          status: 400,
+          body: rpcError(
+            id,
+            -32602,
+            `Tool '${clipDiagnosticSample(toolName)}' is not exposed on MCP surface '${surface}'.`,
+          ),
+          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+        };
+      }
+
+      try {
+        const res = executeToolCall(toolName, params.arguments);
+        return {
+          status: 200,
+          body: rpcResult(id, {
+            resultType: "complete",
+            structuredContent: res.structuredContent,
+            content: res.content,
+            isError: res.isError,
+            _meta: serverMeta,
+          }),
+          meta: { tool: toolName, era: "2026-07-28", method, isError: res.isError },
+        };
+      } catch (err) {
+        if (err instanceof InvalidParamsError) {
+          return {
+            status: 400,
+            body: rpcError(id, -32602, err.message),
+            meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+          };
+        }
+        return {
+          status: 500,
+          body: rpcError(id, -32603, "Internal server error while executing tool."),
+          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+        };
+      }
+    }
+
+    return {
+      status: 404,
+      body: rpcError(id, -32601, `Method '${clipDiagnosticSample(method)}' is not supported.`),
+      meta: { tool: null, era: "2026-07-28", method, isError: true },
+    };
+  }
+
+  // ========================================================================
+  // LEGACY ERA: 2025-11-25 (strictly omits resultType, ttlMs, cacheScope!)
+  // ========================================================================
+  if (!isModernRequest && (headerMethod || headerName)) {
+    return {
+      status: 400,
+      body: rpcError(
+        id,
+        -32020,
+        `HeaderMismatch: 'Mcp-Method' and 'Mcp-Name' headers require 'MCP-Protocol-Version: ${MCP_PROTOCOL_MODERN}'.`,
+      ),
+      meta: { tool: null, era: "2025-11-25", method, isError: true },
+    };
+  }
+
+  if (method === "initialize") {
+    // Dual-era MCP 2026-07-28 rule: legacy handshake MUST negotiate 2025-11-25, never 2026-07-28.
+    return {
+      status: 200,
+      body: rpcResult(id, {
+        protocolVersion: MCP_PROTOCOL_LEGACY,
+        capabilities: {
+          tools: { listChanged: false },
+        },
+        serverInfo: {
+          name: surfaceMeta.name,
+          version: SERVER_VERSION,
+        },
+        instructions: surfaceMeta.instructions,
+      }),
+      meta: { tool: null, era: "2025-11-25", method, isError: false },
+    };
+  }
+
+  if (method === "ping") {
+    return {
+      status: 200,
+      body: rpcResult(id, {}),
+      meta: { tool: null, era: "2025-11-25", method, isError: false },
+    };
+  }
+
+  if (method === "tools/list") {
+    return {
+      status: 200,
+      body: rpcResult(id, {
+        tools: getToolsForSurface(surface),
+      }),
+      meta: { tool: null, era: "2025-11-25", method, isError: false },
+    };
+  }
+
+  if (method === "tools/call") {
+    const toolName = typeof params.name === "string" ? params.name : null;
+    if (!toolName) {
+      return {
+        status: 400,
+        body: rpcError(id, -32602, "tools/call requires string 'params.name'."),
+        meta: { tool: null, era: "2025-11-25", method, isError: true },
+      };
+    }
+    if (!isToolAllowedOnSurface(toolName, surface)) {
+      return {
+        status: 400,
+        body: rpcError(
+          id,
+          -32602,
+          `Tool '${clipDiagnosticSample(toolName)}' is not exposed on MCP surface '${surface}'.`,
+        ),
+        meta: { tool: toolName, era: "2025-11-25", method, isError: true },
+      };
+    }
+    try {
+      const res = executeToolCall(toolName, params.arguments);
+      return {
+        status: 200,
+        body: rpcResult(id, {
+          structuredContent: res.structuredContent,
+          content: res.content,
+          isError: res.isError,
+        }),
+        meta: { tool: toolName, era: "2025-11-25", method, isError: res.isError },
+      };
+    } catch (err) {
+      if (err instanceof InvalidParamsError) {
+        return {
+          status: 400,
+          body: rpcError(id, -32602, err.message),
+          meta: { tool: toolName, era: "2025-11-25", method, isError: true },
+        };
+      }
+      return {
+        status: 500,
+        body: rpcError(id, -32603, "Internal server error while executing tool."),
+        meta: { tool: toolName, era: "2025-11-25", method, isError: true },
+      };
+    }
+  }
+
+  return {
+    status: 404,
+    body: rpcError(id, -32601, `Method '${clipDiagnosticSample(method)}' is not supported.`),
+    meta: { tool: null, era: "2025-11-25", method, isError: true },
+  };
+}

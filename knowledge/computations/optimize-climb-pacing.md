@@ -1,0 +1,73 @@
+---
+type: Attested Computation
+title: "Optimize Climb Pacing"
+description: "Sanctioned deterministic physics and W'-balance pacing computation for one or more climbs via the optimize_climb_pacing MCP tool."
+tags: [mcp, cycling, pacing, climbs, physics]
+status: draft
+runtime: mcp-vivaldi-cycling
+parameters:
+  - { name: climbs, type: array, required: false }
+  - { name: name, type: string, required: false }
+  - { name: lengthKm, type: number, required: false }
+  - { name: gainM, type: number, required: false }
+  - { name: avgGradientPct, type: number, required: false }
+  - { name: startElevationM, type: number, required: false }
+  - { name: athlete, type: object, required: true }
+  - { name: intent, type: string, required: false }
+  - { name: environment, type: object, required: false }
+  - { name: equipment, type: object, required: false }
+  - { name: draftFactor, type: number, required: false }
+  - { name: applyAltitudePhysiology, type: boolean, required: false }
+  - { name: applyHeatPenalty, type: boolean, required: false }
+  - { name: totalDistanceKm, type: number, required: false }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-26T10:15:00Z" }
+verified:
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-26T10:15:00Z" }
+sources:
+  - id: alduchov-1996
+    resource: https://doi.org/10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2
+    title: "Alduchov & Eskridge (1996) - Improved Magnus's form approximation of saturation vapor pressure"
+  - id: wehrlin-2006
+    resource: https://doi.org/10.1007/s00421-005-0081-9
+    title: "Wehrlin & Hallén (2006) - Linear decrease in VO2max and performance with increasing altitude"
+  - id: bassett-1999
+    resource: https://doi.org/10.1097/00005768-199911000-00025
+    title: "Bassett et al. (1999) - Comparing cycling world hour records, 1967-1996"
+  - id: skiba-2012
+    resource: https://doi.org/10.1249/MSS.0b013e3182517a80
+    title: "Skiba et al. (2012) - Modeling the expenditure and reconstitution of work capacity above critical power"
+  - id: racinais-2015b
+    resource: https://doi.org/10.1249/MSS.0000000000000428
+    title: "Racinais et al. (2015b) - Effect of heat and heat acclimatization on cycling time trial performance and pacing"
+x-vivaldi-mcp-tool: optimize_climb_pacing
+x-vivaldi-surface: /physics/mcp
+---
+
+# Computation
+
+```json
+{
+  "method": "tools/call",
+  "params": {
+    "name": "optimize_climb_pacing",
+    "arguments": {
+      "athlete": { "ftpWatts": 260, "weightKg": 72 },
+      "lengthKm": 5.5,
+      "gainM": 380,
+      "startElevationM": 140
+    }
+  }
+}
+```
+
+Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
+
+Pass `environment.tempC` as ambient temperature at ride altitude and `environment.barometricPressureHpa` as QFE station pressure (omit if unsure). `totalTimeSec` equals the sum of climb times (`totalClimbTimeSec`); supply `totalDistanceKm` on multi-climb routes to also receive `estimatedNonClimbDistanceKm`, `estimatedNonClimbTimeSec`, and `estimatedTotalRouteTimeSec`. See [Road Power and Atmosphere](../concepts/road-power-and-atmosphere.md) and [W' Balance and Altitude](../concepts/w-prime-and-altitude.md).
+
+Humid air density draws on Alduchov & Eskridge (1996),[^alduchov-1996] altitude CP decrement draws on Wehrlin & Hallén (2006)[^wehrlin-2006] and Bassett et al. (1999),[^bassett-1999] W' recovery follows Skiba et al. (2012),[^skiba-2012] and heat context cites Racinais et al. (2015b).[^racinais-2015b]
+
+[^alduchov-1996]: Alduchov & Eskridge (1996), DOI 10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2
+[^wehrlin-2006]: Wehrlin & Hallén (2006), DOI 10.1007/s00421-005-0081-9
+[^bassett-1999]: Bassett et al. (1999), DOI 10.1097/00005768-199911000-00025
+[^skiba-2012]: Skiba et al. (2012), DOI 10.1249/MSS.0b013e3182517a80
+[^racinais-2015b]: Racinais et al. (2015b), DOI 10.1249/MSS.0000000000000428

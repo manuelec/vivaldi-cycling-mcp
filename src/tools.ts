@@ -1,0 +1,2023 @@
+/**
+ * Exact 5 MCP tool definitions in deterministic order (OpenAI Deep Research +
+ * Claude Connectors + Antigravity + MCP 2026-07-28 / 2025-11-25 compliant).
+ *
+ * - Single source of truth for BOTH runtime `tools/list` AND `schemas/*.schema.json`
+ *   (deep structural equality enforced by `tests/manifests_schemas.test.ts`).
+ * - Cloudflare Workers portable: zero `node:*` imports.
+ * - Every tool has: name, title, strictly factual non-injection description,
+ *   JSON Schema 2020-12 inputSchema & outputSchema (root ALWAYS type: "object"),
+ *   and ALL 4 explicit annotations + title.
+ * - Coaching interrogation workflows live ONLY in skills/*\/SKILL.md, never here.
+ * - Dual runtime return: structuredContent + serialized JSON content[0].text.
+ */
+
+import {
+  BIKE_PROFILES,
+  DRAFT_FACTOR,
+  MAX_GPX_BYTES,
+  PHYSICS_BOUNDS,
+  ROAD_SURFACE_CRR,
+  type BikeProfileKey,
+  type ClimbDetectionPreset,
+  type ClimbInput,
+  type EnvironmentInput,
+  type EquipmentInput,
+  type PacingIntent,
+  type RoadSurfaceKey,
+} from "./types.ts";
+import { optimizeClimbPacing } from "./physics.ts";
+import {
+  analyzeRouteGpx,
+  GpxSecurityError,
+  PayloadTooLargeError,
+  type ElevationProfilePointInput,
+} from "./gpxParser.ts";
+import {
+  calculateFuelingPlan,
+  type CaffeineSensitivity,
+  type FuelingScenario,
+} from "./fueling.ts";
+import { calculateCyclingPhysiology, type PhysiologyInput } from "./physiology.ts";
+import {
+  generateTrainingPlan,
+  MESOCYCLE_TYPES,
+  READINESS_STATES,
+  RIDER_PROFILES,
+  type MesocycleType,
+  type ReadinessState,
+  type RiderProfile,
+  type TrainingPlanInput,
+  type TrainingPlanMode,
+} from "./trainingPlan.ts";
+import { clipDiagnosticSample } from "./security.ts";
+
+export class InvalidParamsError extends Error {
+  readonly code = -32602;
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidParamsError";
+  }
+}
+
+export interface ToolAnnotations {
+  title: string;
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
+export interface McpToolDefinition {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  outputSchema: Record<string, unknown>;
+  annotations: ToolAnnotations;
+}
+
+export interface ToolExecutionResult {
+  structuredContent: Record<string, unknown>;
+  content: Array<{ type: "text"; text: string }>;
+  isError: boolean;
+}
+
+const READ_ONLY_ANNOTATIONS = (title: string): ToolAnnotations => ({
+  title,
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+});
+
+const SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema";
+
+const ENVIRONMENT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    tempC: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.tempC.min,
+      maximum: PHYSICS_BOUNDS.tempC.max,
+      default: 18,
+      description: "Ambient air temperature AT the ride altitude in Celsius (default 18).",
+    },
+    altitudeM: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.altitudeM.min,
+      maximum: PHYSICS_BOUNDS.altitudeM.max,
+      description: "Optional ride altitude in meters (replaces climb midpoint elevation for air density, DP optimizer, and physiology).",
+    },
+    humidityPct: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.humidityPct.min,
+      maximum: PHYSICS_BOUNDS.humidityPct.max,
+      default: 50,
+      description: "Relative humidity in percent (default 50).",
+    },
+    barometricPressureHpa: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.barometricPressureHpa.min,
+      maximum: PHYSICS_BOUNDS.barometricPressureHpa.max,
+      description: "Optional explicit station/ambient barometric pressure AT the ride altitude (QFE, not sea-level reduced QNH) in hPa. Omit to compute standard pressure at altitude automatically.",
+    },
+    windMs: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.windMs.min,
+      maximum: PHYSICS_BOUNDS.windMs.max,
+      default: 0,
+      description: "Wind speed in m/s (positive = headwind, negative = tailwind, default 0).",
+    },
+    windYawDeg: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.windYawDeg.min,
+      maximum: PHYSICS_BOUNDS.windYawDeg.max,
+      default: 0,
+      description: "Optional wind angle in degrees relative to travel direction (0 = direct headwind, default 0).",
+    },
+  },
+} as const;
+
+const EQUIPMENT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    bikeProfile: {
+      type: "string",
+      enum: Object.keys(BIKE_PROFILES),
+      default: "standard_road_hoods",
+      description: "Bike aerodynamic and weight preset (default standard_road_hoods).",
+    },
+    cdaM2: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.cdaM2.min,
+      maximum: PHYSICS_BOUNDS.cdaM2.max,
+      description: "Optional custom drag area CdA in m² (replaces bikeProfile CdA preset).",
+    },
+    roadSurface: {
+      type: "string",
+      enum: Object.keys(ROAD_SURFACE_CRR),
+      default: "standard_road_tarmac",
+      description: "Road surface preset for rolling resistance Crr (default standard_road_tarmac).",
+    },
+    crr: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.crr.min,
+      maximum: PHYSICS_BOUNDS.crr.max,
+      description: "Optional custom rolling resistance coefficient (replaces roadSurface preset).",
+    },
+    bikeMassKg: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.bikeMassKg.min,
+      maximum: PHYSICS_BOUNDS.bikeMassKg.max,
+      description: "Optional custom bike mass in kg (replaces bikeProfile mass).",
+    },
+    gearMassKg: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.gearMassKg.min,
+      maximum: PHYSICS_BOUNDS.gearMassKg.max,
+      default: 1.5,
+      description: "Helmet, shoes, kit, computer, and spares mass in kg (default 1.5).",
+    },
+    waterMassKg: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.waterMassKg.min,
+      maximum: PHYSICS_BOUNDS.waterMassKg.max,
+      default: 1.2,
+      description: "Hydration/bidon mass in kg (default 1.2).",
+    },
+    drivetrainEff: {
+      type: "number",
+      minimum: PHYSICS_BOUNDS.drivetrainEff.min,
+      maximum: PHYSICS_BOUNDS.drivetrainEff.max,
+      default: 0.97,
+      description: "Mechanical drivetrain efficiency fraction (default 0.97).",
+    },
+  },
+} as const;
+
+const ATHLETE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["ftpWatts", "weightKg"],
+  properties: {
+    ftpWatts: {
+      type: "number",
+      minimum: 50,
+      maximum: 700,
+      description: "Functional Threshold Power in watts.",
+    },
+    weightKg: {
+      type: "number",
+      minimum: 35,
+      maximum: 160,
+      description: "Rider body mass in kilograms.",
+    },
+    cpWatts: {
+      type: "number",
+      minimum: 50,
+      maximum: 750,
+      description: "Optional Critical Power in watts (defaults to round(ftpWatts / 0.95)).",
+    },
+    wPrimeJ: {
+      type: "number",
+      minimum: 5000,
+      maximum: 45000,
+      description: "Optional W' anaerobic work capacity in Joules (estimated from W/kg tier if omitted).",
+    },
+  },
+} as const;
+
+const SAFETY_DISCLAIMER_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["en", "it"],
+  properties: {
+    en: { type: "string", minLength: 1 },
+    it: { type: "string", minLength: 1 },
+  },
+} as const;
+
+const SENSITIVITY_HINT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "parameter",
+    "defaultUsed",
+    "alternativeTested",
+    "timeDeltaSec",
+    "timeDeltaPct",
+    "powerDeltaW",
+    "message",
+  ],
+  properties: {
+    parameter: { type: "string" },
+    defaultUsed: { type: "string" },
+    alternativeTested: { type: "string" },
+    timeDeltaSec: { type: "number" },
+    timeDeltaPct: { type: "number" },
+    powerDeltaW: { type: "number" },
+    message: { type: "string" },
+  },
+} as const;
+
+const EFFORT_TARGET_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "targetPowerW",
+    "targetWkg",
+    "percentFtp",
+    "percentCp",
+    "wPrimeUsageJ",
+    "wPrimeDepleteFraction",
+    "timeSeconds",
+    "timeLabel",
+  ],
+  properties: {
+    targetPowerW: { type: "number", minimum: 0 },
+    targetWkg: { type: "number", minimum: 0 },
+    percentFtp: { type: "number", minimum: 0 },
+    percentCp: { type: "number", minimum: 0 },
+    wPrimeUsageJ: { type: "number", minimum: 0 },
+    wPrimeDepleteFraction: { type: "number", minimum: 0, maximum: 1 },
+    timeSeconds: { type: "integer", minimum: 1 },
+    timeLabel: { type: "string" },
+  },
+} as const;
+
+const RESERVE_POINT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["wPrimeStartJ", "wPrimeAfterJ", "wPrimePctAfter"],
+  properties: {
+    wPrimeStartJ: { type: "number", minimum: 0 },
+    wPrimeAfterJ: { type: "number", minimum: 0 },
+    wPrimePctAfter: { type: "number", minimum: 0, maximum: 100 },
+  },
+} as const;
+
+const CLIMB_PACING_ITEM_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "index",
+    "name",
+    "lengthKm",
+    "gainM",
+    "avgGradientPct",
+    "category",
+    "startElevationM",
+    "effectiveMidAltitudeM",
+    "effectiveCpW",
+    "altitudeFactor",
+    "heatFactor",
+    "airDensityKgM3",
+    "heuristicTargetW",
+    "recommendedIntent",
+    "recommendedTargetW",
+    "recommendedTimeSec",
+    "recommendedTimeLabel",
+    "efforts",
+    "raceReserve",
+  ],
+  properties: {
+    index: { type: "integer", minimum: 1 },
+    name: { type: "string" },
+    lengthKm: { type: "number", minimum: 0 },
+    gainM: { type: "number", minimum: 0 },
+    avgGradientPct: { type: "number" },
+    category: { type: "string" },
+    startElevationM: { type: "number" },
+    effectiveMidAltitudeM: { type: "number" },
+    effectiveCpW: { type: "number", minimum: 0 },
+    altitudeFactor: { type: "number", minimum: 0, maximum: 1 },
+    heatFactor: { type: "number", minimum: 0, maximum: 1 },
+    airDensityKgM3: { type: "number", minimum: 0 },
+    heuristicTargetW: { type: "number", minimum: 0 },
+    recommendedIntent: { type: "string", enum: ["comfort", "tempo", "race", "max_effort"] },
+    recommendedTargetW: { type: "number", minimum: 0 },
+    recommendedTimeSec: { type: "integer", minimum: 1 },
+    recommendedTimeLabel: { type: "string" },
+    efforts: {
+      type: "object",
+      additionalProperties: false,
+      required: ["comfort", "tempo", "race", "max_effort"],
+      properties: {
+        comfort: EFFORT_TARGET_SCHEMA,
+        tempo: EFFORT_TARGET_SCHEMA,
+        race: EFFORT_TARGET_SCHEMA,
+        max_effort: {
+          anyOf: [EFFORT_TARGET_SCHEMA, { type: "null" }],
+        },
+      },
+    },
+    raceReserve: {
+      type: "object",
+      additionalProperties: false,
+      required: ["comfort", "tempo", "race", "max_effort"],
+      properties: {
+        comfort: RESERVE_POINT_SCHEMA,
+        tempo: RESERVE_POINT_SCHEMA,
+        race: RESERVE_POINT_SCHEMA,
+        max_effort: {
+          anyOf: [RESERVE_POINT_SCHEMA, { type: "null" }],
+        },
+      },
+    },
+  },
+} as const;
+
+const GI_DISTRESS_RISK_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["score", "level", "drivers"],
+  properties: {
+    score: { type: "number", minimum: 0, maximum: 100 },
+    level: { type: "string", enum: ["low", "moderate", "high"] },
+    drivers: { type: "array", items: { type: "string" } },
+  },
+} as const;
+
+const GLUCOSE_FRUCTOSE_RATIO_ENUM = ["none", "1:0", "2:1", "1:0.8"] as const;
+const PACING_INTENT_ENUM = ["comfort", "tempo", "race", "max_effort"] as const;
+const FUELING_SCENARIO_ENUM = ["recovery", "endurance", "tempo", "gran_fondo", "race"] as const;
+const CAFFEINE_SENSITIVITY_ENUM = ["low", "moderate", "high", "avoid"] as const;
+const PROFILE_ENUM = ["low", "active", "trained", "very_trained"] as const;
+const SEX_ENUM = ["male", "female", "other"] as const;
+
+/**
+ * Deterministic ordered list of all 5 MCP tools.
+ */
+export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
+  {
+    name: "optimize_climb_pacing",
+    title: "Optimize Climb Pacing (W' Balance)",
+    description:
+      "Computes deterministic climb power targets, durations, and post-climb W' reserve trajectories for a single climb or sequence of climbs using exact road-grade trigonometry, humid-air density at altitude, dynamic programming, and configurable bike, surface, weather, and drafting parameters.",
+    inputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: ["athlete"],
+      properties: {
+        climbs: {
+          type: "array",
+          minItems: 1,
+          maxItems: 20,
+          description: "Ordered list of climbs. Alternatively pass flat single-climb fields (lengthKm, gainM, avgGradientPct, startElevationM).",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["lengthKm", "gainM"],
+            properties: {
+              name: { type: "string", maxLength: 100 },
+              lengthKm: { type: "number", minimum: 0.1, maximum: 100 },
+              gainM: { type: "number", minimum: 10, maximum: 4500 },
+              avgGradientPct: { type: "number", minimum: 0.5, maximum: 30 },
+              startElevationM: { type: "number", minimum: 0, maximum: 4500 },
+              startKm: { type: "number", minimum: 0, maximum: 500 },
+              endKm: { type: "number", minimum: 0, maximum: 500 },
+            },
+          },
+        },
+        name: { type: "string", maxLength: 100, description: "Single-climb name when climbs array is omitted." },
+        lengthKm: { type: "number", minimum: 0.1, maximum: 100, description: "Single-climb length in km." },
+        gainM: { type: "number", minimum: 10, maximum: 4500, description: "Single-climb elevation gain in meters." },
+        avgGradientPct: { type: "number", minimum: 0.5, maximum: 30, description: "Optional single-climb average gradient (%)." },
+        startElevationM: { type: "number", minimum: 0, maximum: 4500, description: "Optional single-climb starting elevation in meters." },
+        athlete: ATHLETE_SCHEMA,
+        intent: {
+          type: "string",
+          enum: [...PACING_INTENT_ENUM],
+          default: "race",
+          description: "Selected pacing intent (default race).",
+        },
+        environment: ENVIRONMENT_SCHEMA,
+        equipment: EQUIPMENT_SCHEMA,
+        draftFactor: {
+          type: "number",
+          minimum: PHYSICS_BOUNDS.draftFactor.min,
+          maximum: PHYSICS_BOUNDS.draftFactor.max,
+          default: DRAFT_FACTOR.solo,
+          description: `Aerodynamic drafting multiplier (solo=${DRAFT_FACTOR.solo}, two_rider=${DRAFT_FACTOR.two_rider}, small_group=${DRAFT_FACTOR.small_group}, peloton=${DRAFT_FACTOR.peloton}).`,
+        },
+        applyAltitudePhysiology: {
+          type: "boolean",
+          default: true,
+          description: "Apply altitude aerobic power decrement above 300 m (default true).",
+        },
+        applyHeatPenalty: {
+          type: "boolean",
+          default: true,
+          description: "Apply heat/humidity sustainable power penalty above 24°C heat index (default true).",
+        },
+        totalDistanceKm: {
+          type: "number",
+          minimum: 0.1,
+          maximum: 600,
+          description: "Optional full route distance in km. When greater than summed climb length, used to compute estimatedNonClimbDistanceKm, estimatedNonClimbTimeSec, and estimatedTotalRouteTimeSec (totalTimeSec remains the sum of climb times).",
+        },
+      },
+    },
+    outputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "athleteSummary",
+        "intent",
+        "totalTimeSec",
+        "totalTimeLabel",
+        "climbs",
+        "assumptionsUsed",
+        "defaultsApplied",
+        "sensitivityHints",
+        "safetyDisclaimer",
+        "sourceUrl",
+      ],
+      properties: {
+        athleteSummary: {
+          type: "object",
+          additionalProperties: false,
+          required: ["ftpWatts", "cpWatts", "wPrimeJ", "weightKg", "totalMassKg", "wkg"],
+          properties: {
+            ftpWatts: { type: "number", minimum: 0 },
+            cpWatts: { type: "number", minimum: 0 },
+            wPrimeJ: { type: "number", minimum: 0 },
+            weightKg: { type: "number", minimum: 0 },
+            totalMassKg: { type: "number", minimum: 0 },
+            wkg: { type: "number", minimum: 0 },
+          },
+        },
+        intent: { type: "string", enum: [...PACING_INTENT_ENUM] },
+        totalTimeSec: {
+          type: "integer",
+          minimum: 0,
+          description: "Sum of climb durations only in seconds. Use estimatedTotalRouteTimeSec (when returned) or analyze_route_gpx.routeSummary.estimatedTotalTimeSec for full-route duration.",
+        },
+        totalTimeLabel: { type: "string" },
+        totalClimbTimeSec: {
+          type: "integer",
+          minimum: 0,
+          description: "Sum of climb durations in seconds (equals totalTimeSec).",
+        },
+        estimatedNonClimbDistanceKm: {
+          type: "number",
+          minimum: 0,
+          description: "Optional remaining non-climb distance when totalDistanceKm exceeds summed climb lengths.",
+        },
+        estimatedNonClimbTimeSec: {
+          type: "integer",
+          minimum: 0,
+          description: "Optional estimated transit time for non-climb segments in seconds.",
+        },
+        estimatedTotalRouteTimeSec: {
+          type: "integer",
+          minimum: 0,
+          description: "Optional estimated full-route time (climbs plus non-climb transit) in seconds.",
+        },
+        estimatedTotalRouteTimeLabel: {
+          type: "string",
+          description: "Optional formatted full-route duration label matching estimatedTotalRouteTimeSec.",
+        },
+        climbs: { type: "array", items: CLIMB_PACING_ITEM_SCHEMA },
+        assumptionsUsed: { type: "array", items: { type: "string" } },
+        defaultsApplied: { type: "array", items: { type: "string" } },
+        sensitivityHints: { type: "array", items: SENSITIVITY_HINT_SCHEMA },
+        safetyDisclaimer: SAFETY_DISCLAIMER_SCHEMA,
+        sourceUrl: { type: "string", format: "uri", minLength: 1 },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS("Optimize Climb Pacing (W' Balance)"),
+  },
+  {
+    name: "analyze_route_gpx",
+    title: "Analyze GPX Cycling Route",
+    description:
+      "Analyzes either an inline UTF-8 GPX 1.1 string (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or a compact elevationProfile array ({ distanceKm, elevationM }) statelessly in memory to detect climbs using canonical smoothing, compute W'-aware climb pacing and raceReserve percentages, estimate rider-specific total route time/speed/work via segment physics, and estimate fueling needs.",
+    inputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: ["athlete"],
+      properties: {
+        gpxXml: {
+          type: "string",
+          minLength: 1,
+          maxLength: MAX_GPX_BYTES,
+          description: "Raw UTF-8 GPX 1.1 XML payload (maximum 2,000,000 UTF-8 bytes; HTTP JSON-RPC body envelope cap is 3,000,000 bytes to fit JSON escaping; omit personal names or home-address waypoints). Provide exactly one of gpxXml or elevationProfile.",
+        },
+        elevationProfile: {
+          type: "array",
+          minItems: 2,
+          maxItems: 10000,
+          description: "Compact alternative to gpxXml for large routes: ordered distance/elevation samples ({ distanceKm, elevationM }). Provide exactly one of elevationProfile or gpxXml.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["distanceKm", "elevationM"],
+            properties: {
+              distanceKm: { type: "number", minimum: 0, maximum: 1000 },
+              elevationM: { type: "number", minimum: -500, maximum: 9000 },
+            },
+          },
+        },
+        athlete: ATHLETE_SCHEMA,
+        intent: {
+          type: "string",
+          enum: [...PACING_INTENT_ENUM],
+          default: "race",
+          description: "Selected pacing intent (default race).",
+        },
+        climbPreset: {
+          type: "string",
+          enum: ["major_climbs", "more_climbs"],
+          default: "more_climbs",
+          description: "Climb detection preset: more_climbs (default, min 0.3 km, matches full granfondo profiles) or major_climbs (min 2.2 km).",
+        },
+        environment: ENVIRONMENT_SCHEMA,
+        equipment: EQUIPMENT_SCHEMA,
+        draftFactor: {
+          type: "number",
+          minimum: PHYSICS_BOUNDS.draftFactor.min,
+          maximum: PHYSICS_BOUNDS.draftFactor.max,
+          default: DRAFT_FACTOR.solo,
+          description: "Aerodynamic drafting multiplier (1.00 solo, 0.75 two-rider, 0.65 small group, 0.55 peloton).",
+        },
+        applyAltitudePhysiology: {
+          type: "boolean",
+          default: true,
+          description: "Apply altitude aerobic power decrement above 300 m (default true).",
+        },
+        applyHeatPenalty: {
+          type: "boolean",
+          default: true,
+          description: "Apply heat/humidity sustainable power penalty above 24°C heat index (default true).",
+        },
+        choToleranceGPerH: {
+          type: "number",
+          minimum: 30,
+          maximum: 120,
+          description: "Optional carbohydrate gut tolerance ceiling in g/h.",
+        },
+      },
+    },
+    outputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "routeSummary",
+        "climbs",
+        "fuelingEstimate",
+        "assumptionsUsed",
+        "defaultsApplied",
+        "sensitivityHints",
+        "safetyDisclaimer",
+        "privacyNote",
+        "sourceUrl",
+      ],
+      properties: {
+        routeSummary: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "distanceKm",
+            "elevationGainM",
+            "elevationLossM",
+            "minElevationM",
+            "maxElevationM",
+            "rawPoints",
+            "analyzedPoints",
+            "downsampled",
+            "climbPreset",
+            "climbsDetected",
+            "estimatedTotalTimeSec",
+            "estimatedTotalTimeLabel",
+            "estimatedAvgSpeedKmh",
+            "estimatedWorkKj",
+          ],
+          properties: {
+            distanceKm: { type: "number", minimum: 0 },
+            elevationGainM: { type: "number", minimum: 0 },
+            elevationLossM: { type: "number", minimum: 0 },
+            minElevationM: { type: "number" },
+            maxElevationM: { type: "number" },
+            rawPoints: { type: "integer", minimum: 0 },
+            analyzedPoints: { type: "integer", minimum: 0 },
+            downsampled: { type: "boolean" },
+            climbPreset: { type: "string", enum: ["major_climbs", "more_climbs"] },
+            climbsDetected: { type: "integer", minimum: 0 },
+            estimatedTotalTimeSec: { type: "integer", minimum: 1 },
+            estimatedTotalTimeLabel: { type: "string" },
+            estimatedAvgSpeedKmh: { type: "number", minimum: 0 },
+            estimatedWorkKj: { type: "integer", minimum: 0 },
+          },
+        },
+        climbs: { type: "array", items: CLIMB_PACING_ITEM_SCHEMA },
+        fuelingEstimate: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "durationMinutes",
+            "choGPerH",
+            "totalChoG",
+            "glucoseFructoseRatio",
+            "fluidMlPerH",
+            "totalFluidL",
+            "sodiumMgPerH",
+            "giDistressRisk",
+          ],
+          properties: {
+            durationMinutes: { type: "number", minimum: 0 },
+            choGPerH: { type: "number", minimum: 0 },
+            totalChoG: { type: "number", minimum: 0 },
+            glucoseFructoseRatio: { type: "string", enum: [...GLUCOSE_FRUCTOSE_RATIO_ENUM] },
+            fluidMlPerH: { type: "number", minimum: 0 },
+            totalFluidL: { type: "number", minimum: 0 },
+            sodiumMgPerH: { type: "number", minimum: 0 },
+            giDistressRisk: GI_DISTRESS_RISK_SCHEMA,
+          },
+        },
+        assumptionsUsed: { type: "array", items: { type: "string" } },
+        defaultsApplied: { type: "array", items: { type: "string" } },
+        sensitivityHints: { type: "array", items: SENSITIVITY_HINT_SCHEMA },
+        safetyDisclaimer: SAFETY_DISCLAIMER_SCHEMA,
+        privacyNote: { type: "string" },
+        sourceUrl: { type: "string", format: "uri", minLength: 1 },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS("Analyze GPX Cycling Route"),
+  },
+  {
+    name: "calculate_fueling_plan",
+    title: "Calculate Cycling Fueling & Hydration Plan",
+    description:
+      "Calculates deterministic exogenous carbohydrate (g/h, none/1:0/2:1/1:0.8 ratio), sweat rate (L/h), hyponatremia-safe fluid targets (ml/h), sodium (mg/h), optional caffeine dosing (0 mg when avoid), GI distress risk index, and 20–30 minute intake blocks.",
+    inputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: ["durationMinutes", "weightKg"],
+      properties: {
+        durationMinutes: { type: "number", minimum: 15, maximum: 1440 },
+        intensityFactor: { type: "number", minimum: 0.4, maximum: 1.2 },
+        scenario: { type: "string", enum: [...FUELING_SCENARIO_ENUM], default: "gran_fondo" },
+        weightKg: { type: "number", minimum: 35, maximum: 160 },
+        choToleranceGPerH: { type: "number", minimum: 30, maximum: 120 },
+        tempC: { type: "number", minimum: -15, maximum: 45, default: 18 },
+        humidityPct: { type: "number", minimum: 0, maximum: 100, default: 50 },
+        altitudeM: { type: "number", minimum: 0, maximum: 4500, default: 0 },
+        sweatRateLPerH: { type: "number", minimum: 0.25, maximum: 3.0 },
+        sweatSodiumMgPerL: { type: "number", minimum: 300, maximum: 2000, default: 900 },
+        includeCaffeine: { type: "boolean", default: false },
+        caffeineSensitivity: { type: "string", enum: [...CAFFEINE_SENSITIVITY_ENUM], default: "moderate" },
+      },
+    },
+    outputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "durationMinutes",
+        "intensityFactor",
+        "scenario",
+        "choGPerH",
+        "totalChoG",
+        "glucoseFructoseRatio",
+        "sweatRateLPerH",
+        "sweatRateSource",
+        "fluidMlPerH",
+        "totalFluidL",
+        "eahSafetyCapMlPerH",
+        "sodiumMgPerH",
+        "totalSodiumMg",
+        "sweatSodiumMgPerL",
+        "caffeinePlan",
+        "giDistressRisk",
+        "scheduleBlocks",
+        "assumptionsUsed",
+        "defaultsApplied",
+        "safetyDisclaimer",
+        "sourceUrl",
+      ],
+      properties: {
+        durationMinutes: { type: "number", minimum: 0 },
+        intensityFactor: { type: "number", minimum: 0 },
+        scenario: { type: "string", enum: [...FUELING_SCENARIO_ENUM] },
+        choGPerH: { type: "number", minimum: 0 },
+        totalChoG: { type: "number", minimum: 0 },
+        glucoseFructoseRatio: { type: "string", enum: [...GLUCOSE_FRUCTOSE_RATIO_ENUM] },
+        sweatRateLPerH: { type: "number", minimum: 0 },
+        sweatRateSource: { type: "string", enum: ["user_override", "modeled"] },
+        fluidMlPerH: { type: "number", minimum: 0 },
+        totalFluidL: { type: "number", minimum: 0 },
+        eahSafetyCapMlPerH: { type: "number", minimum: 0 },
+        sodiumMgPerH: { type: "number", minimum: 0 },
+        totalSodiumMg: { type: "number", minimum: 0 },
+        sweatSodiumMgPerL: { type: "number", minimum: 0 },
+        caffeinePlan: {
+          anyOf: [
+            {
+              type: "object",
+              additionalProperties: false,
+              required: ["doseMgKg", "totalDoseMg", "timingMinute", "timingNote", "safetyCeilingMg"],
+              properties: {
+                doseMgKg: { type: "number", minimum: 0 },
+                totalDoseMg: { type: "number", minimum: 0 },
+                timingMinute: { type: "number", minimum: 0 },
+                timingNote: { type: "string" },
+                safetyCeilingMg: { type: "number", minimum: 0 },
+              },
+            },
+            { type: "null" },
+          ],
+        },
+        giDistressRisk: GI_DISTRESS_RISK_SCHEMA,
+        scheduleBlocks: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["startMin", "endMin", "choG", "fluidMl", "sodiumMg", "note"],
+            properties: {
+              startMin: { type: "number", minimum: 0 },
+              endMin: { type: "number", minimum: 0 },
+              choG: { type: "number", minimum: 0 },
+              fluidMl: { type: "number", minimum: 0 },
+              sodiumMg: { type: "number", minimum: 0 },
+              note: { type: "string" },
+            },
+          },
+        },
+        assumptionsUsed: { type: "array", items: { type: "string" } },
+        defaultsApplied: { type: "array", items: { type: "string" } },
+        safetyDisclaimer: SAFETY_DISCLAIMER_SCHEMA,
+        sourceUrl: { type: "string", format: "uri", minLength: 1 },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS("Calculate Cycling Fueling & Hydration Plan"),
+  },
+  {
+    name: "calculate_cycling_physiology",
+    title: "Calculate Cycling Physiology & Power Metrics",
+    description:
+      "Runs pure physiological and mechanical cycling calculators across six modes: zones (Coggan power/HR, Tanaka, Karvonen), climb_vam (bidirectional climb time from power or required power from target time, VAM, and optional CP/W' feasibility), cp_wprime (power-space 2-param and Morton 3-param fits), substrate_fatmax (Jeukendrup & Wallis / Cheneviere SIN), load_tss (canonical NP, TSS clamped at 700, hrTSS), and altitude_adjustment.",
+    inputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      oneOf: [
+        {
+          additionalProperties: false,
+          required: ["mode", "ftpWatts"],
+          properties: {
+            mode: { const: "zones" },
+            ftpWatts: { type: "number", minimum: 50, maximum: 700, description: "Functional Threshold Power in watts." },
+            hrMax: { type: "number", minimum: 100, maximum: 230, description: "Optional maximum heart rate in bpm." },
+            hrRest: { type: "number", minimum: 25, maximum: 120, description: "Optional resting heart rate in bpm." },
+            lthr: { type: "number", minimum: 80, maximum: 220, description: "Optional lactate threshold heart rate in bpm." },
+            age: { type: "integer", minimum: 10, maximum: 100, description: "Optional age in years for Tanaka HRmax estimate." },
+          },
+        },
+        {
+          additionalProperties: false,
+          required: ["mode", "lengthKm", "gainM", "weightKg"],
+          properties: {
+            mode: { const: "climb_vam" },
+            lengthKm: { type: "number", minimum: 0.1, maximum: 100, description: "Climb length in kilometers." },
+            gainM: { type: "number", minimum: 10, maximum: 4500, description: "Elevation gain in meters." },
+            timeMinutes: { type: "number", minimum: 1, maximum: 600, description: "Target climb duration in minutes (provide exactly one of timeMinutes or powerWatts)." },
+            powerWatts: { type: "number", minimum: 20, maximum: 2500, description: "Constant pedal power in watts to solve climb duration (provide exactly one of timeMinutes or powerWatts)." },
+            weightKg: { type: "number", minimum: 35, maximum: 160, description: "Rider body mass in kilograms." },
+            bikeProfile: { type: "string", enum: Object.keys(BIKE_PROFILES), default: "standard_road_hoods", description: "Optional bike aerodynamic and weight preset." },
+            roadSurface: { type: "string", enum: Object.keys(ROAD_SURFACE_CRR), default: "standard_road_tarmac", description: "Optional road surface rolling-resistance preset." },
+            bikeMassKg: { type: "number", minimum: PHYSICS_BOUNDS.bikeMassKg.min, maximum: PHYSICS_BOUNDS.bikeMassKg.max, description: "Optional bike mass in kilograms (replaces bikeProfile mass preset when supplied)." },
+            gearMassKg: { type: "number", minimum: PHYSICS_BOUNDS.gearMassKg.min, maximum: PHYSICS_BOUNDS.gearMassKg.max, default: 1.5, description: "Kit, helmet, shoes, and spares mass in kilograms (default 1.5; independent of waterMassKg)." },
+            waterMassKg: { type: "number", minimum: PHYSICS_BOUNDS.waterMassKg.min, maximum: PHYSICS_BOUNDS.waterMassKg.max, default: 1.2, description: "Hydration/bidon mass in kilograms (default 1.2 kg independently of gearMassKg; pass 0 if already included in gearMassKg)." },
+            cdaM2: { type: "number", minimum: PHYSICS_BOUNDS.cdaM2.min, maximum: PHYSICS_BOUNDS.cdaM2.max, description: "Optional aerodynamic drag area (CdA) in m² (replaces bikeProfile CdA preset when supplied)." },
+            crr: { type: "number", minimum: PHYSICS_BOUNDS.crr.min, maximum: PHYSICS_BOUNDS.crr.max, description: "Optional rolling resistance coefficient (replaces roadSurface preset when supplied)." },
+            tempC: { type: "number", minimum: PHYSICS_BOUNDS.tempC.min, maximum: PHYSICS_BOUNDS.tempC.max, default: 18, description: "Ambient air temperature at ride altitude in Celsius." },
+            altitudeM: { type: "number", minimum: PHYSICS_BOUNDS.altitudeM.min, maximum: PHYSICS_BOUNDS.altitudeM.max, description: "Optional explicit representative altitude in meters." },
+            startElevationM: { type: "number", minimum: 0, maximum: 4500, description: "Optional climb starting elevation in meters." },
+            humidityPct: { type: "number", minimum: PHYSICS_BOUNDS.humidityPct.min, maximum: PHYSICS_BOUNDS.humidityPct.max, default: 50, description: "Relative humidity percentage." },
+            windMs: { type: "number", minimum: PHYSICS_BOUNDS.windMs.min, maximum: PHYSICS_BOUNDS.windMs.max, default: 0, description: "Headwind (+) or tailwind (-) in m/s." },
+            draftFactor: { type: "number", minimum: PHYSICS_BOUNDS.draftFactor.min, maximum: PHYSICS_BOUNDS.draftFactor.max, default: DRAFT_FACTOR.solo, description: "Aerodynamic drafting multiplier." },
+            drivetrainEff: { type: "number", minimum: PHYSICS_BOUNDS.drivetrainEff.min, maximum: PHYSICS_BOUNDS.drivetrainEff.max, default: 0.97, description: "Drivetrain mechanical efficiency." },
+            applyAltitudePhysiology: { type: "boolean", default: true, description: "Apply altitude aerobic power decrement above 300 m in feasibility checks (default true)." },
+            applyHeatPenalty: { type: "boolean", default: true, description: "Apply heat/humidity sustainable power penalty above 24°C heat index in feasibility checks (default true)." },
+            ftpWatts: { type: "number", minimum: 50, maximum: 700, description: "Optional rider FTP in watts to include CP/W' feasibility assessment." },
+            cpWatts: { type: "number", minimum: 50, maximum: 750, description: "Optional rider Critical Power in watts for feasibility assessment." },
+            wPrimeJ: { type: "number", minimum: 5000, maximum: 45000, description: "Optional rider W' capacity in Joules for feasibility assessment." },
+          },
+        },
+        {
+          additionalProperties: false,
+          required: ["mode", "efforts"],
+          properties: {
+            mode: { const: "cp_wprime" },
+            efforts: {
+              type: "array",
+              minItems: 2,
+              maxItems: 12,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["durationSec", "watts"],
+                properties: {
+                  durationSec: { type: "number", minimum: 1, maximum: 14400 },
+                  watts: { type: "number", minimum: 1, maximum: 2500 },
+                },
+              },
+            },
+            model: { type: "string", enum: ["2p", "morton3p"], default: "2p" },
+            weightKg: { type: "number", minimum: 35, maximum: 160 },
+          },
+        },
+        {
+          additionalProperties: false,
+          required: ["mode", "weightKg"],
+          properties: {
+            mode: { const: "substrate_fatmax" },
+            weightKg: { type: "number", minimum: 35, maximum: 160 },
+            ftpWatts: { type: "number", minimum: 50, maximum: 700 },
+            vo2maxMlKgMin: { type: "number", minimum: 20, maximum: 100 },
+            hrMax: { type: "number", minimum: 100, maximum: 230 },
+            hrRest: { type: "number", minimum: 25, maximum: 120 },
+            profile: { type: "string", enum: [...PROFILE_ENUM], default: "trained" },
+            sex: { type: "string", enum: [...SEX_ENUM] },
+            fedState: { type: "string", enum: ["fasted", "fed"], default: "fasted" },
+          },
+        },
+        {
+          additionalProperties: false,
+          required: ["mode", "movingTimeSec", "ftpWatts"],
+          properties: {
+            mode: { const: "load_tss" },
+            movingTimeSec: { type: "number", minimum: 1, maximum: 86400 },
+            ftpWatts: { type: "number", minimum: 50, maximum: 700 },
+            avgWatts: { type: "number", minimum: 0, maximum: 2000 },
+            wattsSamples: {
+              type: "array",
+              maxItems: 50000,
+              items: { type: "number", minimum: 0, maximum: 3000 },
+            },
+            avgHr: { type: "number", minimum: 30, maximum: 230 },
+            maxHr: { type: "number", minimum: 100, maximum: 230 },
+            hrRest: { type: "number", minimum: 25, maximum: 120 },
+            lthr: { type: "number", minimum: 80, maximum: 220 },
+            sex: { type: "string", enum: [...SEX_ENUM] },
+          },
+        },
+        {
+          additionalProperties: false,
+          required: ["mode", "powerWatts", "altitudeM"],
+          properties: {
+            mode: { const: "altitude_adjustment" },
+            powerWatts: { type: "number", minimum: 1, maximum: 1000 },
+            altitudeM: { type: "number", minimum: 0, maximum: 4500 },
+            acclimatized: { type: "boolean", default: false },
+          },
+        },
+      ],
+    },
+    outputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: ["mode", "result", "assumptionsUsed", "defaultsApplied", "caveats", "safetyDisclaimer", "sourceUrl"],
+      properties: {
+        mode: {
+          type: "string",
+          enum: ["zones", "climb_vam", "cp_wprime", "substrate_fatmax", "load_tss", "altitude_adjustment"],
+        },
+        result: {
+          type: "object",
+          description: "Mode-specific calculator output. For mode 'climb_vam', includes altitudeFactor and heatFactor (0..1) alongside airDensityKgM3, modeledPowerW, vamMPerH, and optional feasibility (including feasibility.altitudeFactor and feasibility.heatFactor).",
+        },
+        assumptionsUsed: { type: "array", items: { type: "string" } },
+        defaultsApplied: { type: "array", items: { type: "string" } },
+        caveats: { type: "array", items: { type: "string" } },
+        safetyDisclaimer: SAFETY_DISCLAIMER_SCHEMA,
+        sourceUrl: { type: "string", format: "uri", minLength: 1 },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS("Calculate Cycling Physiology & Power Metrics"),
+  },
+  {
+    name: "generate_training_plan",
+    title: "Generate Periodized Cycling Training Plan",
+    description:
+      "Builds a deterministic, periodized cycling training plan (1-12 weeks) with Coggan-normalized structured interval blocks, exact watt targets from FTP, daily Banister/Coggan PMC simulation (CTL, ATL, TSB), readiness and acute fatigue deloads (TSB < -25, return from break, off-season transition), hard weekday duration caps, cross-week HIT spacing (>=48 h), and a 10-invariant validation report.",
+    inputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: ["athlete", "goal", "schedule"],
+      properties: {
+        athlete: {
+          type: "object",
+          additionalProperties: false,
+          required: ["ftpWatts", "weightKg"],
+          properties: {
+            ftpWatts: { type: "number", minimum: 50, maximum: 700, description: "Functional Threshold Power in watts." },
+            weightKg: { type: "number", minimum: 35, maximum: 160, description: "Rider body mass in kilograms." },
+            cpWatts: { type: "number", minimum: 50, maximum: 750, description: "Optional Critical Power in watts." },
+            currentCtl: { type: "number", minimum: 0, maximum: 220, description: "Optional current Chronic Training Load (42-day daily TSS average)." },
+            currentAtl: { type: "number", minimum: 0, maximum: 300, description: "Optional current Acute Training Load (7-day daily TSS average)." },
+            riderProfile: {
+              type: "string",
+              enum: [...RIDER_PROFILES],
+              default: "all_rounder",
+              description: "Rider phenotype influencing zone emphasis.",
+            },
+            readinessState: {
+              type: "string",
+              enum: [...READINESS_STATES],
+              default: "normal",
+              description: "Current training readiness state (triggers automatic deload or transition blocks when not normal).",
+            },
+          },
+        },
+        goal: {
+          type: "object",
+          additionalProperties: false,
+          required: ["mesocycleType", "numWeeks", "mode"],
+          properties: {
+            mesocycleType: {
+              type: "string",
+              enum: [...MESOCYCLE_TYPES],
+              description: "Target training block or multi-phase macrocycle type.",
+            },
+            numWeeks: {
+              type: "integer",
+              minimum: 1,
+              maximum: 12,
+              description: "Number of plan weeks (1 to 12).",
+            },
+            mode: {
+              type: "string",
+              enum: ["hours", "tss"],
+              description: "Whether weekly volume is targeted by hours or TSS.",
+            },
+            weeklyHours: {
+              type: "number",
+              minimum: 2,
+              maximum: 35,
+              description: "Target weekly training hours (required and only allowed when mode is 'hours').",
+            },
+            weeklyTss: {
+              type: "number",
+              minimum: 80,
+              maximum: 1800,
+              description: "Target weekly TSS (required and only allowed when mode is 'tss').",
+            },
+            targetRaceDayIndex: {
+              type: "integer",
+              minimum: 0,
+              maximum: 6,
+              description: "Optional event day index (0=Monday..6=Sunday) used to place pre-race openers in a final taper week.",
+            },
+          },
+        },
+        schedule: {
+          type: "object",
+          additionalProperties: false,
+          required: ["availableDays"],
+          properties: {
+            availableDays: {
+              type: "array",
+              minItems: 7,
+              maxItems: 7,
+              items: { type: "boolean" },
+              description: "7 booleans [Mon..Sun] indicating days the rider can train (at least 2 true).",
+            },
+            trainingDaysPerWeek: {
+              type: "integer",
+              minimum: 2,
+              maximum: 7,
+              description: "Optional maximum number of active training days per week (must be <= count of availableDays).",
+            },
+            preferredLongDay: {
+              type: "string",
+              enum: ["saturday", "sunday"],
+              default: "sunday",
+              description: "Preferred weekend day for the key long endurance ride.",
+            },
+            maxSessionMinutesByDay: {
+              type: "array",
+              minItems: 7,
+              maxItems: 7,
+              items: {
+                anyOf: [
+                  { type: "number", minimum: 30, maximum: 420 },
+                  { type: "null" },
+                ],
+              },
+              description: "Optional 7-entry array [Mon..Sun] of maximum session duration in minutes (null means uncapped).",
+            },
+          },
+        },
+      },
+    },
+    outputSchema: {
+      $schema: SCHEMA_DRAFT,
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "summary",
+        "weeks",
+        "adjustmentsApplied",
+        "validation",
+        "assumptionsUsed",
+        "defaultsApplied",
+        "safetyDisclaimer",
+        "sourceUrl",
+      ],
+      properties: {
+        summary: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "athleteLevel",
+            "wkg",
+            "ftpWatts",
+            "effectiveMesocycle",
+            "numWeeks",
+            "mode",
+            "requestedWeeklyHours",
+            "requestedWeeklyTss",
+            "adjustedWeeklyTss",
+            "adjustedWeeklyHours",
+            "totalPlannedTss",
+            "totalPlannedHours",
+            "startingCtl",
+            "startingAtl",
+            "startingTsb",
+            "endingCtl",
+            "endingAtl",
+            "endingTsb",
+            "readinessState",
+          ],
+          properties: {
+            athleteLevel: { type: "string" },
+            wkg: { type: "number" },
+            ftpWatts: { type: "number" },
+            effectiveMesocycle: { type: "string", enum: [...MESOCYCLE_TYPES, "transition"] },
+            numWeeks: { type: "integer", minimum: 1, maximum: 12 },
+            mode: { type: "string", enum: ["hours", "tss"] },
+            requestedWeeklyHours: { anyOf: [{ type: "number" }, { type: "null" }] },
+            requestedWeeklyTss: { anyOf: [{ type: "number" }, { type: "null" }] },
+            adjustedWeeklyTss: { type: "number", minimum: 0 },
+            adjustedWeeklyHours: { anyOf: [{ type: "number" }, { type: "null" }] },
+            totalPlannedTss: { type: "number", minimum: 0 },
+            totalPlannedHours: { type: "number", minimum: 0 },
+            startingCtl: { type: "number" },
+            startingAtl: { type: "number" },
+            startingTsb: { type: "number" },
+            endingCtl: { type: "number" },
+            endingAtl: { type: "number" },
+            endingTsb: { type: "number" },
+            readinessState: { type: "string", enum: [...READINESS_STATES] },
+          },
+        },
+        weeks: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: [
+              "weekNumber",
+              "phase",
+              "blockType",
+              "isRecoveryWeek",
+              "targetTss",
+              "actualTss",
+              "targetMinutes",
+              "actualMinutes",
+              "trainingDaysCount",
+              "restDaysCount",
+              "zoneDistributionPct",
+              "projectedPmcEnd",
+              "sessions",
+              "notes",
+            ],
+            properties: {
+              weekNumber: { type: "integer", minimum: 1 },
+              phase: { type: "string" },
+              blockType: { type: "string" },
+              isRecoveryWeek: { type: "boolean" },
+              targetTss: { type: "number", minimum: 0 },
+              actualTss: { type: "number", minimum: 0 },
+              targetMinutes: { anyOf: [{ type: "number" }, { type: "null" }] },
+              actualMinutes: { type: "number", minimum: 0 },
+              trainingDaysCount: { type: "integer", minimum: 0, maximum: 7 },
+              restDaysCount: { type: "integer", minimum: 0, maximum: 7 },
+              zoneDistributionPct: {
+                type: "object",
+                additionalProperties: false,
+                required: ["lowPct", "moderatePct", "highPct"],
+                properties: {
+                  lowPct: { type: "number", minimum: 0, maximum: 100 },
+                  moderatePct: { type: "number", minimum: 0, maximum: 100 },
+                  highPct: { type: "number", minimum: 0, maximum: 100 },
+                },
+              },
+              projectedPmcEnd: {
+                type: "object",
+                additionalProperties: false,
+                required: ["ctl", "atl", "tsb", "ctlRampFromPrevWeek"],
+                properties: {
+                  ctl: { type: "number" },
+                  atl: { type: "number" },
+                  tsb: { type: "number" },
+                  ctlRampFromPrevWeek: { type: "number" },
+                },
+              },
+              sessions: {
+                type: "array",
+                minItems: 7,
+                maxItems: 7,
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: [
+                    "dayIndex",
+                    "dayName",
+                    "workoutId",
+                    "name",
+                    "zone",
+                    "intensity",
+                    "durationMin",
+                    "intensityFactor",
+                    "tss",
+                    "intervals",
+                    "fuelingHint",
+                    "rationale",
+                  ],
+                  properties: {
+                    dayIndex: { type: "integer", minimum: 0, maximum: 6 },
+                    dayName: { type: "string" },
+                    workoutId: { type: "string" },
+                    name: { type: "string" },
+                    zone: { type: "string" },
+                    intensity: { type: "string", enum: ["rest", "easy", "moderate", "hard", "very_hard"] },
+                    durationMin: { type: "number", minimum: 0 },
+                    intensityFactor: { type: "number", minimum: 0 },
+                    tss: { type: "number", minimum: 0 },
+                    intervals: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        additionalProperties: false,
+                        required: [
+                          "phase",
+                          "durationMin",
+                          "pctFtpLow",
+                          "pctFtpHigh",
+                          "wattsLow",
+                          "wattsHigh",
+                          "description",
+                        ],
+                        properties: {
+                          phase: { type: "string", enum: ["warmup", "work", "recovery", "cooldown"] },
+                          durationMin: { type: "number", minimum: 0 },
+                          pctFtpLow: { type: "number", minimum: 0 },
+                          pctFtpHigh: { type: "number", minimum: 0 },
+                          wattsLow: { type: "number", minimum: 0 },
+                          wattsHigh: { type: "number", minimum: 0 },
+                          repeats: { type: "integer", minimum: 1 },
+                          recoveryMin: { type: "number", minimum: 0 },
+                          recoveryPctFtp: { type: "number", minimum: 0 },
+                          cadenceRpm: { type: "string" },
+                          description: { type: "string" },
+                        },
+                      },
+                    },
+                    fuelingHint: { type: "string" },
+                    rationale: { type: "string" },
+                  },
+                },
+              },
+              notes: { type: "string" },
+            },
+          },
+        },
+        adjustmentsApplied: { type: "array", items: { type: "string" } },
+        validation: {
+          type: "object",
+          additionalProperties: false,
+          required: ["valid", "checksPassed", "warnings"],
+          properties: {
+            valid: { type: "boolean" },
+            checksPassed: { type: "array", items: { type: "string" } },
+            warnings: { type: "array", items: { type: "string" } },
+          },
+        },
+        assumptionsUsed: { type: "array", items: { type: "string" } },
+        defaultsApplied: { type: "array", items: { type: "string" } },
+        safetyDisclaimer: SAFETY_DISCLAIMER_SCHEMA,
+        sourceUrl: { type: "string", format: "uri", minLength: 1 },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS("Generate Periodized Cycling Training Plan"),
+  },
+];
+
+export const TOOL_NAMES = new Set(TOOL_DEFINITIONS.map((t) => t.name));
+
+export type McpSurface = "physics" | "training";
+
+const PHYSICS_TOOL_NAMES = new Set([
+  "optimize_climb_pacing",
+  "analyze_route_gpx",
+  "calculate_fueling_plan",
+  "calculate_cycling_physiology",
+  "generate_training_plan",
+]);
+const TRAINING_TOOL_NAMES = new Set(["generate_training_plan"]);
+
+export function getToolsForSurface(surface: McpSurface = "physics"): readonly McpToolDefinition[] {
+  if (surface === "training") {
+    return TOOL_DEFINITIONS.filter((t) => TRAINING_TOOL_NAMES.has(t.name));
+  }
+  return TOOL_DEFINITIONS.filter((t) => PHYSICS_TOOL_NAMES.has(t.name));
+}
+
+export function isToolAllowedOnSurface(name: string, surface: McpSurface = "physics"): boolean {
+  if (surface === "training") return TRAINING_TOOL_NAMES.has(name);
+  return PHYSICS_TOOL_NAMES.has(name);
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function asFiniteNumber(v: unknown, field: string, min: number, max: number): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    throw new InvalidParamsError(`Field '${field}' must be a finite number.`);
+  }
+  if (v < min || v > max) {
+    throw new InvalidParamsError(`Field '${field}' (${v}) must be between ${min} and ${max}.`);
+  }
+  return v;
+}
+
+function asOptionalNumber(v: unknown, field: string, min: number, max: number): number | undefined {
+  if (v === undefined) return undefined;
+  return asFiniteNumber(v, field, min, max);
+}
+
+function asOptionalInteger(v: unknown, field: string, min: number, max: number): number | undefined {
+  if (v === undefined) return undefined;
+  const num = asFiniteNumber(v, field, min, max);
+  if (!Number.isInteger(num)) {
+    throw new InvalidParamsError(`Field '${field}' (${num}) must be an integer between ${min} and ${max}.`);
+  }
+  return num;
+}
+
+function asOptionalEnum<T extends string>(
+  v: unknown,
+  field: string,
+  allowed: readonly T[],
+): T | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== "string" || !allowed.includes(v as T)) {
+    throw new InvalidParamsError(
+      `Invalid ${field} '${clipDiagnosticSample(String(v))}'. Expected one of: ${allowed.join(", ")}.`,
+    );
+  }
+  return v as T;
+}
+
+function rejectUnknownKeys(
+  obj: Record<string, unknown>,
+  allowedKeys: ReadonlySet<string>,
+  context: string,
+): void {
+  const unknown = Object.keys(obj).filter((k) => !allowedKeys.has(k));
+  if (unknown.length > 0) {
+    const shown = unknown.slice(0, 5).map((k) => `'${clipDiagnosticSample(k)}'`).join(", ");
+    const allowedList = Array.from(allowedKeys).join(", ");
+    throw new InvalidParamsError(
+      `Unknown propert${unknown.length === 1 ? "y" : "ies"} ${shown} in ${context}. Allowed keys: ${allowedList}.`,
+    );
+  }
+}
+
+const ALLOWED_ATHLETE_KEYS = new Set(["ftpWatts", "weightKg", "cpWatts", "wPrimeJ"]);
+const ALLOWED_ENV_KEYS = new Set(["tempC", "altitudeM", "humidityPct", "barometricPressureHpa", "windMs", "windYawDeg"]);
+const ALLOWED_EQUIP_KEYS = new Set(["bikeProfile", "cdaM2", "roadSurface", "crr", "bikeMassKg", "gearMassKg", "waterMassKg", "drivetrainEff"]);
+const ALLOWED_OPTIMIZE_KEYS = new Set([
+  "climbs",
+  "name",
+  "lengthKm",
+  "gainM",
+  "avgGradientPct",
+  "startElevationM",
+  "athlete",
+  "intent",
+  "environment",
+  "equipment",
+  "draftFactor",
+  "applyAltitudePhysiology",
+  "applyHeatPenalty",
+  "totalDistanceKm",
+]);
+const ALLOWED_CLIMB_ITEM_KEYS = new Set(["name", "lengthKm", "gainM", "avgGradientPct", "startElevationM", "startKm", "endKm"]);
+const ALLOWED_GPX_KEYS = new Set([
+  "gpxXml",
+  "elevationProfile",
+  "athlete",
+  "intent",
+  "climbPreset",
+  "environment",
+  "equipment",
+  "draftFactor",
+  "applyAltitudePhysiology",
+  "applyHeatPenalty",
+  "choToleranceGPerH",
+]);
+const ALLOWED_ELEV_POINT_KEYS = new Set(["distanceKm", "elevationM"]);
+const ALLOWED_FUELING_KEYS = new Set([
+  "durationMinutes",
+  "intensityFactor",
+  "scenario",
+  "weightKg",
+  "choToleranceGPerH",
+  "tempC",
+  "humidityPct",
+  "altitudeM",
+  "sweatRateLPerH",
+  "sweatSodiumMgPerL",
+  "includeCaffeine",
+  "caffeineSensitivity",
+]);
+const ALLOWED_PHYS_ZONES_KEYS = new Set(["mode", "ftpWatts", "hrMax", "hrRest", "lthr", "age"]);
+const ALLOWED_PHYS_CLIMB_VAM_KEYS = new Set([
+  "mode",
+  "lengthKm",
+  "gainM",
+  "timeMinutes",
+  "powerWatts",
+  "weightKg",
+  "bikeProfile",
+  "roadSurface",
+  "bikeMassKg",
+  "gearMassKg",
+  "waterMassKg",
+  "cdaM2",
+  "crr",
+  "tempC",
+  "altitudeM",
+  "startElevationM",
+  "humidityPct",
+  "windMs",
+  "draftFactor",
+  "drivetrainEff",
+  "applyAltitudePhysiology",
+  "applyHeatPenalty",
+  "ftpWatts",
+  "cpWatts",
+  "wPrimeJ",
+]);
+const ALLOWED_PHYS_CP_KEYS = new Set(["mode", "efforts", "model", "weightKg"]);
+const ALLOWED_PHYS_EFFORT_KEYS = new Set(["durationSec", "watts"]);
+const ALLOWED_PHYS_SUBSTRATE_KEYS = new Set([
+  "mode",
+  "weightKg",
+  "ftpWatts",
+  "vo2maxMlKgMin",
+  "hrMax",
+  "hrRest",
+  "profile",
+  "sex",
+  "fedState",
+]);
+const ALLOWED_PHYS_LOAD_KEYS = new Set([
+  "mode",
+  "movingTimeSec",
+  "ftpWatts",
+  "avgWatts",
+  "wattsSamples",
+  "avgHr",
+  "maxHr",
+  "hrRest",
+  "lthr",
+  "sex",
+]);
+const ALLOWED_PHYS_ALT_KEYS = new Set(["mode", "powerWatts", "altitudeM", "acclimatized"]);
+const ALLOWED_PLAN_TOP_KEYS = new Set(["athlete", "goal", "schedule"]);
+const ALLOWED_PLAN_ATHLETE_KEYS = new Set(["ftpWatts", "weightKg", "cpWatts", "currentCtl", "currentAtl", "riderProfile", "readinessState"]);
+const ALLOWED_PLAN_GOAL_KEYS = new Set(["mesocycleType", "numWeeks", "mode", "weeklyHours", "weeklyTss", "targetRaceDayIndex"]);
+const ALLOWED_PLAN_SCHEDULE_KEYS = new Set(["availableDays", "trainingDaysPerWeek", "preferredLongDay", "maxSessionMinutesByDay"]);
+
+function parseAthlete(raw: unknown): { ftpWatts: number; weightKg: number; cpWatts?: number; wPrimeJ?: number } {
+  if (!isRecord(raw)) throw new InvalidParamsError("Field 'athlete' must be an object with ftpWatts and weightKg.");
+  rejectUnknownKeys(raw, ALLOWED_ATHLETE_KEYS, "athlete");
+  return {
+    ftpWatts: asFiniteNumber(raw.ftpWatts, "athlete.ftpWatts", 50, 700),
+    weightKg: asFiniteNumber(raw.weightKg, "athlete.weightKg", 35, 160),
+    cpWatts: asOptionalNumber(raw.cpWatts, "athlete.cpWatts", 50, 750),
+    wPrimeJ: asOptionalNumber(raw.wPrimeJ, "athlete.wPrimeJ", 5000, 45000),
+  };
+}
+
+function parseEnvironment(raw: unknown): EnvironmentInput | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw)) throw new InvalidParamsError("Field 'environment' must be an object.");
+  rejectUnknownKeys(raw, ALLOWED_ENV_KEYS, "environment");
+  return {
+    tempC: asOptionalNumber(raw.tempC, "environment.tempC", PHYSICS_BOUNDS.tempC.min, PHYSICS_BOUNDS.tempC.max),
+    altitudeM: asOptionalNumber(raw.altitudeM, "environment.altitudeM", PHYSICS_BOUNDS.altitudeM.min, PHYSICS_BOUNDS.altitudeM.max),
+    humidityPct: asOptionalNumber(raw.humidityPct, "environment.humidityPct", PHYSICS_BOUNDS.humidityPct.min, PHYSICS_BOUNDS.humidityPct.max),
+    barometricPressureHpa: asOptionalNumber(raw.barometricPressureHpa, "environment.barometricPressureHpa", PHYSICS_BOUNDS.barometricPressureHpa.min, PHYSICS_BOUNDS.barometricPressureHpa.max),
+    windMs: asOptionalNumber(raw.windMs, "environment.windMs", PHYSICS_BOUNDS.windMs.min, PHYSICS_BOUNDS.windMs.max),
+    windYawDeg: asOptionalNumber(raw.windYawDeg, "environment.windYawDeg", PHYSICS_BOUNDS.windYawDeg.min, PHYSICS_BOUNDS.windYawDeg.max),
+  };
+}
+
+function parseEquipment(raw: unknown): EquipmentInput | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw)) throw new InvalidParamsError("Field 'equipment' must be an object.");
+  rejectUnknownKeys(raw, ALLOWED_EQUIP_KEYS, "equipment");
+  if (
+    raw.bikeProfile !== undefined &&
+    (typeof raw.bikeProfile !== "string" || !Object.hasOwn(BIKE_PROFILES, raw.bikeProfile))
+  ) {
+    throw new InvalidParamsError(
+      `Invalid equipment.bikeProfile '${clipDiagnosticSample(String(raw.bikeProfile))}'.`,
+    );
+  }
+  if (
+    raw.roadSurface !== undefined &&
+    (typeof raw.roadSurface !== "string" || !Object.hasOwn(ROAD_SURFACE_CRR, raw.roadSurface))
+  ) {
+    throw new InvalidParamsError(
+      `Invalid equipment.roadSurface '${clipDiagnosticSample(String(raw.roadSurface))}'.`,
+    );
+  }
+  return {
+    bikeProfile: raw.bikeProfile as BikeProfileKey | undefined,
+    cdaM2: asOptionalNumber(raw.cdaM2, "equipment.cdaM2", PHYSICS_BOUNDS.cdaM2.min, PHYSICS_BOUNDS.cdaM2.max),
+    roadSurface: raw.roadSurface as RoadSurfaceKey | undefined,
+    crr: asOptionalNumber(raw.crr, "equipment.crr", PHYSICS_BOUNDS.crr.min, PHYSICS_BOUNDS.crr.max),
+    bikeMassKg: asOptionalNumber(raw.bikeMassKg, "equipment.bikeMassKg", PHYSICS_BOUNDS.bikeMassKg.min, PHYSICS_BOUNDS.bikeMassKg.max),
+    gearMassKg: asOptionalNumber(raw.gearMassKg, "equipment.gearMassKg", PHYSICS_BOUNDS.gearMassKg.min, PHYSICS_BOUNDS.gearMassKg.max),
+    waterMassKg: asOptionalNumber(raw.waterMassKg, "equipment.waterMassKg", PHYSICS_BOUNDS.waterMassKg.min, PHYSICS_BOUNDS.waterMassKg.max),
+    drivetrainEff: asOptionalNumber(raw.drivetrainEff, "equipment.drivetrainEff", PHYSICS_BOUNDS.drivetrainEff.min, PHYSICS_BOUNDS.drivetrainEff.max),
+  };
+}
+
+function asOptionalBoolean(v: unknown, field: string): boolean | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== "boolean") {
+    throw new InvalidParamsError(`Field '${field}' must be a boolean.`);
+  }
+  return v;
+}
+
+function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
+  const mode = args.mode;
+  switch (mode) {
+    case "zones":
+      rejectUnknownKeys(args, ALLOWED_PHYS_ZONES_KEYS, "calculate_cycling_physiology(mode='zones')");
+      return {
+        mode: "zones",
+        ftpWatts: asFiniteNumber(args.ftpWatts, "ftpWatts", 50, 700),
+        hrMax: asOptionalNumber(args.hrMax, "hrMax", 100, 230),
+        hrRest: asOptionalNumber(args.hrRest, "hrRest", 25, 120),
+        lthr: asOptionalNumber(args.lthr, "lthr", 80, 220),
+        age: asOptionalInteger(args.age, "age", 10, 100),
+      };
+
+    case "climb_vam": {
+      rejectUnknownKeys(args, ALLOWED_PHYS_CLIMB_VAM_KEYS, "calculate_cycling_physiology(mode='climb_vam')");
+      const timeMinutes = asOptionalNumber(args.timeMinutes, "timeMinutes", 1, 600);
+      const powerWatts = asOptionalNumber(args.powerWatts, "powerWatts", 20, 2500);
+      if ((timeMinutes !== undefined) === (powerWatts !== undefined)) {
+        throw new InvalidParamsError(
+          "For mode 'climb_vam', provide exactly one of 'timeMinutes' (to solve required power) or 'powerWatts' (to solve climb duration).",
+        );
+      }
+      if (
+        args.bikeProfile !== undefined &&
+        (typeof args.bikeProfile !== "string" || !Object.hasOwn(BIKE_PROFILES, args.bikeProfile))
+      ) {
+        throw new InvalidParamsError(
+          `Invalid bikeProfile '${clipDiagnosticSample(String(args.bikeProfile))}'.`,
+        );
+      }
+      if (
+        args.roadSurface !== undefined &&
+        (typeof args.roadSurface !== "string" || !Object.hasOwn(ROAD_SURFACE_CRR, args.roadSurface))
+      ) {
+        throw new InvalidParamsError(
+          `Invalid roadSurface '${clipDiagnosticSample(String(args.roadSurface))}'.`,
+        );
+      }
+      return {
+        mode: "climb_vam",
+        lengthKm: asFiniteNumber(args.lengthKm, "lengthKm", 0.1, 100),
+        gainM: asFiniteNumber(args.gainM, "gainM", 10, 4500),
+        weightKg: asFiniteNumber(args.weightKg, "weightKg", 35, 160),
+        timeMinutes,
+        powerWatts,
+        bikeProfile: args.bikeProfile as BikeProfileKey | undefined,
+        roadSurface: args.roadSurface as RoadSurfaceKey | undefined,
+        bikeMassKg: asOptionalNumber(args.bikeMassKg, "bikeMassKg", PHYSICS_BOUNDS.bikeMassKg.min, PHYSICS_BOUNDS.bikeMassKg.max),
+        gearMassKg: asOptionalNumber(args.gearMassKg, "gearMassKg", PHYSICS_BOUNDS.gearMassKg.min, PHYSICS_BOUNDS.gearMassKg.max),
+        waterMassKg: asOptionalNumber(args.waterMassKg, "waterMassKg", PHYSICS_BOUNDS.waterMassKg.min, PHYSICS_BOUNDS.waterMassKg.max),
+        cdaM2: asOptionalNumber(args.cdaM2, "cdaM2", PHYSICS_BOUNDS.cdaM2.min, PHYSICS_BOUNDS.cdaM2.max),
+        crr: asOptionalNumber(args.crr, "crr", PHYSICS_BOUNDS.crr.min, PHYSICS_BOUNDS.crr.max),
+        tempC: asOptionalNumber(args.tempC, "tempC", PHYSICS_BOUNDS.tempC.min, PHYSICS_BOUNDS.tempC.max),
+        altitudeM: asOptionalNumber(args.altitudeM, "altitudeM", PHYSICS_BOUNDS.altitudeM.min, PHYSICS_BOUNDS.altitudeM.max),
+        startElevationM: asOptionalNumber(args.startElevationM, "startElevationM", 0, 4500),
+        humidityPct: asOptionalNumber(args.humidityPct, "humidityPct", PHYSICS_BOUNDS.humidityPct.min, PHYSICS_BOUNDS.humidityPct.max),
+        windMs: asOptionalNumber(args.windMs, "windMs", PHYSICS_BOUNDS.windMs.min, PHYSICS_BOUNDS.windMs.max),
+        draftFactor: asOptionalNumber(args.draftFactor, "draftFactor", PHYSICS_BOUNDS.draftFactor.min, PHYSICS_BOUNDS.draftFactor.max),
+        drivetrainEff: asOptionalNumber(args.drivetrainEff, "drivetrainEff", PHYSICS_BOUNDS.drivetrainEff.min, PHYSICS_BOUNDS.drivetrainEff.max),
+        applyAltitudePhysiology: asOptionalBoolean(args.applyAltitudePhysiology, "applyAltitudePhysiology"),
+        applyHeatPenalty: asOptionalBoolean(args.applyHeatPenalty, "applyHeatPenalty"),
+        ftpWatts: asOptionalNumber(args.ftpWatts, "ftpWatts", 50, 700),
+        cpWatts: asOptionalNumber(args.cpWatts, "cpWatts", 50, 750),
+        wPrimeJ: asOptionalNumber(args.wPrimeJ, "wPrimeJ", 5000, 45000),
+      };
+    }
+
+    case "cp_wprime": {
+      rejectUnknownKeys(args, ALLOWED_PHYS_CP_KEYS, "calculate_cycling_physiology(mode='cp_wprime')");
+      if (!Array.isArray(args.efforts) || args.efforts.length < 2 || args.efforts.length > 12) {
+        throw new InvalidParamsError("Field 'efforts' must be an array with 2 to 12 items.");
+      }
+      const efforts: Array<{ durationSec: number; watts: number }> = [];
+      for (let i = 0; i < args.efforts.length; i++) {
+        if (!Object.hasOwn(args.efforts, i) || !isRecord(args.efforts[i])) {
+          throw new InvalidParamsError(`efforts[${i}] must be an object.`);
+        }
+        const e = args.efforts[i] as Record<string, unknown>;
+        rejectUnknownKeys(e, ALLOWED_PHYS_EFFORT_KEYS, `efforts[${i}]`);
+        efforts.push({
+          durationSec: asFiniteNumber(e.durationSec, `efforts[${i}].durationSec`, 1, 14400),
+          watts: asFiniteNumber(e.watts, `efforts[${i}].watts`, 1, 2500),
+        });
+      }
+      return {
+        mode: "cp_wprime",
+        efforts,
+        model: asOptionalEnum(args.model, "model", ["2p", "morton3p"]),
+        weightKg: asOptionalNumber(args.weightKg, "weightKg", 35, 160),
+      };
+    }
+
+    case "substrate_fatmax":
+      rejectUnknownKeys(args, ALLOWED_PHYS_SUBSTRATE_KEYS, "calculate_cycling_physiology(mode='substrate_fatmax')");
+      return {
+        mode: "substrate_fatmax",
+        weightKg: asFiniteNumber(args.weightKg, "weightKg", 35, 160),
+        ftpWatts: asOptionalNumber(args.ftpWatts, "ftpWatts", 50, 700),
+        vo2maxMlKgMin: asOptionalNumber(args.vo2maxMlKgMin, "vo2maxMlKgMin", 20, 100),
+        hrMax: asOptionalNumber(args.hrMax, "hrMax", 100, 230),
+        hrRest: asOptionalNumber(args.hrRest, "hrRest", 25, 120),
+        profile: asOptionalEnum(args.profile, "profile", PROFILE_ENUM),
+        sex: asOptionalEnum(args.sex, "sex", SEX_ENUM),
+        fedState: asOptionalEnum(args.fedState, "fedState", ["fasted", "fed"]),
+      };
+
+    case "load_tss": {
+      rejectUnknownKeys(args, ALLOWED_PHYS_LOAD_KEYS, "calculate_cycling_physiology(mode='load_tss')");
+      let wattsSamples: number[] | undefined;
+      if (args.wattsSamples !== undefined) {
+        if (!Array.isArray(args.wattsSamples)) {
+          throw new InvalidParamsError("Field 'wattsSamples' must be an array of numbers.");
+        }
+        if (args.wattsSamples.length > 50_000) {
+          throw new InvalidParamsError("Field 'wattsSamples' supports at most 50,000 samples.");
+        }
+        wattsSamples = [];
+        for (let i = 0; i < args.wattsSamples.length; i++) {
+          if (!Object.hasOwn(args.wattsSamples, i)) {
+            throw new InvalidParamsError(`wattsSamples[${i}] must be a finite non-negative number.`);
+          }
+          wattsSamples.push(asFiniteNumber(args.wattsSamples[i], `wattsSamples[${i}]`, 0, 3000));
+        }
+      }
+      return {
+        mode: "load_tss",
+        movingTimeSec: asFiniteNumber(args.movingTimeSec, "movingTimeSec", 1, 86400),
+        ftpWatts: asFiniteNumber(args.ftpWatts, "ftpWatts", 50, 700),
+        avgWatts: asOptionalNumber(args.avgWatts, "avgWatts", 0, 2000),
+        wattsSamples,
+        avgHr: asOptionalNumber(args.avgHr, "avgHr", 30, 230),
+        maxHr: asOptionalNumber(args.maxHr, "maxHr", 100, 230),
+        hrRest: asOptionalNumber(args.hrRest, "hrRest", 25, 120),
+        lthr: asOptionalNumber(args.lthr, "lthr", 80, 220),
+        sex: asOptionalEnum(args.sex, "sex", SEX_ENUM),
+      };
+    }
+
+    case "altitude_adjustment":
+      rejectUnknownKeys(args, ALLOWED_PHYS_ALT_KEYS, "calculate_cycling_physiology(mode='altitude_adjustment')");
+      return {
+        mode: "altitude_adjustment",
+        powerWatts: asFiniteNumber(args.powerWatts, "powerWatts", 1, 1000),
+        altitudeM: asFiniteNumber(args.altitudeM, "altitudeM", 0, 4500),
+        acclimatized: asOptionalBoolean(args.acclimatized, "acclimatized"),
+      };
+
+    default:
+      throw new InvalidParamsError(
+        "Tool 'calculate_cycling_physiology' requires 'mode' in [zones, climb_vam, cp_wprime, substrate_fatmax, load_tss, altitude_adjustment].",
+      );
+  }
+}
+
+function okResult(payload: Record<string, unknown>): ToolExecutionResult {
+  return {
+    structuredContent: payload,
+    content: [{ type: "text", text: JSON.stringify(payload) }],
+    isError: false,
+  };
+}
+
+function errorResult(message: string): ToolExecutionResult {
+  return {
+    structuredContent: { error: message },
+    content: [{ type: "text", text: JSON.stringify({ error: message }) }],
+    isError: true,
+  };
+}
+
+function parseTrainingPlanInput(args: Record<string, unknown>): TrainingPlanInput {
+  rejectUnknownKeys(args, ALLOWED_PLAN_TOP_KEYS, "generate_training_plan");
+  if (!isRecord(args.athlete)) {
+    throw new InvalidParamsError("Field 'athlete' must be an object with ftpWatts and weightKg.");
+  }
+  if (!isRecord(args.goal)) {
+    throw new InvalidParamsError("Field 'goal' must be an object with mesocycleType, numWeeks, and mode.");
+  }
+  if (!isRecord(args.schedule)) {
+    throw new InvalidParamsError("Field 'schedule' must be an object with availableDays.");
+  }
+
+  const a = args.athlete;
+  const g = args.goal;
+  const s = args.schedule;
+  rejectUnknownKeys(a, ALLOWED_PLAN_ATHLETE_KEYS, "athlete");
+  rejectUnknownKeys(g, ALLOWED_PLAN_GOAL_KEYS, "goal");
+  rejectUnknownKeys(s, ALLOWED_PLAN_SCHEDULE_KEYS, "schedule");
+
+  const ftpWatts = asFiniteNumber(a.ftpWatts, "athlete.ftpWatts", 50, 700);
+  const weightKg = asFiniteNumber(a.weightKg, "athlete.weightKg", 35, 160);
+  const cpWatts = asOptionalNumber(a.cpWatts, "athlete.cpWatts", 50, 750);
+  const currentCtl = asOptionalNumber(a.currentCtl, "athlete.currentCtl", 0, 220);
+  const currentAtl = asOptionalNumber(a.currentAtl, "athlete.currentAtl", 0, 300);
+  const riderProfile = asOptionalEnum(a.riderProfile, "athlete.riderProfile", RIDER_PROFILES) as RiderProfile | undefined;
+  const readinessState = asOptionalEnum(a.readinessState, "athlete.readinessState", READINESS_STATES) as ReadinessState | undefined;
+
+  if (typeof g.mesocycleType !== "string" || !MESOCYCLE_TYPES.includes(g.mesocycleType as MesocycleType)) {
+    throw new InvalidParamsError(
+      `Invalid goal.mesocycleType '${clipDiagnosticSample(String(g.mesocycleType))}'. Expected one of: ${MESOCYCLE_TYPES.join(", ")}.`,
+    );
+  }
+  const mesocycleType = g.mesocycleType as MesocycleType;
+  const numWeeks = asFiniteNumber(g.numWeeks, "goal.numWeeks", 1, 12);
+  if (!Number.isInteger(numWeeks)) {
+    throw new InvalidParamsError("Field 'goal.numWeeks' must be an integer between 1 and 12.");
+  }
+  if (g.mode !== "hours" && g.mode !== "tss") {
+    throw new InvalidParamsError("Field 'goal.mode' must be 'hours' or 'tss'.");
+  }
+  const mode = g.mode as TrainingPlanMode;
+
+  let weeklyHours: number | undefined;
+  let weeklyTss: number | undefined;
+  if (mode === "hours") {
+    if (g.weeklyTss !== undefined) {
+      throw new InvalidParamsError(
+        "Field 'goal.weeklyTss' is only allowed when goal.mode is 'tss'. Remove 'goal.weeklyTss' or set goal.mode to 'tss'.",
+      );
+    }
+    weeklyHours = asFiniteNumber(g.weeklyHours, "goal.weeklyHours", 2, 35);
+  } else {
+    if (g.weeklyHours !== undefined) {
+      throw new InvalidParamsError(
+        "Field 'goal.weeklyHours' is only allowed when goal.mode is 'hours'. Remove 'goal.weeklyHours' or set goal.mode to 'hours'.",
+      );
+    }
+    weeklyTss = asFiniteNumber(g.weeklyTss, "goal.weeklyTss", 80, 1800);
+  }
+
+  const targetRaceDayIndex = asOptionalInteger(g.targetRaceDayIndex, "goal.targetRaceDayIndex", 0, 6);
+
+  if (!Array.isArray(s.availableDays) || s.availableDays.length !== 7) {
+    throw new InvalidParamsError("Field 'schedule.availableDays' must be an array of exactly 7 booleans [Mon..Sun].");
+  }
+  const availableDays: boolean[] = [];
+  for (let i = 0; i < s.availableDays.length; i++) {
+    if (!Object.hasOwn(s.availableDays, i) || typeof s.availableDays[i] !== "boolean") {
+      throw new InvalidParamsError(`schedule.availableDays[${i}] must be a boolean.`);
+    }
+    availableDays.push(s.availableDays[i] as boolean);
+  }
+  const trueCount = availableDays.filter(Boolean).length;
+  if (trueCount < 2) {
+    throw new InvalidParamsError("Field 'schedule.availableDays' must have at least 2 available training days.");
+  }
+
+  const trainingDaysPerWeek = asOptionalInteger(s.trainingDaysPerWeek, "schedule.trainingDaysPerWeek", 2, 7);
+  if (trainingDaysPerWeek !== undefined && trainingDaysPerWeek > trueCount) {
+    throw new InvalidParamsError(
+      `schedule.trainingDaysPerWeek (${trainingDaysPerWeek}) cannot exceed availableDays count (${trueCount}).`,
+    );
+  }
+
+  const preferredLongDay = asOptionalEnum(s.preferredLongDay, "schedule.preferredLongDay", ["saturday", "sunday"] as const);
+
+  let maxSessionMinutesByDay: Array<number | null> | undefined;
+  if (s.maxSessionMinutesByDay !== undefined) {
+    if (!Array.isArray(s.maxSessionMinutesByDay) || s.maxSessionMinutesByDay.length !== 7) {
+      throw new InvalidParamsError(
+        "Field 'schedule.maxSessionMinutesByDay' must be an array of exactly 7 entries (number 30..420 or null).",
+      );
+    }
+    maxSessionMinutesByDay = [];
+    for (let i = 0; i < s.maxSessionMinutesByDay.length; i++) {
+      if (!Object.hasOwn(s.maxSessionMinutesByDay, i)) {
+        throw new InvalidParamsError(`schedule.maxSessionMinutesByDay[${i}] must be a number (30..420) or null.`);
+      }
+      const v = s.maxSessionMinutesByDay[i];
+      if (v === null) maxSessionMinutesByDay.push(null);
+      else maxSessionMinutesByDay.push(asFiniteNumber(v, `schedule.maxSessionMinutesByDay[${i}]`, 30, 420));
+    }
+  }
+
+  return {
+    athlete: {
+      ftpWatts,
+      weightKg,
+      cpWatts,
+      currentCtl,
+      currentAtl,
+      riderProfile,
+      readinessState,
+    },
+    goal: {
+      mesocycleType,
+      numWeeks,
+      mode,
+      weeklyHours,
+      weeklyTss,
+      targetRaceDayIndex,
+    },
+    schedule: {
+      availableDays,
+      trainingDaysPerWeek,
+      preferredLongDay,
+      maxSessionMinutesByDay,
+    },
+  };
+}
+
+export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionResult {
+  if (!TOOL_NAMES.has(name)) {
+    throw new InvalidParamsError(
+      `Unknown tool '${clipDiagnosticSample(name)}'. Available tools: ${Array.from(TOOL_NAMES).join(", ")}.`,
+    );
+  }
+  const args = rawArgs === undefined ? {} : rawArgs;
+  if (!isRecord(args)) {
+    throw new InvalidParamsError("Tool arguments must be a JSON object.");
+  }
+
+  try {
+    switch (name) {
+      case "optimize_climb_pacing": {
+        rejectUnknownKeys(args, ALLOWED_OPTIMIZE_KEYS, "optimize_climb_pacing");
+        const athlete = parseAthlete(args.athlete);
+        const hasClimbs = args.climbs !== undefined;
+        const hasFlatFields =
+          args.name !== undefined ||
+          args.lengthKm !== undefined ||
+          args.gainM !== undefined ||
+          args.avgGradientPct !== undefined ||
+          args.startElevationM !== undefined;
+        if (hasClimbs && hasFlatFields) {
+          throw new InvalidParamsError(
+            "Provide either 'climbs' array or flat single-climb fields (name, lengthKm, gainM, avgGradientPct, startElevationM), not both.",
+          );
+        }
+        let climbs: ClimbInput[];
+        if (hasClimbs) {
+          if (!Array.isArray(args.climbs) || args.climbs.length === 0) {
+            throw new InvalidParamsError("Field 'climbs' must be a non-empty array with 1 to 20 climbs.");
+          }
+          if (args.climbs.length > 20) {
+            throw new InvalidParamsError("Field 'climbs' supports at most 20 climbs per request.");
+          }
+          climbs = [];
+          for (let i = 0; i < args.climbs.length; i++) {
+            if (!Object.hasOwn(args.climbs, i) || !isRecord(args.climbs[i])) {
+              throw new InvalidParamsError(`climbs[${i}] must be an object.`);
+            }
+            const item = args.climbs[i] as Record<string, unknown>;
+            rejectUnknownKeys(item, ALLOWED_CLIMB_ITEM_KEYS, `climbs[${i}]`);
+            if (item.name !== undefined && (typeof item.name !== "string" || item.name.length > 100)) {
+              throw new InvalidParamsError(`climbs[${i}].name must be a string up to 100 characters.`);
+            }
+            const startKm = asOptionalNumber(item.startKm, `climbs[${i}].startKm`, 0, 500);
+            const endKm = asOptionalNumber(item.endKm, `climbs[${i}].endKm`, 0, 500);
+            if (startKm !== undefined && endKm !== undefined && endKm < startKm) {
+              throw new InvalidParamsError(`climbs[${i}].endKm (${endKm}) must be >= climbs[${i}].startKm (${startKm}).`);
+            }
+            climbs.push({
+              name: item.name as string | undefined,
+              lengthKm: asFiniteNumber(item.lengthKm, `climbs[${i}].lengthKm`, 0.1, 100),
+              gainM: asFiniteNumber(item.gainM, `climbs[${i}].gainM`, 10, 4500),
+              avgGradientPct: asOptionalNumber(item.avgGradientPct, `climbs[${i}].avgGradientPct`, 0.5, 30),
+              startElevationM: asOptionalNumber(item.startElevationM, `climbs[${i}].startElevationM`, 0, 4500),
+              startKm,
+              endKm,
+            });
+          }
+        } else if (args.lengthKm !== undefined && args.gainM !== undefined) {
+          if (args.name !== undefined && (typeof args.name !== "string" || args.name.length > 100)) {
+            throw new InvalidParamsError("Field 'name' must be a string up to 100 characters.");
+          }
+          climbs = [
+            {
+              name: args.name as string | undefined,
+              lengthKm: asFiniteNumber(args.lengthKm, "lengthKm", 0.1, 100),
+              gainM: asFiniteNumber(args.gainM, "gainM", 10, 4500),
+              avgGradientPct: asOptionalNumber(args.avgGradientPct, "avgGradientPct", 0.5, 30),
+              startElevationM: asOptionalNumber(args.startElevationM, "startElevationM", 0, 4500),
+            },
+          ];
+        } else {
+          throw new InvalidParamsError(
+            "Provide either non-empty 'climbs' array or flat single-climb fields 'lengthKm' and 'gainM'.",
+          );
+        }
+
+        const out = optimizeClimbPacing({
+          climbs,
+          athlete,
+          intent: asOptionalEnum(args.intent, "intent", PACING_INTENT_ENUM) as PacingIntent | undefined,
+          environment: parseEnvironment(args.environment),
+          equipment: parseEquipment(args.equipment),
+          draftFactor: asOptionalNumber(args.draftFactor, "draftFactor", PHYSICS_BOUNDS.draftFactor.min, PHYSICS_BOUNDS.draftFactor.max),
+          applyAltitudePhysiology: asOptionalBoolean(args.applyAltitudePhysiology, "applyAltitudePhysiology"),
+          applyHeatPenalty: asOptionalBoolean(args.applyHeatPenalty, "applyHeatPenalty"),
+          totalDistanceKm: asOptionalNumber(args.totalDistanceKm, "totalDistanceKm", 0.1, 600),
+        });
+        return okResult(out as unknown as Record<string, unknown>);
+      }
+
+      case "analyze_route_gpx": {
+        rejectUnknownKeys(args, ALLOWED_GPX_KEYS, "analyze_route_gpx");
+        const hasGpx = args.gpxXml !== undefined;
+        const hasProfile = args.elevationProfile !== undefined;
+        if (hasGpx && hasProfile) {
+          throw new InvalidParamsError(
+            "Provide exactly one of 'gpxXml' or 'elevationProfile', not both.",
+          );
+        }
+        if (!hasGpx && !hasProfile) {
+          throw new InvalidParamsError(
+            "Provide either 'gpxXml' (raw GPX 1.1 XML) or 'elevationProfile' (array of { distanceKm, elevationM } points).",
+          );
+        }
+        let gpxXml: string | undefined;
+        if (hasGpx) {
+          if (typeof args.gpxXml !== "string" || args.gpxXml.length === 0) {
+            throw new InvalidParamsError("Field 'gpxXml' must be a non-empty string.");
+          }
+          gpxXml = args.gpxXml;
+        }
+        let elevationProfile: ElevationProfilePointInput[] | undefined;
+        if (hasProfile) {
+          if (!Array.isArray(args.elevationProfile) || args.elevationProfile.length < 2 || args.elevationProfile.length > 10000) {
+            throw new InvalidParamsError("Field 'elevationProfile' must be an array with 2 to 10,000 points.");
+          }
+          elevationProfile = [];
+          for (let i = 0; i < args.elevationProfile.length; i++) {
+            if (!Object.hasOwn(args.elevationProfile, i) || !isRecord(args.elevationProfile[i])) {
+              throw new InvalidParamsError(`elevationProfile[${i}] must be an object.`);
+            }
+            const pt = args.elevationProfile[i] as Record<string, unknown>;
+            rejectUnknownKeys(pt, ALLOWED_ELEV_POINT_KEYS, `elevationProfile[${i}]`);
+            elevationProfile.push({
+              distanceKm: asFiniteNumber(pt.distanceKm, `elevationProfile[${i}].distanceKm`, 0, 1000),
+              elevationM: asFiniteNumber(pt.elevationM, `elevationProfile[${i}].elevationM`, -500, 9000),
+            });
+          }
+        }
+        const athlete = parseAthlete(args.athlete);
+        const out = analyzeRouteGpx({
+          gpxXml,
+          elevationProfile,
+          athlete,
+          intent: asOptionalEnum(args.intent, "intent", PACING_INTENT_ENUM) as PacingIntent | undefined,
+          climbPreset: asOptionalEnum(args.climbPreset, "climbPreset", ["major_climbs", "more_climbs"]) as ClimbDetectionPreset | undefined,
+          environment: parseEnvironment(args.environment),
+          equipment: parseEquipment(args.equipment),
+          draftFactor: asOptionalNumber(args.draftFactor, "draftFactor", PHYSICS_BOUNDS.draftFactor.min, PHYSICS_BOUNDS.draftFactor.max),
+          applyAltitudePhysiology: asOptionalBoolean(args.applyAltitudePhysiology, "applyAltitudePhysiology"),
+          applyHeatPenalty: asOptionalBoolean(args.applyHeatPenalty, "applyHeatPenalty"),
+          choToleranceGPerH: asOptionalNumber(args.choToleranceGPerH, "choToleranceGPerH", 30, 120),
+        });
+        return okResult(out as unknown as Record<string, unknown>);
+      }
+
+      case "calculate_fueling_plan": {
+        rejectUnknownKeys(args, ALLOWED_FUELING_KEYS, "calculate_fueling_plan");
+        const out = calculateFuelingPlan({
+          durationMinutes: asFiniteNumber(args.durationMinutes, "durationMinutes", 15, 1440),
+          intensityFactor: asOptionalNumber(args.intensityFactor, "intensityFactor", 0.4, 1.2),
+          scenario: asOptionalEnum(args.scenario, "scenario", FUELING_SCENARIO_ENUM) as FuelingScenario | undefined,
+          weightKg: asFiniteNumber(args.weightKg, "weightKg", 35, 160),
+          choToleranceGPerH: asOptionalNumber(args.choToleranceGPerH, "choToleranceGPerH", 30, 120),
+          tempC: asOptionalNumber(args.tempC, "tempC", -15, 45),
+          humidityPct: asOptionalNumber(args.humidityPct, "humidityPct", 0, 100),
+          altitudeM: asOptionalNumber(args.altitudeM, "altitudeM", 0, 4500),
+          sweatRateLPerH: asOptionalNumber(args.sweatRateLPerH, "sweatRateLPerH", 0.25, 3.0),
+          sweatSodiumMgPerL: asOptionalNumber(args.sweatSodiumMgPerL, "sweatSodiumMgPerL", 300, 2000),
+          includeCaffeine: asOptionalBoolean(args.includeCaffeine, "includeCaffeine"),
+          caffeineSensitivity: asOptionalEnum(args.caffeineSensitivity, "caffeineSensitivity", CAFFEINE_SENSITIVITY_ENUM) as CaffeineSensitivity | undefined,
+        });
+        return okResult(out as unknown as Record<string, unknown>);
+      }
+
+      case "calculate_cycling_physiology": {
+        const parsed = parsePhysiologyInput(args);
+        const out = calculateCyclingPhysiology(parsed);
+        return okResult(out as unknown as Record<string, unknown>);
+      }
+
+      case "generate_training_plan": {
+        const parsed = parseTrainingPlanInput(args);
+        const out = generateTrainingPlan(parsed);
+        return okResult(out as unknown as Record<string, unknown>);
+      }
+
+      default:
+        throw new InvalidParamsError(`Unknown tool '${clipDiagnosticSample(name)}'.`);
+    }
+  } catch (err) {
+    if (err instanceof InvalidParamsError) throw err;
+    if (err instanceof RangeError) {
+      throw new InvalidParamsError(err.message);
+    }
+    if (err instanceof PayloadTooLargeError) {
+      return errorResult(err.message);
+    }
+    if (err instanceof GpxSecurityError) {
+      return errorResult(err.message);
+    }
+    const msg = err instanceof Error ? err.message : "Tool execution failed.";
+    return errorResult(msg);
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "description": "5 athlete profiles × 10 climbs × 10 physics scenarios — Kyrie pacing grid",
+  "athletes": [
+    {
+      "id": "light_amateur",
+      "ftpWatts": 250,
+      "weightKg": 65,
+      "wPrimeJ": 15000,
+      "wPrimeSource": "estimated"
+    },
+    {
+      "id": "sportive_mid",
+      "ftpWatts": 300,
+      "weightKg": 72,
+      "wPrimeJ": 20000,
+      "wPrimeSource": "estimated"
+    },
+    {
+      "id": "elite_measured",
+      "ftpWatts": 360,
+      "weightKg": 72,
+      "cpWatts": 376,
+      "wPrimeJ": 22000,
+      "wPrimeSource": "profile"
+    },
+    {
+      "id": "heavy_rider",
+      "ftpWatts": 280,
+      "weightKg": 85,
+      "wPrimeJ": 18000,
+      "wPrimeSource": "estimated"
+    },
+    {
+      "id": "tour_low_ftp",
+      "ftpWatts": 220,
+      "weightKg": 78,
+      "wPrimeJ": 12000,
+      "wPrimeSource": "estimated"
+    }
+  ],
+  "climbs": [
+    { "id": "cat4_short", "index": 1, "lengthKm": 3.0, "gainM": 120, "avgGradient": 4.0, "startKm": 5, "endKm": 8, "startElevationM": 200, "category": "Cat 4" },
+    { "id": "cat3_medium", "index": 2, "lengthKm": 5.0, "gainM": 300, "avgGradient": 6.0, "startKm": 15, "endKm": 20, "startElevationM": 400, "category": "Cat 3" },
+    { "id": "cat2_steep", "index": 3, "lengthKm": 3.0, "gainM": 405, "avgGradient": 13.6, "startKm": 30, "endKm": 33, "startElevationM": 600, "category": "Cat 2" },
+    { "id": "hc_long", "index": 4, "lengthKm": 8.0, "gainM": 640, "avgGradient": 8.0, "startKm": 40, "endKm": 48, "startElevationM": 800, "category": "HC" },
+    { "id": "punchy_1k", "index": 5, "lengthKm": 1.0, "gainM": 100, "avgGradient": 10.0, "startKm": 50, "endKm": 51, "startElevationM": 500, "category": "Cat 4" },
+    { "id": "long_shallow", "index": 6, "lengthKm": 12.0, "gainM": 360, "avgGradient": 3.0, "startKm": 55, "endKm": 67, "startElevationM": 300, "category": "Cat 4" },
+    { "id": "medium_6k", "index": 7, "lengthKm": 6.0, "gainM": 420, "avgGradient": 7.0, "startKm": 70, "endKm": 76, "startElevationM": 700, "category": "Cat 2" },
+    { "id": "very_steep", "index": 8, "lengthKm": 2.0, "gainM": 300, "avgGradient": 15.0, "startKm": 80, "endKm": 82, "startElevationM": 900, "category": "Cat 1" },
+    { "id": "alpine_9", "index": 9, "lengthKm": 5.0, "gainM": 450, "avgGradient": 9.0, "startKm": 85, "endKm": 90, "startElevationM": 1500, "category": "Cat 2" },
+    { "id": "rolling_5", "index": 10, "lengthKm": 4.0, "gainM": 200, "avgGradient": 5.0, "startKm": 92, "endKm": 96, "startElevationM": 450, "category": "Cat 3" }
+  ],
+  "scenarios": [
+    { "id": "calm_baseline", "physics": { "cda": 0.32, "windMs": 0, "tempC": 18, "altitudeM": null } },
+    { "id": "headwind_5", "physics": { "cda": 0.32, "windMs": 5, "tempC": 18, "altitudeM": null } },
+    { "id": "headwind_10", "physics": { "cda": 0.32, "windMs": 10, "tempC": 18, "altitudeM": null } },
+    { "id": "tailwind_5", "physics": { "cda": 0.32, "windMs": -5, "tempC": 18, "altitudeM": null } },
+    { "id": "hot_35c", "physics": { "cda": 0.32, "windMs": 0, "tempC": 35, "altitudeM": null } },
+    { "id": "cold_minus5", "physics": { "cda": 0.32, "windMs": 0, "tempC": -5, "altitudeM": null } },
+    { "id": "altitude_2000", "physics": { "cda": 0.32, "windMs": 0, "tempC": 10, "altitudeM": 2000 } },
+    { "id": "aero_cda_026", "physics": { "cda": 0.26, "windMs": 0, "tempC": 18, "altitudeM": null } },
+    { "id": "upright_cda_040", "physics": { "cda": 0.4, "windMs": 0, "tempC": 18, "altitudeM": null } },
+    { "id": "combined_hard", "physics": { "cda": 0.34, "windMs": 8, "tempC": 32, "altitudeM": 1200 } }
+  ]
+}

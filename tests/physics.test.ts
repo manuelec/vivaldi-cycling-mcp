@@ -1,0 +1,317 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  calculateAirDensity,
+  calculateAltitudePowerFactor,
+  calculateHeatPowerFactor,
+  calculatePowerFromSpeed,
+  computeClimbTimeAtConstantPower,
+  dpOptimizePartial,
+  optimizeClimbPacing,
+  resolvePhysics,
+  solveVelocityFromPower,
+} from "../src/physics.ts";
+import { executeToolCall, InvalidParamsError } from "../src/tools.ts";
+import { BIKE_PROFILES, DP_MIN_WPRIME_J, DRAFT_FACTOR, ROAD_SURFACE_CRR } from "../src/types.ts";
+
+test("exact sin/cos grade math diverges from small-angle approximation on steep gradients", () => {
+  const massKg = 80;
+  const speedMs = 2.5;
+  const p20 = calculatePowerFromSpeed({
+    speedMs,
+    cdaM2: 0.32,
+    crr: 0.0035,
+    windMs: 0,
+    gradePct: 20,
+    totalMassKg: massKg,
+    tempC: 18,
+    altitudeM: 0,
+    drivetrainEff: 0.97,
+  });
+  const theta = Math.atan(0.2);
+  const rho = calculateAirDensity(18, 0);
+  const expectedWheel =
+    (massKg * 9.81 * Math.sin(theta) +
+      massKg * 9.81 * Math.cos(theta) * 0.0035 +
+      0.5 * 0.32 * rho * speedMs * speedMs) *
+    speedMs;
+  const expectedPedal = expectedWheel / 0.97;
+  assert.ok(Math.abs(p20 - expectedPedal) < 0.01, `expected ${expectedPedal}, got ${p20}`);
+
+  const solvedV = solveVelocityFromPower({
+    cdaM2: 0.32,
+    crr: 0.0035,
+    windMs: 0,
+    gradePct: 20,
+    totalMassKg: massKg,
+    powerW: expectedPedal,
+    tempC: 18,
+    altitudeM: 0,
+    drivetrainEff: 0.97,
+  });
+  assert.ok(Math.abs(solvedV - speedMs) < 0.01, `round-trip velocity ${solvedV} vs ${speedMs}`);
+});
+
+test("solveVelocityFromPower handles steep descents and strong tailwinds without collapsing to 0.1 m/s", () => {
+  const base = {
+    cdaM2: 0.32,
+    crr: 0.0035,
+    totalMassKg: 78,
+    tempC: 18,
+    altitudeM: 0,
+    drivetrainEff: 0.97,
+  };
+  const v5 = solveVelocityFromPower({ ...base, windMs: 0, gradePct: -5, powerW: 0 });
+  const v10 = solveVelocityFromPower({ ...base, windMs: 0, gradePct: -10, powerW: 250 });
+  const v15 = solveVelocityFromPower({ ...base, windMs: 0, gradePct: -15, powerW: 0 });
+  const v30 = solveVelocityFromPower({ ...base, windMs: 0, gradePct: -30, powerW: 250 });
+  const vTailwind = solveVelocityFromPower({ ...base, windMs: -20, gradePct: -5, powerW: 250 });
+
+  assert.ok(v5 > 10, `expected -5% coasting > 10 m/s, got ${v5}`);
+  assert.ok(v10 > v5, `expected -10% (${v10}) > -5% (${v5})`);
+  assert.ok(v15 > v10, `expected -15% (${v15}) > -10% (${v10})`);
+  assert.ok(v30 > v15, `expected -30% (${v30}) > -15% (${v15})`);
+  assert.ok(vTailwind > 25, `expected -5% with -20 m/s tailwind > 25 m/s, got ${vTailwind}`);
+});
+
+test("humid air density uses ambient temp AT altitude (no double lapse rate) and honors QFE", () => {
+  const rhoDry = calculateAirDensity(20, 2000, { humidityPct: 0 });
+  const rhoHumid = calculateAirDensity(20, 2000, { humidityPct: 100 });
+  const rhoCold = calculateAirDensity(5, 2000, { humidityPct: 0 });
+  const rhoSea = calculateAirDensity(20, 0, { humidityPct: 50 });
+
+  assert.ok(rhoDry < rhoSea, "2000 m must be less dense than sea level");
+  assert.ok(rhoHumid < rhoDry, "humid air must be less dense than dry air at same T and P");
+  assert.ok(rhoCold > rhoDry, "colder ambient air at 2000 m must be denser than warmer air");
+  assert.ok(rhoDry > 0.92 && rhoDry < 0.97, `unexpected rhoDry at 20°C/2000m: ${rhoDry}`);
+
+  const rhoLowQfe = calculateAirDensity(20, 2000, { barometricPressureHpa: 760 });
+  const rhoHighQfe = calculateAirDensity(20, 2000, { barometricPressureHpa: 820 });
+  assert.ok(rhoLowQfe < rhoHighQfe, "lower barometric pressure must reduce air density");
+});
+
+test("dpOptimizePartial honors explicit altitudeOverrideM", () => {
+  const points = [
+    { distanceKm: 0, elevationM: 0, gradientPct: 4 },
+    { distanceKm: 1, elevationM: 40, gradientPct: 4 },
+    { distanceKm: 2, elevationM: 80, gradientPct: 4 },
+    { distanceKm: 3, elevationM: 120, gradientPct: 4 },
+  ];
+  const baseParams = {
+    cp: 280,
+    wPrimeJ: 20_000,
+    totalMassKg: 78,
+    cdaM2: 0.32,
+    crr: 0.0035,
+    tempC: 18,
+    windMs: 0,
+    humidityPct: 50,
+    barometricPressureHpa: null,
+    drivetrainEff: 0.97,
+    draftFactor: 1.0,
+    minWPrimeJ: 2_000,
+  };
+  const sea = dpOptimizePartial(points, { ...baseParams, altitudeOverrideM: 0 });
+  const high = dpOptimizePartial(points, { ...baseParams, altitudeOverrideM: 2500 });
+  assert.ok(sea && high, "DP must produce feasible solutions");
+  assert.ok(
+    high.totalTime < sea.totalTime,
+    `expected high-altitude aero time (${high.totalTime}) < sea-level (${sea.totalTime})`,
+  );
+});
+
+test("identical (gainM, lengthKm) climbs get unique index and distinct late-race targets", () => {
+  const res = optimizeClimbPacing({
+    climbs: [
+      { name: "First Identical", lengthKm: 5, gainM: 400, startElevationM: 500, startKm: 10 },
+      { name: "Second Identical", lengthKm: 5, gainM: 400, startElevationM: 500, startKm: 40 },
+      { name: "Third Identical", lengthKm: 5, gainM: 400, startElevationM: 500, startKm: 70 },
+    ],
+    athlete: { ftpWatts: 260, weightKg: 70 },
+    intent: "race",
+  });
+  assert.equal(res.climbs.length, 3);
+  assert.deepEqual(res.climbs.map((c) => c.index), [1, 2, 3]);
+  assert.ok(res.climbs[2].heuristicTargetW < res.climbs[0].heuristicTargetW);
+  assert.ok(res.climbs[2].efforts.tempo.targetPowerW < res.climbs[0].efforts.tempo.targetPowerW);
+});
+
+test("DP W' rounding leak FIXED: Rolling25, Barbotto, and Stelvio never exceed usable 18,000 J budget or dip below 2,000 J", () => {
+  const benchmarks = [
+    { name: "Rolling25", lengthKm: 25, gainM: 250, startElevationM: 100 },
+    { name: "Barbotto", lengthKm: 5.5, gainM: 380, startElevationM: 120 },
+    { name: "Stelvio", lengthKm: 21.5, gainM: 1550, startElevationM: 1200 },
+  ];
+  for (const climb of benchmarks) {
+    const res = optimizeClimbPacing({
+      climbs: [climb],
+      athlete: { ftpWatts: 260, weightKg: 72, cpWatts: 247, wPrimeJ: 20_000 },
+      intent: "max_effort",
+      applyAltitudePhysiology: false,
+      applyHeatPenalty: false,
+    });
+    const me = res.climbs[0].efforts.max_effort;
+    const rr = res.climbs[0].raceReserve.max_effort;
+    assert.ok(me && rr, `${climb.name} max_effort should be feasible`);
+    assert.ok(
+      me.wPrimeUsageJ <= 18_000,
+      `${climb.name}: wPrimeUsageJ (${me.wPrimeUsageJ}) exceeded usable 18,000 J`,
+    );
+    assert.ok(
+      rr.wPrimeAfterJ >= DP_MIN_WPRIME_J,
+      `${climb.name}: wPrimeAfterJ (${rr.wPrimeAfterJ}) dipped below ${DP_MIN_WPRIME_J} J`,
+    );
+    assert.ok(
+      Math.abs((rr.wPrimeStartJ - rr.wPrimeAfterJ) - me.wPrimeUsageJ) <= 2,
+      `${climb.name}: reserve delta (${rr.wPrimeStartJ - rr.wPrimeAfterJ}) != reported usage (${me.wPrimeUsageJ})`,
+    );
+  }
+
+  // Multi-climb Loop reconciliation (Pass 2 DP start === Pass 3 raceReserve.max_effort start)
+  const loopRes = optimizeClimbPacing({
+    climbs: [
+      { name: "Loop 1", lengthKm: 2, gainM: 160, startElevationM: 200 },
+      { name: "Loop 2", lengthKm: 2, gainM: 160, startElevationM: 200 },
+      { name: "Loop 3", lengthKm: 2, gainM: 160, startElevationM: 200 },
+    ],
+    athlete: { ftpWatts: 260, weightKg: 72, cpWatts: 247, wPrimeJ: 20_000 },
+    intent: "max_effort",
+    applyAltitudePhysiology: false,
+    applyHeatPenalty: false,
+  });
+  for (const c of loopRes.climbs) {
+    assert.ok(c.efforts.max_effort && c.raceReserve.max_effort);
+    const delta = c.raceReserve.max_effort.wPrimeStartJ - c.raceReserve.max_effort.wPrimeAfterJ;
+    assert.ok(
+      Math.abs(delta - c.efforts.max_effort.wPrimeUsageJ) <= 2,
+      `${c.name}: delta ${delta} != usage ${c.efforts.max_effort.wPrimeUsageJ}`,
+    );
+    assert.ok(c.raceReserve.max_effort.wPrimeAfterJ >= DP_MIN_WPRIME_J);
+  }
+});
+
+test("H1 FIXED: Object.hasOwn rejects prototype-chain keys like 'constructor' in physics & tools", () => {
+  assert.throws(
+    () => resolvePhysics({ equipment: { bikeProfile: "constructor" as never } }),
+    RangeError,
+  );
+  assert.throws(
+    () => resolvePhysics({ equipment: { roadSurface: "constructor" as never } }),
+    RangeError,
+  );
+  assert.throws(
+    () => resolvePhysics({ equipment: { roadSurface: "hasOwnProperty" as never } }),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("optimize_climb_pacing", {
+        lengthKm: 10,
+        gainM: 700,
+        athlete: { ftpWatts: 250, weightKg: 70 },
+        equipment: { bikeProfile: "constructor" },
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("optimize_climb_pacing", {
+        lengthKm: 10,
+        gainM: 700,
+        athlete: { ftpWatts: 250, weightKg: 70 },
+        equipment: { roadSurface: "constructor" },
+      }),
+    InvalidParamsError,
+  );
+});
+
+test("direct module input guards reject Infinity, NaN, empty climbs, and invalid climb time params", () => {
+  const phys = resolvePhysics({});
+  assert.throws(
+    () => computeClimbTimeAtConstantPower({ lengthKm: Infinity, avgGradientPct: 7, gainM: 700 }, 250, 78, phys),
+    RangeError,
+  );
+  assert.throws(
+    () => computeClimbTimeAtConstantPower({ lengthKm: 10, avgGradientPct: 7, gainM: 700 }, 0, 78, phys),
+    RangeError,
+  );
+  assert.throws(
+    () => optimizeClimbPacing({ climbs: [], athlete: { ftpWatts: 260, weightKg: 70 } }),
+    RangeError,
+  );
+  assert.throws(
+    () => optimizeClimbPacing({ climbs: [{ lengthKm: NaN, gainM: 500 }], athlete: { ftpWatts: 260, weightKg: 70 } }),
+    RangeError,
+  );
+  assert.throws(
+    () => optimizeClimbPacing({ climbs: [{ lengthKm: 5, gainM: -400 }], athlete: { ftpWatts: 260, weightKg: 70 } }),
+    RangeError,
+  );
+  assert.throws(
+    () => optimizeClimbPacing({ climbs: [{ lengthKm: 5, gainM: 400 }], athlete: { ftpWatts: 0, weightKg: 70 } }),
+    RangeError,
+  );
+});
+
+test("altitude physiology & heat penalty toggles, sensitivity hints gating, presets, and effort ordering", () => {
+  const withPhys = optimizeClimbPacing({
+    climbs: [{ lengthKm: 10, gainM: 800, startElevationM: 1800 }],
+    athlete: { ftpWatts: 280, weightKg: 70 },
+    environment: { tempC: 32, altitudeM: 2200, humidityPct: 70 },
+  });
+  const withoutPhys = optimizeClimbPacing({
+    climbs: [{ lengthKm: 10, gainM: 800, startElevationM: 1800 }],
+    athlete: { ftpWatts: 280, weightKg: 70 },
+    environment: { tempC: 32, altitudeM: 2200, humidityPct: 70 },
+    applyAltitudePhysiology: false,
+    applyHeatPenalty: false,
+  });
+
+  assert.ok(withPhys.climbs[0].effectiveCpW < withoutPhys.climbs[0].effectiveCpW);
+  assert.ok(withPhys.totalTimeSec > withoutPhys.totalTimeSec);
+  assert.ok(calculateAltitudePowerFactor(2000, true) > calculateAltitudePowerFactor(2000, false));
+  assert.ok(calculateHeatPowerFactor(34, 70) < 1.0);
+  assert.equal(calculateHeatPowerFactor(18, 50), 1.0);
+
+  // Heat sensitivity hint must NOT appear when applyHeatPenalty is false
+  const noHeatHint = optimizeClimbPacing({
+    climbs: [{ lengthKm: 10, gainM: 700 }],
+    athlete: { ftpWatts: 260, weightKg: 72 },
+    applyHeatPenalty: false,
+  });
+  assert.equal(
+    noHeatHint.sensitivityHints.some((h) => h.parameter === "tempC"),
+    false,
+    "tempC heat penalty hint must be omitted when applyHeatPenalty=false",
+  );
+
+  const aero = optimizeClimbPacing({
+    climbs: [{ lengthKm: 15, gainM: 300 }],
+    athlete: { ftpWatts: 280, weightKg: 70 },
+    equipment: { bikeProfile: "pro_aero_road", roadSurface: "smooth_race_tarmac" },
+    draftFactor: DRAFT_FACTOR.peloton,
+  });
+  const roughSolo = optimizeClimbPacing({
+    climbs: [{ lengthKm: 15, gainM: 300 }],
+    athlete: { ftpWatts: 280, weightKg: 70 },
+    equipment: { bikeProfile: "gravel_upright", roadSurface: "rough_gravel" },
+    draftFactor: DRAFT_FACTOR.solo,
+  });
+  assert.ok(aero.totalTimeSec < roughSolo.totalTimeSec);
+  assert.ok(BIKE_PROFILES.pro_aero_road.cdaM2 < BIKE_PROFILES.gravel_upright.cdaM2);
+  assert.ok(ROAD_SURFACE_CRR.smooth_race_tarmac < ROAD_SURFACE_CRR.rough_gravel);
+
+  const def = optimizeClimbPacing({
+    climbs: [{ lengthKm: 10, gainM: 700 }],
+    athlete: { ftpWatts: 260, weightKg: 72 },
+  });
+  assert.ok(def.defaultsApplied.length > 0);
+  assert.ok(def.sensitivityHints.length >= 2);
+  assert.match(def.safetyDisclaimer.en, /hyponatremia/i);
+  assert.match(def.safetyDisclaimer.it, /iponatriemia/i);
+
+  const e = def.climbs[0].efforts;
+  assert.ok(e.comfort.targetPowerW < e.tempo.targetPowerW);
+  assert.ok(e.tempo.targetPowerW < e.race.targetPowerW);
+  if (e.max_effort) assert.ok(e.race.targetPowerW < e.max_effort.targetPowerW);
+});

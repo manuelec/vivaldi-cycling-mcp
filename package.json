@@ -1,0 +1,46 @@
+{
+  "name": "@vivaldi-cycling/mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency, stateless HTTPS MCP server for cycling physics, W' climb pacing, GPX analysis, endurance fueling, physiology calculators, and periodized training plans (5 tools, Cloudflare Workers portable).",
+  "license": "Apache-2.0",
+  "author": "Vivaldi Cycling (Manuele Caddeo)",
+  "homepage": "https://vivaldi-cycling.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/manuelec/vivaldi-cycling-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/manuelec/vivaldi-cycling-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "cycling",
+    "pacing",
+    "gpx",
+    "fueling",
+    "physiology",
+    "sports-science",
+    "training-plan",
+    "cloudflare-workers",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "validate:okf": "node scripts/validate-okf.mjs",
+    "test": "node --test tests/*.test.ts",
+    "test:watch": "node --test --watch tests/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:portable": "node scripts/check-clean.mjs",
+    "check:bundle": "npx wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "validate": "npm run typecheck && npm run check:portable && npm run validate:okf && npm test"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "wrangler": "^4.14.0"
+  }
+}

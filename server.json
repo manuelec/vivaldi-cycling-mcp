@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.manuelec/vivaldi-cycling-mcp",
+  "title": "Vivaldi Cycling Physics",
+  "description": "Stateless cycling climb pacing, GPX analysis, fueling, physiology, and training plan tools.",
+  "version": "1.0.0",
+  "websiteUrl": "https://vivaldi-cycling.app",
+  "repository": {
+    "url": "https://github.com/manuelec/vivaldi-cycling-mcp",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://mcp.vivaldi-cycling.app/icons/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    },
+    {
+      "src": "https://mcp.vivaldi-cycling.app/icons/icon-48.png",
+      "mimeType": "image/png",
+      "sizes": ["48x48"]
+    },
+    {
+      "src": "https://mcp.vivaldi-cycling.app/icons/icon-96.png",
+      "mimeType": "image/png",
+      "sizes": ["96x96"]
+    },
+    {
+      "src": "https://mcp.vivaldi-cycling.app/icons/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.vivaldi-cycling.app/physics/mcp"
+    }
+  ]
+}

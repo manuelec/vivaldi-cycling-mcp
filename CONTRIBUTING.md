@@ -1,0 +1,57 @@
+# Contributing
+
+Vivaldi Cycling MCP is a standalone, stateless MCP server containing deterministic cycling science modules, JSON Schemas, Agent Skills, an OKF v0.3 knowledge bundle, and multi-platform plugin manifests.
+
+Maintainer rules live here rather than in a root `AGENTS.md` so plugin installations never inject repository-development instructions into athlete coaching chats.
+
+## Local Setup
+
+Requires **Node.js 22.18.0 or newer** (native TypeScript type-stripping and `node:test`).
+
+```bash
+npm ci
+npm run validate      # typecheck + check:portable + validate:okf + tests
+npm run check:bundle  # Wrangler dry-run bundle check (< 1 MB)
+```
+
+Watch mode during development:
+
+```bash
+npm run test:watch
+```
+
+## Engineering Rules
+
+1. **Pure erasable TypeScript only:** Avoid `enum`, `namespace`, and constructor parameter properties so files run directly under Node native type-stripping.
+2. **Zero runtime dependencies in `src/`:** Do not import `node:*`, `@modelcontextprotocol/*`, cloud SDKs, or external runtime packages in `src/*.ts`. Avoid `console.log` and `console.debug` in `src/`.
+3. **Keep schemas synchronized:** Tool definitions in `src/tools.ts` must match all 10 JSON Schema Draft 2020-12 files in `schemas/*.schema.json`. Closed objects declare `additionalProperties: false` and reject unknown keys at runtime.
+4. **Factual tool descriptions:** Keep coaching workflows in `skills/*/SKILL.md` and `rules/AGENTS.md`. Do not include `override` or `overrides` inside tool schema `description` fields.
+5. **Agent Skills formatting:** Follow [agentskills.io/specification](https://agentskills.io/specification): lowercase hyphenated `name` (`<= 64` chars), non-empty `description` (`<= 1024` chars), `license: Apache-2.0`, `metadata` (`author`, `version`), and `SKILL.md` under 500 lines.
+6. **Test behavior changes:** Cover edge cases, clamping boundaries, and schema validation errors with `node:test`.
+7. **OKF bundle integrity:** Run `npm run validate:okf` after editing `knowledge/`. Never add `human:` review entries without explicit human approval.
+
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): Endpoints, request lifecycle, module map, and limits.
+- [docs/FORMULAS_AND_FRAMEWORKS.md](docs/FORMULAS_AND_FRAMEWORKS.md): Equations, charts, and presets.
+- [docs/SCIENCE_AND_REFERENCES.md](docs/SCIENCE_AND_REFERENCES.md): Sensitivity tables, fueling spec, and 40 verified references.
+- [docs/ADR-001-okf-and-standards.md](docs/ADR-001-okf-and-standards.md): OKF v0.3 decision, Agent Skills, Phase 2 exports, and TypeScript policy.
+- [knowledge/index.md](knowledge/index.md): OKF v0.3 knowledge bundle and `Attested Computation` contracts.
+
+## Licensing and Sign-Off
+
+Contributions are licensed under **Apache License 2.0** (Section 5, inbound equals outbound). See [LICENSE](LICENSE) and [NOTICE](NOTICE) (including Section 6 trademark reservation).
+
+Optional [Developer Certificate of Origin (DCO) 1.1](https://developercertificate.org/) sign-off:
+
+```bash
+git commit -s -m "fix(physics): describe your change"
+```
+
+## Pull Request Checklist
+
+- `npm run validate` passes with zero failures and zero skips.
+- `npm run check:bundle` succeeds (`< 1 MB`).
+- Schema changes update both `src/tools.ts` and `schemas/*.schema.json`.
+- Docs stay consistent with exported names, constants, and limits.
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md).

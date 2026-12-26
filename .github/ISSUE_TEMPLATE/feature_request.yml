@@ -1,0 +1,24 @@
+name: Feature request
+description: Propose a new formula, exporter, skill improvement, or protocol enhancement.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What cycling calculation, interoperability workflow, or developer need does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Note whether it fits the zero-dependency, pure erasable TypeScript, stateless Cloudflare Worker constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Peer-reviewed references or open standards (if applicable)
+      description: Link primary papers (DOI), official specs (GPX 1.1, MCP, ZWO/MRC/ERG), or worked test cases.

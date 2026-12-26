@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "vivaldi-cycling",
+  "displayName": "Vivaldi Cycling",
+  "version": "1.0.0",
+  "description": "Free, stateless cycling physics, W-prime climb pacing, GPX route analysis, endurance fueling, physiology calculators, and Coggan/Friel periodized training plans.",
+  "author": {
+    "name": "Vivaldi Cycling",
+    "url": "https://vivaldi-cycling.app"
+  },
+  "homepage": "https://vivaldi-cycling.app",
+  "repository": "https://github.com/manuelec/vivaldi-cycling-mcp",
+  "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://vivaldi-cycling.app/privacy#mcp",
+  "termsOfServiceUrl": "https://vivaldi-cycling.app/terms#mcp",
+  "keywords": [
+    "cycling",
+    "pacing",
+    "gpx",
+    "fueling",
+    "physiology",
+    "training-plan",
+    "w-prime",
+    "endurance"
+  ]
+}

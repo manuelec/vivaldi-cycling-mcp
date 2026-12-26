@@ -1,0 +1,37 @@
+# Pacing Presets, Unit Conversions, and Error Recovery
+
+## Imperial to Metric Conversions
+
+| Quantity | Formula |
+| --- | --- |
+| Distance | `mi * 1.60934 = km` |
+| Elevation | `ft * 0.3048 = m` |
+| Mass | `lb * 0.453592 = kg` |
+| Temperature | `(°F - 32) * 5/9 = °C` |
+| Wind / speed | `mph * 0.44704 = m/s` (`mph * 1.60934 = km/h`) |
+
+## Physics Presets
+
+| Category | Preset | Value |
+| --- | --- | --- |
+| `bikeProfile` | `tt_aero` | `CdA = 0.22 m²`, `8.2 kg` |
+| `bikeProfile` | `pro_aero_road` | `CdA = 0.26 m²`, `6.8 kg` |
+| `bikeProfile` | `race_road_drops` | `CdA = 0.30 m²`, `7.4 kg` |
+| `bikeProfile` | `standard_road_hoods` (default) | `CdA = 0.32 m²`, `8.0 kg` |
+| `bikeProfile` | `endurance_upright` | `CdA = 0.38 m²`, `8.8 kg` |
+| `bikeProfile` | `gravel_upright` | `CdA = 0.42 m²`, `9.5 kg` |
+| `roadSurface` | `velodrome_tt_slick` / `smooth_race_tarmac` | `Crr = 0.0025` / `0.0030` |
+| `roadSurface` | `standard_road_tarmac` (default) / `rough_tarmac_chipseal` | `Crr = 0.0035` / `0.0048` |
+| `roadSurface` | `training_tires` / `cobbles_pave` | `Crr = 0.0052` / `0.0070` |
+| `roadSurface` | `fine_gravel` / `rough_gravel` | `Crr = 0.0080` / `0.0120` |
+| `drivetrainEff` | Waxed / clean (default) / wet or gravel | `0.98` / `0.97` / `0.955` |
+| `draftFactor` | Solo (default) / 2-rider / small group / peloton | `1.00` / `0.75` / `0.65` / `0.55` |
+
+## Validation and Error-Recovery Loop
+
+1. **Unknown-key error (`-32602` / `InvalidParamsError`):** Read the allowed keys returned by the tool, fix misspelled names (e.g., `tempC` not `temperatureC`, `ftpWatts` not `ftp`, `bikeProfile` not `bike`), and retry once.
+2. **Both `gpxXml` and `elevationProfile` supplied:** Pass only one field (they are mutually exclusive).
+3. **HTTP `413` or GPX `isError: true`:** Envelope limit is `3 MB`; GPX XML string limit is `2 MB` UTF-8. Simplify trackpoints or extract `300-1,500` `{ distanceKm, elevationM }` points into `elevationProfile`.
+4. **GPX XML parse error (missing `<ele>`, entities, namespaced tags):** Explain that `<ele>` tags are required for climb detection and literal `&` inside `<name>`/`<desc>` must be escaped as `&amp;`. Namespaced tags (`<gpx:trkpt>`) are accepted; XML comments and CDATA are ignored.
+5. **`max_effort: null`:** Remaining `W′` reserve dropped below the `2,000 J` safety floor or parameters were infeasible. Present `comfort`, `tempo`, and `race` tiers instead.
+6. **Poor `cp_wprime` fit (`r2Power < 0.7`) or extreme `climb_vam` (`> 2,500 W`):** Warn the rider about noisy/inconsistent inputs before passing derived targets into pacing.

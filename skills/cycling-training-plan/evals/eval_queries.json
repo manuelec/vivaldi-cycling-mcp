@@ -1,0 +1,22 @@
+[
+  { "query": "Build a 4-week polarized cycling training plan for 260 W FTP, 72 kg, 8 h/week, 5 days with 75-min weekday caps.", "should_trigger": true },
+  { "query": "Fammi una tabella di allenamento di 6 settimane per preparare una granfondo ad agosto, ho 6 ore a settimana.", "should_trigger": true },
+  { "query": "I'm returning from a 3-week illness break. Give me a safe 2-week comeback block on the bike.", "should_trigger": true },
+  { "query": "Ho solo 45 minuti mar/gio e lungo la domenica: come imposto 4 settimane di soglia?", "should_trigger": true },
+  { "query": "Create a 10-day taper leading into my A-race. Current CTL 68, ATL 84, FTP 290 W, 165 lb.", "should_trigger": true },
+  { "query": "What workouts should I do during an off-season transition month at 240 W FTP?", "should_trigger": true },
+  { "query": "Imposta un blocco VO2max di 4 settimane con 400 TSS a settimana su 5 giorni.", "should_trigger": true },
+  { "query": "Help me structure Norwegian sub-threshold sessions around my work schedule on the bike.", "should_trigger": true },
+  { "query": "I'm feeling deeply fatigued lately; adjust my next 3 cycling weeks safely.", "should_trigger": true },
+  { "query": "How do I raise my cycling FTP from 230 W over 8 weeks starting at CTL 35?", "should_trigger": true },
+  { "query": "How many watts should I hold on Passo dello Stelvio at 280 W FTP?", "should_trigger": false },
+  { "query": "Calcolami la strategia di pacing per questa traccia GPX.", "should_trigger": false },
+  { "query": "What gels and drink mix should I take for a 4-hour hot ride?", "should_trigger": false },
+  { "query": "Quanti mg di sodio per litro devo mettere nelle borracce?", "should_trigger": false },
+  { "query": "Give me live pro race results and general classification standings.", "should_trigger": false },
+  { "query": "Quando apre la prossima iscrizione al giro del club locale?", "should_trigger": false },
+  { "query": "Write me a 12-week marathon running plan targeting 3:15.", "should_trigger": false },
+  { "query": "I have knee swelling and sharp pain when pedaling; prescribe rehab workouts.", "should_trigger": false },
+  { "query": "Calculate my 7 Coggan power zones for a 270 W FTP only.", "should_trigger": false },
+  { "query": "Review my Python training scheduler script for syntax errors.", "should_trigger": false }
+]

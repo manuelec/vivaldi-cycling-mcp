@@ -1,0 +1,432 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "ftpWatts"
+      ],
+      "properties": {
+        "mode": {
+          "const": "zones"
+        },
+        "ftpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 700,
+          "description": "Functional Threshold Power in watts."
+        },
+        "hrMax": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 230,
+          "description": "Optional maximum heart rate in bpm."
+        },
+        "hrRest": {
+          "type": "number",
+          "minimum": 25,
+          "maximum": 120,
+          "description": "Optional resting heart rate in bpm."
+        },
+        "lthr": {
+          "type": "number",
+          "minimum": 80,
+          "maximum": 220,
+          "description": "Optional lactate threshold heart rate in bpm."
+        },
+        "age": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 100,
+          "description": "Optional age in years for Tanaka HRmax estimate."
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "lengthKm",
+        "gainM",
+        "weightKg"
+      ],
+      "properties": {
+        "mode": {
+          "const": "climb_vam"
+        },
+        "lengthKm": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 100,
+          "description": "Climb length in kilometers."
+        },
+        "gainM": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 4500,
+          "description": "Elevation gain in meters."
+        },
+        "timeMinutes": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Target climb duration in minutes (provide exactly one of timeMinutes or powerWatts)."
+        },
+        "powerWatts": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 2500,
+          "description": "Constant pedal power in watts to solve climb duration (provide exactly one of timeMinutes or powerWatts)."
+        },
+        "weightKg": {
+          "type": "number",
+          "minimum": 35,
+          "maximum": 160,
+          "description": "Rider body mass in kilograms."
+        },
+        "bikeProfile": {
+          "type": "string",
+          "enum": [
+            "tt_aero",
+            "pro_aero_road",
+            "race_road_drops",
+            "standard_road_hoods",
+            "endurance_upright",
+            "gravel_upright"
+          ],
+          "default": "standard_road_hoods",
+          "description": "Optional bike aerodynamic and weight preset."
+        },
+        "roadSurface": {
+          "type": "string",
+          "enum": [
+            "velodrome_tt_slick",
+            "smooth_race_tarmac",
+            "standard_road_tarmac",
+            "rough_tarmac_chipseal",
+            "training_tires",
+            "cobbles_pave",
+            "fine_gravel",
+            "rough_gravel"
+          ],
+          "default": "standard_road_tarmac",
+          "description": "Optional road surface rolling-resistance preset."
+        },
+        "bikeMassKg": {
+          "type": "number",
+          "minimum": 6,
+          "maximum": 20,
+          "description": "Optional bike mass in kilograms (replaces bikeProfile mass preset when supplied)."
+        },
+        "gearMassKg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 1.5,
+          "description": "Kit, helmet, shoes, and spares mass in kilograms (default 1.5; independent of waterMassKg)."
+        },
+        "waterMassKg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 1.2,
+          "description": "Hydration/bidon mass in kilograms (default 1.2 kg independently of gearMassKg; pass 0 if already included in gearMassKg)."
+        },
+        "cdaM2": {
+          "type": "number",
+          "minimum": 0.18,
+          "maximum": 0.55,
+          "description": "Optional aerodynamic drag area (CdA) in m² (replaces bikeProfile CdA preset when supplied)."
+        },
+        "crr": {
+          "type": "number",
+          "minimum": 0.002,
+          "maximum": 0.02,
+          "description": "Optional rolling resistance coefficient (replaces roadSurface preset when supplied)."
+        },
+        "tempC": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 45,
+          "default": 18,
+          "description": "Ambient air temperature at ride altitude in Celsius."
+        },
+        "altitudeM": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4500,
+          "description": "Optional explicit representative altitude in meters."
+        },
+        "startElevationM": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4500,
+          "description": "Optional climb starting elevation in meters."
+        },
+        "humidityPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 50,
+          "description": "Relative humidity percentage."
+        },
+        "windMs": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "default": 0,
+          "description": "Headwind (+) or tailwind (-) in m/s."
+        },
+        "draftFactor": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 1,
+          "default": 1,
+          "description": "Aerodynamic drafting multiplier."
+        },
+        "drivetrainEff": {
+          "type": "number",
+          "minimum": 0.9,
+          "maximum": 0.99,
+          "default": 0.97,
+          "description": "Drivetrain mechanical efficiency."
+        },
+        "applyAltitudePhysiology": {
+          "type": "boolean",
+          "default": true,
+          "description": "Apply altitude aerobic power decrement above 300 m in feasibility checks (default true)."
+        },
+        "applyHeatPenalty": {
+          "type": "boolean",
+          "default": true,
+          "description": "Apply heat/humidity sustainable power penalty above 24°C heat index in feasibility checks (default true)."
+        },
+        "ftpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 700,
+          "description": "Optional rider FTP in watts to include CP/W' feasibility assessment."
+        },
+        "cpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 750,
+          "description": "Optional rider Critical Power in watts for feasibility assessment."
+        },
+        "wPrimeJ": {
+          "type": "number",
+          "minimum": 5000,
+          "maximum": 45000,
+          "description": "Optional rider W' capacity in Joules for feasibility assessment."
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "efforts"
+      ],
+      "properties": {
+        "mode": {
+          "const": "cp_wprime"
+        },
+        "efforts": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "durationSec",
+              "watts"
+            ],
+            "properties": {
+              "durationSec": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 14400
+              },
+              "watts": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 2500
+              }
+            }
+          }
+        },
+        "model": {
+          "type": "string",
+          "enum": [
+            "2p",
+            "morton3p"
+          ],
+          "default": "2p"
+        },
+        "weightKg": {
+          "type": "number",
+          "minimum": 35,
+          "maximum": 160
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "weightKg"
+      ],
+      "properties": {
+        "mode": {
+          "const": "substrate_fatmax"
+        },
+        "weightKg": {
+          "type": "number",
+          "minimum": 35,
+          "maximum": 160
+        },
+        "ftpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 700
+        },
+        "vo2maxMlKgMin": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 100
+        },
+        "hrMax": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 230
+        },
+        "hrRest": {
+          "type": "number",
+          "minimum": 25,
+          "maximum": 120
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "low",
+            "active",
+            "trained",
+            "very_trained"
+          ],
+          "default": "trained"
+        },
+        "sex": {
+          "type": "string",
+          "enum": [
+            "male",
+            "female",
+            "other"
+          ]
+        },
+        "fedState": {
+          "type": "string",
+          "enum": [
+            "fasted",
+            "fed"
+          ],
+          "default": "fasted"
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "movingTimeSec",
+        "ftpWatts"
+      ],
+      "properties": {
+        "mode": {
+          "const": "load_tss"
+        },
+        "movingTimeSec": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "ftpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 700
+        },
+        "avgWatts": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "wattsSamples": {
+          "type": "array",
+          "maxItems": 50000,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3000
+          }
+        },
+        "avgHr": {
+          "type": "number",
+          "minimum": 30,
+          "maximum": 230
+        },
+        "maxHr": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 230
+        },
+        "hrRest": {
+          "type": "number",
+          "minimum": 25,
+          "maximum": 120
+        },
+        "lthr": {
+          "type": "number",
+          "minimum": 80,
+          "maximum": 220
+        },
+        "sex": {
+          "type": "string",
+          "enum": [
+            "male",
+            "female",
+            "other"
+          ]
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "powerWatts",
+        "altitudeM"
+      ],
+      "properties": {
+        "mode": {
+          "const": "altitude_adjustment"
+        },
+        "powerWatts": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "altitudeM": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4500
+        },
+        "acclimatized": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  ]
+}

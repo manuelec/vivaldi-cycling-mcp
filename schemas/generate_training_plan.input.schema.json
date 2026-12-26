@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "athlete",
+    "goal",
+    "schedule"
+  ],
+  "properties": {
+    "athlete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ftpWatts",
+        "weightKg"
+      ],
+      "properties": {
+        "ftpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 700,
+          "description": "Functional Threshold Power in watts."
+        },
+        "weightKg": {
+          "type": "number",
+          "minimum": 35,
+          "maximum": 160,
+          "description": "Rider body mass in kilograms."
+        },
+        "cpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 750,
+          "description": "Optional Critical Power in watts."
+        },
+        "currentCtl": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 220,
+          "description": "Optional current Chronic Training Load (42-day daily TSS average)."
+        },
+        "currentAtl": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 300,
+          "description": "Optional current Acute Training Load (7-day daily TSS average)."
+        },
+        "riderProfile": {
+          "type": "string",
+          "enum": [
+            "all_rounder",
+            "climber",
+            "sprinter",
+            "time_trialist",
+            "puncheur",
+            "gravel"
+          ],
+          "default": "all_rounder",
+          "description": "Rider phenotype influencing zone emphasis."
+        },
+        "readinessState": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "fatigued",
+            "returning_from_break",
+            "off_season_transition"
+          ],
+          "default": "normal",
+          "description": "Current training readiness state (triggers automatic deload or transition blocks when not normal)."
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mesocycleType",
+        "numWeeks",
+        "mode"
+      ],
+      "properties": {
+        "mesocycleType": {
+          "type": "string",
+          "enum": [
+            "base_building",
+            "polarized",
+            "pyramidal",
+            "threshold_development",
+            "norwegian_subthreshold",
+            "vo2max_block",
+            "race_specific",
+            "peak_taper",
+            "sprint_power",
+            "maintenance",
+            "granfondo_prep"
+          ],
+          "description": "Target training block or multi-phase macrocycle type."
+        },
+        "numWeeks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "Number of plan weeks (1 to 12)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "hours",
+            "tss"
+          ],
+          "description": "Whether weekly volume is targeted by hours or TSS."
+        },
+        "weeklyHours": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 35,
+          "description": "Target weekly training hours (required and only allowed when mode is 'hours')."
+        },
+        "weeklyTss": {
+          "type": "number",
+          "minimum": 80,
+          "maximum": 1800,
+          "description": "Target weekly TSS (required and only allowed when mode is 'tss')."
+        },
+        "targetRaceDayIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "Optional event day index (0=Monday..6=Sunday) used to place pre-race openers in a final taper week."
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "availableDays"
+      ],
+      "properties": {
+        "availableDays": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "type": "boolean"
+          },
+          "description": "7 booleans [Mon..Sun] indicating days the rider can train (at least 2 true)."
+        },
+        "trainingDaysPerWeek": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 7,
+          "description": "Optional maximum number of active training days per week (must be <= count of availableDays)."
+        },
+        "preferredLongDay": {
+          "type": "string",
+          "enum": [
+            "saturday",
+            "sunday"
+          ],
+          "default": "sunday",
+          "description": "Preferred weekend day for the key long endurance ride."
+        },
+        "maxSessionMinutesByDay": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 30,
+                "maximum": 420
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Optional 7-entry array [Mon..Sun] of maximum session duration in minutes (null means uncapped)."
+        }
+      }
+    }
+  }
+}
