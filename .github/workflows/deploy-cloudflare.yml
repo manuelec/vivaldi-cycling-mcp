@@ -1,0 +1,48 @@
+name: Deploy Cloudflare Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run dry-run bundle check instead of live deploy"
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Cloudflare Workers Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run full validation
+        run: npm run validate
+
+      - name: Deploy or dry-run via Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ] || [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Running Wrangler dry-run (live deploy skipped)."
+            npm run check:bundle
+          else
+            echo "Deploying live Worker to Cloudflare..."
+            npx wrangler deploy
+          fi

@@ -1,0 +1,552 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handleRequest } from "../src/index.ts";
+import { buildTelemetryRecord, EphemeralRateLimiter, hashClientIp } from "../src/security.ts";
+import { MAX_REQUEST_BYTES, MCP_PROTOCOL_LEGACY, MCP_PROTOCOL_MODERN } from "../src/types.ts";
+
+const MODERN_META = {
+  "io.modelcontextprotocol/protocolVersion": MCP_PROTOCOL_MODERN,
+  "io.modelcontextprotocol/clientCapabilities": {},
+};
+
+function makePost(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request("https://mcp.vivaldi-cycling.app/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+test("MCP 2026-07-28 server/discover, deterministic tools/list, dual tools/call, and notifications", async () => {
+  const discoverRes = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: MODERN_META } },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "server/discover",
+      },
+    ),
+  );
+  assert.equal(discoverRes.status, 200);
+  assert.equal(discoverRes.headers.get("cache-control"), "public, s-maxage=3600");
+  const discover = (await discoverRes.json()) as { result: Record<string, unknown> };
+  assert.equal(discover.result.resultType, "complete");
+  assert.equal(discover.result.cacheScope, "public");
+  assert.equal(typeof discover.result.ttlMs, "number");
+  assert.deepEqual(discover.result.supportedVersions, [MCP_PROTOCOL_MODERN, MCP_PROTOCOL_LEGACY]);
+
+  const listRes = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: MODERN_META } },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/list",
+      },
+    ),
+  );
+  assert.equal(listRes.status, 200);
+  const list = (await listRes.json()) as {
+    result: {
+      resultType: string;
+      ttlMs: number;
+      cacheScope: string;
+      tools: Array<{
+        name: string;
+        title: string;
+        outputSchema: { type: string };
+        annotations: Record<string, unknown>;
+      }>;
+    };
+  };
+  assert.equal(list.result.resultType, "complete");
+  assert.deepEqual(
+    list.result.tools.map((t) => t.name),
+    [
+      "search",
+      "fetch",
+      "optimize_climb_pacing",
+      "analyze_route_gpx",
+      "calculate_fueling_plan",
+      "calculate_cycling_physiology",
+      "generate_training_plan",
+    ],
+  );
+  for (const tool of list.result.tools) {
+    assert.ok(tool.title);
+    assert.equal(tool.outputSchema.type, "object");
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+    assert.equal(tool.annotations.idempotentHint, true);
+    assert.equal(tool.annotations.openWorldHint, false);
+  }
+
+  const callRes = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search", arguments: { query: "dolomites" }, _meta: MODERN_META },
+      },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "search",
+      },
+    ),
+  );
+  assert.equal(callRes.status, 200);
+  const call = (await callRes.json()) as {
+    result: {
+      resultType: string;
+      structuredContent: { totalMatches: number };
+      content: Array<{ type: string; text: string }>;
+      isError: boolean;
+    };
+  };
+  assert.equal(call.result.resultType, "complete");
+  assert.equal(call.result.isError, false);
+  assert.ok(call.result.structuredContent.totalMatches >= 1);
+  assert.deepEqual(JSON.parse(call.result.content[0].text), call.result.structuredContent);
+
+  const notifRes = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", method: "notifications/cancelled", params: { _meta: MODERN_META } },
+      { "MCP-Protocol-Version": MCP_PROTOCOL_MODERN },
+    ),
+  );
+  assert.equal(notifRes.status, 202);
+});
+
+test("MCP 2026-07-28 error codes (-32020, -32022, -32600, -32602), legacy discover rejection, and notification header checks", async () => {
+  // Missing MCP-Protocol-Version -> -32020 & Cache-Control: no-store
+  const missingVer = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 10, method: "server/discover", params: { _meta: MODERN_META } },
+      { "Mcp-Method": "server/discover" },
+    ),
+  );
+  assert.equal(missingVer.status, 400);
+  assert.equal(missingVer.headers.get("cache-control"), "no-store");
+  assert.equal(((await missingVer.json()) as { error: { code: number } }).error.code, -32020);
+
+  // L5: Missing Mcp-Method on tools/list MUST return 400 with Cache-Control: no-store
+  const missingMethod = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 101, method: "tools/list", params: { _meta: MODERN_META } },
+      { "MCP-Protocol-Version": MCP_PROTOCOL_MODERN },
+    ),
+  );
+  assert.equal(missingMethod.status, 400);
+  assert.equal(missingMethod.headers.get("cache-control"), "no-store");
+
+  // Mcp-Name mismatch -> -32020
+  const badName = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "search", arguments: { query: "" }, _meta: MODERN_META },
+      },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "fetch",
+      },
+    ),
+  );
+  assert.equal(badName.status, 400);
+  assert.equal(((await badName.json()) as { error: { code: number } }).error.code, -32020);
+
+  // Unsupported protocol version -> -32022
+  const unsupp = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 12, method: "tools/list", params: { _meta: MODERN_META } },
+      { "MCP-Protocol-Version": "2099-01-01" },
+    ),
+  );
+  assert.equal(unsupp.status, 400);
+  assert.equal(((await unsupp.json()) as { error: { code: number } }).error.code, -32022);
+
+  // L8: server/discover under legacy 2025-11-25 -> 400 / -32022
+  const legacyDiscover = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 120, method: "server/discover" },
+      { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY },
+    ),
+  );
+  assert.equal(legacyDiscover.status, 400);
+  assert.equal(((await legacyDiscover.json()) as { error: { code: number } }).error.code, -32022);
+
+  // L8: notification with mismatched Mcp-Method -> 400 / -32020
+  const badNotif = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { "MCP-Protocol-Version": MCP_PROTOCOL_MODERN, "Mcp-Method": "WRONG" },
+    ),
+  );
+  assert.equal(badNotif.status, 400);
+  assert.equal(((await badNotif.json()) as { error: { code: number } }).error.code, -32020);
+
+  // L7: invalid JSON-RPC id types (boolean, object, array) -> 400 / -32600
+  for (const badId of [true, false, {}, []]) {
+    const res = await handleRequest(
+      makePost({ jsonrpc: "2.0", id: badId, method: "tools/list" }),
+    );
+    assert.equal(res.status, 400);
+    assert.equal(((await res.json()) as { error: { code: number } }).error.code, -32600);
+  }
+
+  // Missing _meta -> -32602
+  const noMeta = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 13, method: "tools/list", params: {} },
+      { "MCP-Protocol-Version": MCP_PROTOCOL_MODERN, "Mcp-Method": "tools/list" },
+    ),
+  );
+  assert.equal(noMeta.status, 400);
+  assert.equal(((await noMeta.json()) as { error: { code: number } }).error.code, -32602);
+
+  // Unknown tool -> -32602 (never retired -32002 or -32042)
+  const unknownTool = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 14,
+        method: "tools/call",
+        params: { name: "does_not_exist", arguments: {}, _meta: MODERN_META },
+      },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "does_not_exist",
+      },
+    ),
+  );
+  assert.equal(unknownTool.status, 400);
+  const unkJson = (await unknownTool.json()) as { error: { code: number } };
+  assert.equal(unkJson.error.code, -32602);
+  assert.notEqual(unkJson.error.code, -32002);
+  assert.notEqual(unkJson.error.code, -32042);
+
+  // L6 / M1 runtime schema validation rejections -> -32602
+  const invalidCalls: Array<[string, Record<string, unknown>]> = [
+    ["search", { query: "", country: "12" }],
+    ["search", { query: "", country: "ITALY" }],
+    ["search", { query: "", month: 1.5 }],
+    ["search", { query: "x".repeat(201) }],
+    ["fetch", { id: "x".repeat(161) }],
+    ["analyze_route_gpx", { gpxXml: "<gpx/>", athlete: { ftpWatts: 250, weightKg: 70 }, intent: "bogus" }],
+    ["calculate_fueling_plan", { durationMinutes: 120, weightKg: 70, scenario: "bogus" }],
+    ["calculate_fueling_plan", { durationMinutes: 120, weightKg: 70, includeCaffeine: true, caffeineSensitivity: "bogus" }],
+    ["optimize_climb_pacing", { lengthKm: 10, gainM: 700, athlete: { ftpWatts: 250, weightKg: 70 }, applyAltitudePhysiology: "false" }],
+    ["optimize_climb_pacing", { lengthKm: 10, gainM: 700, athlete: { ftpWatts: 250, weightKg: 70 }, applyHeatPenalty: "false" }],
+    ["optimize_climb_pacing", { lengthKm: 10, gainM: 700, athlete: { ftpWatts: 250, weightKg: 70 }, applyAltitudePhysiology: 1 }],
+    ["optimize_climb_pacing", { lengthKm: 10, gainM: 700, athlete: { ftpWatts: 250, weightKg: 70 }, applyHeatPenalty: {} }],
+    ["generate_training_plan", { athlete: { ftpWatts: 250, weightKg: 70 }, goal: { mesocycleType: "polarized", numWeeks: 4, mode: "hours" }, schedule: { availableDays: [true, true, false, true, false, true, false] } }],
+    ["generate_training_plan", { athlete: { ftpWatts: 250, weightKg: 70 }, goal: { mesocycleType: "bogus", numWeeks: 4, mode: "tss", weeklyTss: 400 }, schedule: { availableDays: [true, true, false, true, false, true, false] } }],
+    ["generate_training_plan", { athlete: { ftpWatts: 250, weightKg: 70 }, goal: { mesocycleType: "polarized", numWeeks: 4, mode: "tss", weeklyTss: 400 }, schedule: { availableDays: [true, false, false, false, false, false, false] } }],
+  ];
+  for (const [toolName, args] of invalidCalls) {
+    const res = await handleRequest(
+      makePost({
+        jsonrpc: "2.0",
+        id: 99,
+        method: "tools/call",
+        params: { name: toolName, arguments: args },
+      }),
+    );
+    assert.equal(res.status, 400, `${toolName} ${JSON.stringify(args)} should return 400`);
+    assert.equal(((await res.json()) as { error: { code: number } }).error.code, -32602);
+  }
+
+  const { buildMissingCapabilityError } = await import("../src/mcpHandler.ts");
+  const capErr = buildMissingCapabilityError(15, ["sampling"]) as { error: { code: number } };
+  assert.equal(capErr.error.code, -32021);
+});
+
+test("MCP 2025-11-25 legacy era omits resultType, ttlMs, and cacheScope", async () => {
+  const initRes = await handleRequest(
+    makePost({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: MCP_PROTOCOL_LEGACY, capabilities: {} },
+    }),
+  );
+  assert.equal(initRes.status, 200);
+  const init = (await initRes.json()) as { result: Record<string, unknown> };
+  assert.equal(init.result.protocolVersion, MCP_PROTOCOL_LEGACY);
+  assert.equal("resultType" in init.result, false);
+
+  const notifRes = await handleRequest(
+    makePost({ jsonrpc: "2.0", method: "notifications/initialized" }),
+  );
+  assert.equal(notifRes.status, 202);
+
+  const listRes = await handleRequest(
+    makePost({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+  );
+  const list = (await listRes.json()) as { result: Record<string, unknown> };
+  assert.equal("resultType" in list.result, false);
+  assert.equal("ttlMs" in list.result, false);
+  assert.equal("cacheScope" in list.result, false);
+
+  const callRes = await handleRequest(
+    makePost({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "calculate_fueling_plan", arguments: { durationMinutes: 120, weightKg: 70 } },
+    }),
+  );
+  const call = (await callRes.json()) as { result: Record<string, unknown> };
+  assert.equal("resultType" in call.result, false);
+});
+
+test("HTTP edge security: 405 GET/DELETE, 403 foreign Origin, 415 spoofed Content-Type, 413 >2MB, well-known routes, rate limit, zero-PII", async () => {
+  const getRes = await handleRequest(new Request("https://mcp.vivaldi-cycling.app/mcp", { method: "GET" }));
+  assert.equal(getRes.status, 405);
+  assert.equal(getRes.headers.get("cache-control"), "no-store");
+
+  const delRes = await handleRequest(new Request("https://mcp.vivaldi-cycling.app/mcp", { method: "DELETE" }));
+  assert.equal(delRes.status, 405);
+  assert.equal(delRes.headers.get("cache-control"), "no-store");
+
+  const badOrigin = await handleRequest(
+    makePost({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Origin: "https://evil.example" }),
+  );
+  assert.equal(badOrigin.status, 403);
+  assert.equal(badOrigin.headers.get("cache-control"), "no-store");
+
+  // L4: Spoofed Content-Type must be rejected with 415 + no-store
+  const spoofedCt = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/mcp", {
+      method: "POST",
+      headers: { "content-type": "text/plain; x=application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    }),
+  );
+  assert.equal(spoofedCt.status, 415);
+  assert.equal(spoofedCt.headers.get("cache-control"), "no-store");
+
+  assert.equal(
+    (
+      await handleRequest(
+        makePost({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Origin: "https://claude.ai" }),
+      )
+    ).status,
+    200,
+  );
+
+  // 413 on oversized HTTP body
+  const bigRes = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "a".repeat(MAX_REQUEST_BYTES + 100),
+    }),
+  );
+  assert.equal(bigRes.status, 413);
+  assert.equal(bigRes.headers.get("cache-control"), "no-store");
+
+  // Health & SVG icon & well-known verification routes
+  const health = await handleRequest(new Request("https://mcp.vivaldi-cycling.app/health"));
+  assert.equal(health.status, 200);
+  const icon = await handleRequest(new Request("https://mcp.vivaldi-cycling.app/icons/icon.svg"));
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get("content-type") ?? "", /image\/svg\+xml/);
+
+  assert.equal(
+    (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/.well-known/openai-apps-challenge"))).status,
+    404,
+  );
+  const challenge = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/.well-known/openai-apps-challenge"),
+    { OPENAI_APPS_CHALLENGE: "verify-token-xyz" },
+  );
+  assert.equal(challenge.status, 200);
+  assert.equal(challenge.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(await challenge.text(), "verify-token-xyz");
+
+  const regAuth = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/.well-known/mcp-registry-auth"),
+    { MCP_REGISTRY_AUTH_PROOF: "v=MCPv1-proof" },
+  );
+  assert.equal(regAuth.status, 200);
+  assert.equal(await regAuth.text(), "v=MCPv1-proof");
+
+  // Hashed IP rate limiter & zero-PII telemetry
+  const ipHash = await hashClientIp("203.0.113.42");
+  assert.ok(!ipHash.includes("203.0.113.42"));
+  assert.equal(ipHash.length, 32);
+
+  const limiter = new EphemeralRateLimiter({ generalLimitPerMin: 2, gpxLimitPerMin: 1, globalBurstPerSec: 10 });
+  assert.equal(limiter.check(ipHash, true, 1000).allowed, true);
+  assert.equal(limiter.check(ipHash, true, 2000).allowed, false);
+  assert.equal(limiter.check(ipHash, false, 3000).allowed, true);
+  assert.equal(limiter.check(ipHash, false, 4000).allowed, true);
+  assert.equal(limiter.check(ipHash, false, 5000).allowed, false);
+
+  const tel = buildTelemetryRecord({ tool: "search", status: 200, durationMs: 12, byteLength: 512 });
+  assert.deepEqual(Object.keys(tel).sort(), ["durationMs", "payloadBucket", "status", "tool"]);
+});
+
+test("F3 FIXED: explicit MCP-Protocol-Version 2025-11-25 with Mcp-Method or Mcp-Name rejects mixed-era headers without leaking 2026-07-28 fields", async () => {
+  const cases = [
+    {
+      label: "legacy + Mcp-Method + legacy _meta",
+      body: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: { _meta: { "io.modelcontextprotocol/protocolVersion": MCP_PROTOCOL_LEGACY } },
+      },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY, "Mcp-Method": "tools/list" },
+    },
+    {
+      label: "legacy + Mcp-Method (no _meta)",
+      body: { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY, "Mcp-Method": "tools/list" },
+    },
+    {
+      label: "legacy + Mcp-Name",
+      body: {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search", arguments: { query: "" } },
+      },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY, "Mcp-Name": "search" },
+    },
+    {
+      label: "legacy + modern _meta",
+      body: {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/list",
+        params: { _meta: MODERN_META },
+      },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY },
+    },
+  ];
+
+  for (const c of cases) {
+    const res = await handleRequest(makePost(c.body, c.headers));
+    assert.equal(res.status, 400, `${c.label} must return 400`);
+    const text = await res.text();
+    const json = JSON.parse(text) as { error?: { code: number }; result?: Record<string, unknown> };
+    assert.equal(json.error?.code, -32020, `${c.label} must return -32020`);
+    assert.equal(text.includes("resultType"), false, `${c.label} must not leak resultType`);
+    assert.equal(text.includes("ttlMs"), false, `${c.label} must not leak ttlMs`);
+    assert.equal(text.includes("cacheScope"), false, `${c.label} must not leak cacheScope`);
+  }
+});
+
+test("R3-1/R3-2 FIXED: 1.95 MB reflected payloads over POST /mcp are strictly clipped (< 500 B)", async () => {
+  const huge = "A".repeat(1_950_000);
+
+  // R3-1: 1.95 MB custom XML entity over live HTTP POST /mcp (2026-07-28)
+  const entXml = `<gpx><trkpt lat="45" lon="10"><name>&${huge};</name><ele>100</ele></trkpt><trkpt lat="45.01" lon="10.01"><ele>100</ele></trkpt></gpx>`;
+  const entRes = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "analyze_route_gpx",
+          arguments: { gpxXml: entXml, athlete: { ftpWatts: 250, weightKg: 70 } },
+          _meta: MODERN_META,
+        },
+      },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "analyze_route_gpx",
+      },
+    ),
+  );
+  assert.equal(entRes.status, 200);
+  const entText = await entRes.text();
+  assert.ok(Buffer.byteLength(entText, "utf8") < 500, `entity HTTP response too large: ${entText.length}`);
+  assert.equal((JSON.parse(entText) as { result: { isError: boolean } }).result.isError, true);
+
+  // R3-2: 1.95 MB unknown tool (legacy 2025-11-25), bikeProfile, roadSurface, intent, missing Mcp-Name
+  const reflectionCases: Array<{
+    label: string;
+    body: unknown;
+    headers: Record<string, string>;
+    expectedCode: number;
+  }> = [
+    {
+      label: "unknown tool (legacy)",
+      body: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: huge, arguments: {} } },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY },
+      expectedCode: -32602,
+    },
+    {
+      label: "equipment.bikeProfile",
+      body: {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "optimize_climb_pacing",
+          arguments: { lengthKm: 5, gainM: 400, athlete: { ftpWatts: 250, weightKg: 70 }, equipment: { bikeProfile: huge } },
+        },
+      },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY },
+      expectedCode: -32602,
+    },
+    {
+      label: "equipment.roadSurface",
+      body: {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "optimize_climb_pacing",
+          arguments: { lengthKm: 5, gainM: 400, athlete: { ftpWatts: 250, weightKg: 70 }, equipment: { roadSurface: huge } },
+        },
+      },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY },
+      expectedCode: -32602,
+    },
+    {
+      label: "intent enum",
+      body: {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "optimize_climb_pacing",
+          arguments: { lengthKm: 5, gainM: 400, athlete: { ftpWatts: 250, weightKg: 70 }, intent: huge },
+        },
+      },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_LEGACY },
+      expectedCode: -32602,
+    },
+    {
+      label: "missing Mcp-Name mismatch (2026-07-28)",
+      body: {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: huge, arguments: {}, _meta: MODERN_META },
+      },
+      headers: { "MCP-Protocol-Version": MCP_PROTOCOL_MODERN, "Mcp-Method": "tools/call" },
+      expectedCode: -32020,
+    },
+  ];
+
+  for (const rc of reflectionCases) {
+    const res = await handleRequest(makePost(rc.body, rc.headers));
+    assert.equal(res.status, 400, `${rc.label} must return 400`);
+    const text = await res.text();
+    assert.ok(Buffer.byteLength(text, "utf8") < 500, `${rc.label} response too large: ${text.length}`);
+    assert.equal((JSON.parse(text) as { error: { code: number } }).error.code, rc.expectedCode);
+  }
+});
+

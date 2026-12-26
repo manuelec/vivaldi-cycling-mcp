@@ -1,0 +1,48 @@
+Vivaldi Cycling — Public Stateless MCP Server & Plugin Shell
+Copyright 2026 Vivaldi Cycling (Manuele Caddeo)
+
+"Open Shell, Protected Core" Licensing Notice
+=============================================
+
+1. What IS licensed under Apache License 2.0 (this open shell)
+   - Multi-platform plugin manifests (server.json, plugin.json, mcp.json,
+     .antigravity-plugin/, mcp_config.json, .claude-plugin/, .codex-plugin/,
+     .cursor-plugin/, glama.json, gemini-extension.json)
+   - Tool JSON Schemas under schemas/
+   - Agent Skills under skills/ and plugin rules under rules/
+   - Brand icon under assets/icon.svg
+   - Public documentation (README.md, PRIVACY.md)
+
+   See LICENSE for the full Apache License 2.0 text.
+
+2. What is NOT licensed under Apache License 2.0 (protected core)
+   - The deterministic cycling physics, GPX parsing, fueling, physiology, and
+     periodized training plan engine source code under src/ (if present in this
+     repository) and the hosted service running at
+     https://mcp.vivaldi-cycling.app/physics/mcp (and /training/mcp) remain
+     Copyright 2026 Vivaldi Cycling (Manuele Caddeo), All Rights Reserved —
+     provided for transparency, scientific verification, and free public MCP
+     use, not for commercial re-hosting or redistribution.
+   - The automated Granfondo 2027 calendar ingestion, curation, and
+     verification pipeline maintained by Vivaldi Cycling (served separately at
+     https://mcp.vivaldi-cycling.app/calendar/mcp)
+   - Vivaldi Cycling web application code, branding trademarks, and editorial
+     race guides hosted at https://vivaldi-cycling.app
+
+   Those components remain proprietary to Vivaldi Cycling and are provided as
+   a free, stateless public web service rather than open-source code.
+
+3. Third-Party Data & Attribution
+   - Zero Strava data: no Strava API data, activity streams, routes, segments,
+     or Strava-sourced GPX files are included in or served by this plugin or
+     its Granfondo 2027 catalog.
+   - OpenStreetMap / elevation sources: any derived climb profiles generated
+     from public route data follow applicable attribution obligations; no raw
+     third-party GPX files are redistributed by this server.
+   - ENDU / official organiser calendars: Italian Granfondo 2027 event entries
+     link out to official organiser websites and ENDU event pages for dates
+     and registrations. International entries link out to official circuit
+     and organiser websites (e.g. UCI Gran Fondo World Series, L'Etape).
+   - Events whose source websites reserve automated text-and-data-mining or AI
+     rights (including GFNY World Series events) are intentionally excluded
+     from all LLM-facing tool responses.

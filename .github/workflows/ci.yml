@@ -1,0 +1,86 @@
+name: Vivaldi MCP CI & Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Typecheck, Hygiene, Tests & Bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Verify Node >= 22.18
+        run: |
+          node -v
+          node -e 'const [maj,min]=process.versions.node.split(".").map(Number); if(maj<22||(maj===22&&min<18)){console.error("Node >=22.18 required");process.exit(1);}'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run full validation (typecheck + check-clean + unit & simulation tests)
+        run: npm run validate
+
+      - name: Build Cloudflare Worker bundle dry-run & check size (< 1 MB)
+        run: |
+          npm run check:bundle
+          ls -lh .wrangler/dry-run/
+          node -e 'const fs=require("fs");const b=fs.statSync(".wrangler/dry-run/index.js").size;console.log("Worker bundle bytes:",b);if(b>=1048576){console.error("Bundle >= 1 MB");process.exit(1);}'
+
+  security:
+    name: Dependency Audit & Static Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Audit high/critical vulnerabilities
+        run: npm audit --audit-level=high
+
+      - name: Static check for secrets & unsafe workflow permissions
+        run: |
+          node -e '
+            const fs=require("fs"),p=require("path");
+            const skip=new Set([".git","node_modules",".wrangler","dist","owner-docs"]);
+            const secretRes=[
+              /sk-ant-[A-Za-z0-9_-]{16,}/,
+              /sk-[A-Za-z0-9]{32,}/,
+              /ghp_[A-Za-z0-9]{20,}/,
+              /AKIA[0-9A-Z]{16}/,
+              /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/
+            ];
+            const bad=[];
+            const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){if(skip.has(e.name))continue;const fp=p.join(d,e.name);if(e.isDirectory())walk(fp);else if(e.isFile()){const s=fs.readFileSync(fp,"utf8");for(const re of secretRes){if(re.test(s))bad.push([fp,re.toString()]);}}}};
+            walk(".");
+            for(const wf of fs.readdirSync(".github/workflows")){
+              const txt=fs.readFileSync(p.join(".github/workflows",wf),"utf8");
+              if(/permissions:\s*write-all/i.test(txt))bad.push([wf,"write-all permission forbidden"]);
+              if(/pull_request_target/.test(txt))bad.push([wf,"pull_request_target forbidden"]);
+            }
+            if(bad.length){console.error(bad);process.exit(1);}
+            console.log("Static security scan OK");
+          '

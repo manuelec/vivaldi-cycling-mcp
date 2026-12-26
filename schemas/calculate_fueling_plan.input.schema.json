@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.vivaldi-cycling.app/schemas/calculate_fueling_plan.input.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "durationMinutes",
+    "weightKg"
+  ],
+  "properties": {
+    "durationMinutes": {
+      "type": "number",
+      "minimum": 15,
+      "maximum": 1440
+    },
+    "intensityFactor": {
+      "type": "number",
+      "minimum": 0.4,
+      "maximum": 1.2
+    },
+    "scenario": {
+      "type": "string",
+      "enum": [
+        "recovery",
+        "endurance",
+        "tempo",
+        "gran_fondo",
+        "race"
+      ],
+      "default": "gran_fondo"
+    },
+    "weightKg": {
+      "type": "number",
+      "minimum": 35,
+      "maximum": 160
+    },
+    "choToleranceGPerH": {
+      "type": "number",
+      "minimum": 30,
+      "maximum": 120
+    },
+    "tempC": {
+      "type": "number",
+      "minimum": -15,
+      "maximum": 45,
+      "default": 18
+    },
+    "humidityPct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 50
+    },
+    "altitudeM": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4500,
+      "default": 0
+    },
+    "sweatRateLPerH": {
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 3
+    },
+    "sweatSodiumMgPerL": {
+      "type": "number",
+      "minimum": 300,
+      "maximum": 2000,
+      "default": 900
+    },
+    "includeCaffeine": {
+      "type": "boolean",
+      "default": false
+    },
+    "caffeineSensitivity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "moderate",
+        "high",
+        "avoid"
+      ],
+      "default": "moderate"
+    }
+  }
+}

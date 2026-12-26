@@ -1,0 +1,376 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { calculateFuelingPlan } from "../src/fueling.ts";
+import { calculateCyclingPhysiology } from "../src/physiology.ts";
+import { executeToolCall, InvalidParamsError } from "../src/tools.ts";
+import { MAX_TSS } from "../src/types.ts";
+
+test("fueling engine computes canonical CHO ratios (none/1:0/2:1/1:0.8), EAH cap, caffeine avoid/ceiling, and blocks", () => {
+  const shortEasy = calculateFuelingPlan({
+    durationMinutes: 30,
+    scenario: "recovery",
+    intensityFactor: 0.5,
+    weightKg: 70,
+  });
+  assert.equal(shortEasy.choGPerH, 0);
+  assert.equal(shortEasy.totalChoG, 0);
+  assert.equal(shortEasy.glucoseFructoseRatio, "none");
+
+  const easyRide = calculateFuelingPlan({
+    durationMinutes: 90,
+    scenario: "endurance",
+    weightKg: 65,
+    choToleranceGPerH: 60,
+    tempC: 15,
+    sweatRateLPerH: 0.8,
+  });
+  assert.equal(easyRide.glucoseFructoseRatio, "1:0");
+  assert.ok(easyRide.choGPerH >= 30 && easyRide.choGPerH <= 50);
+  assert.equal(easyRide.sweatRateSource, "user_override");
+  assert.equal(easyRide.sweatRateLPerH, 0.8);
+  assert.equal(easyRide.caffeinePlan, null);
+  assert.equal(easyRide.giDistressRisk.level, "low");
+
+  const modRide = calculateFuelingPlan({
+    durationMinutes: 150,
+    scenario: "tempo",
+    intensityFactor: 0.78,
+    weightKg: 70,
+    choToleranceGPerH: 75,
+  });
+  assert.equal(modRide.glucoseFructoseRatio, "2:1");
+  assert.ok(modRide.choGPerH >= 51 && modRide.choGPerH <= 80);
+
+  const highRace = calculateFuelingPlan({
+    durationMinutes: 300,
+    scenario: "race",
+    intensityFactor: 0.9,
+    weightKg: 75,
+    choToleranceGPerH: 105,
+    tempC: 31,
+    humidityPct: 75,
+    altitudeM: 2000,
+    includeCaffeine: true,
+    caffeineSensitivity: "low",
+  });
+  assert.equal(highRace.glucoseFructoseRatio, "1:0.8");
+  assert.ok(highRace.choGPerH > 80 && highRace.choGPerH <= 105);
+  assert.ok(highRace.fluidMlPerH <= highRace.eahSafetyCapMlPerH);
+  assert.ok(highRace.eahSafetyCapMlPerH <= 950);
+  assert.ok(highRace.fluidMlPerH < highRace.sweatRateLPerH * 1000);
+  assert.ok(highRace.caffeinePlan && highRace.caffeinePlan.totalDoseMg <= 400);
+  assert.ok(highRace.caffeinePlan.totalDoseMg <= 75 * 6);
+  assert.ok(highRace.giDistressRisk.level === "high" || highRace.giDistressRisk.level === "moderate");
+  assert.ok(highRace.scheduleBlocks.length >= 10);
+  assert.match(highRace.safetyDisclaimer.en, /hyponatremia/i);
+  assert.match(highRace.safetyDisclaimer.it, /iponatriemia/i);
+});
+
+test("CRITICAL FIXED: caffeineSensitivity 'avoid' prescribes 0 mg (null) and unknown values throw", () => {
+  const avoidDirect = calculateFuelingPlan({
+    durationMinutes: 240,
+    weightKg: 70,
+    includeCaffeine: true,
+    caffeineSensitivity: "avoid",
+  });
+  assert.equal(avoidDirect.caffeinePlan, null);
+  assert.ok(avoidDirect.assumptionsUsed.some((a) => /0 mg/i.test(a)));
+
+  const avoidTool = executeToolCall("calculate_fueling_plan", {
+    durationMinutes: 240,
+    weightKg: 72,
+    includeCaffeine: true,
+    caffeineSensitivity: "avoid",
+  });
+  assert.equal(avoidTool.isError, false);
+  assert.equal(avoidTool.structuredContent.caffeinePlan, null);
+
+  assert.throws(
+    () =>
+      calculateFuelingPlan({
+        durationMinutes: 120,
+        weightKg: 70,
+        includeCaffeine: true,
+        caffeineSensitivity: "extreme" as never,
+      }),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_fueling_plan", {
+        durationMinutes: 120,
+        weightKg: 70,
+        includeCaffeine: true,
+        caffeineSensitivity: "extreme",
+      }),
+    InvalidParamsError,
+  );
+});
+
+test("GI distress score is monotonically non-decreasing as choToleranceGPerH drops (50..120) and 0.25 L/h sweat clamp holds", () => {
+  let prevScore = -1;
+  for (let tol = 120; tol >= 50; tol -= 5) {
+    const plan = calculateFuelingPlan({
+      durationMinutes: 300,
+      intensityFactor: 0.85,
+      scenario: "race",
+      weightKg: 75,
+      tempC: 20,
+      humidityPct: 50,
+      choToleranceGPerH: tol,
+    });
+    assert.ok(
+      plan.giDistressRisk.score >= prevScore,
+      `GI risk dropped at tol=${tol}: ${plan.giDistressRisk.score} < ${prevScore}`,
+    );
+    prevScore = plan.giDistressRisk.score;
+  }
+
+  // Light sweater clamp inversion fix
+  const lightSweat = calculateFuelingPlan({
+    durationMinutes: 180,
+    weightKg: 50,
+    tempC: 10,
+    sweatRateLPerH: 0.25,
+  });
+  assert.equal(lightSweat.eahSafetyCapMlPerH, 212);
+  assert.ok(
+    lightSweat.fluidMlPerH <= lightSweat.eahSafetyCapMlPerH,
+    `fluidMlPerH (${lightSweat.fluidMlPerH}) > eahSafetyCapMlPerH (${lightSweat.eahSafetyCapMlPerH})`,
+  );
+
+  // Direct module invalid inputs throw RangeError
+  assert.throws(() => calculateFuelingPlan({ durationMinutes: NaN, weightKg: 70 }), RangeError);
+  assert.throws(() => calculateFuelingPlan({ durationMinutes: 60, weightKg: 0 }), RangeError);
+  assert.throws(() => calculateFuelingPlan({ durationMinutes: 60, weightKg: 70, sweatRateLPerH: -1 }), RangeError);
+  assert.throws(() => calculateFuelingPlan({ durationMinutes: 60, weightKg: 70, scenario: "constructor" as never }), RangeError);
+});
+
+test("physiology zones, climb_vam, and altitude_adjustment modes + strict validation", () => {
+  const zones = calculateCyclingPhysiology({
+    mode: "zones",
+    ftpWatts: 250,
+    age: 40,
+    hrRest: 50,
+    lthr: 168,
+  });
+  assert.equal((zones.result.powerZones as unknown[]).length, 7);
+  assert.deepEqual(zones.result.sweetSpotWatts, { min: 220, max: 235 });
+  assert.deepEqual(zones.result.hrMaxEstimated, { tanaka: 180, fox: 180 });
+  assert.ok(Array.isArray(zones.result.cogganHrZones));
+  assert.ok(Array.isArray(zones.result.karvonenHrrZones));
+
+  // Tiny FTP must not produce inverted zone bands
+  const tinyZones = calculateCyclingPhysiology({ mode: "zones", ftpWatts: 5 });
+  for (const band of tinyZones.result.powerZones as Array<{ min: number; max: number | null }>) {
+    if (band.max !== null) assert.ok(band.max >= band.min);
+  }
+
+  const vam = calculateCyclingPhysiology({
+    mode: "climb_vam",
+    lengthKm: 10,
+    gainM: 800,
+    timeMinutes: 40,
+    weightKg: 70,
+  });
+  assert.equal(vam.result.vamMPerH, 1200);
+  assert.ok((vam.result.modeledPowerW as number) > (vam.result.gravityWkg as number) * 70);
+
+  const alt = calculateCyclingPhysiology({
+    mode: "altitude_adjustment",
+    powerWatts: 300,
+    altitudeM: 2300,
+    acclimatized: false,
+  });
+  const cmp = alt.result.comparison as { nonAcclimatizedPowerW: number; acclimatizedPowerW: number };
+  assert.ok(cmp.nonAcclimatizedPowerW < 300);
+  assert.ok(cmp.acclimatizedPowerW > cmp.nonAcclimatizedPowerW);
+
+  // Reject invalid profile/sex/bounds cleanly via executeToolCall (-32602, zero TypeError crash!)
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "substrate_fatmax",
+        ftpWatts: 280,
+        weightKg: 70,
+        profile: "pro",
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "substrate_fatmax",
+        ftpWatts: 280,
+        weightKg: 70,
+        profile: "recreational",
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "climb_vam",
+        lengthKm: 10,
+        gainM: 800,
+        timeMinutes: 40,
+        weightKg: 70,
+        bikeMassKg: -100,
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "climb_vam",
+        lengthKm: 10,
+        gainM: 800,
+        timeMinutes: 40,
+        weightKg: 70,
+        drivetrainEff: 0,
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "climb_vam",
+        lengthKm: 10,
+        gainM: 800,
+        timeMinutes: 40,
+        weightKg: 70,
+        gearMassKg: 11,
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "load_tss",
+        movingTimeSec: 3600,
+        ftpWatts: 250,
+        wattsSamples: new Array(50_001).fill(200),
+      }),
+    InvalidParamsError,
+  );
+});
+
+test("physiology cp_wprime supports power-space 2P & Morton 3P and rejects bad inputs", () => {
+  const fit2p = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 70,
+    efforts: [
+      { durationSec: 180, watts: 280 + 20000 / 180 },
+      { durationSec: 300, watts: 280 + 20000 / 300 },
+      { durationSec: 720, watts: 280 + 20000 / 720 },
+      { durationSec: 1200, watts: 280 + 20000 / 1200 },
+    ],
+  });
+  assert.ok(Math.abs((fit2p.result.cpWatts as number) - 280) <= 2);
+  assert.ok(Math.abs((fit2p.result.wPrimeJ as number) - 20000) <= 200);
+  assert.ok((fit2p.result.r2Power as number) > 0.99);
+
+  assert.throws(() =>
+    calculateCyclingPhysiology({
+      mode: "cp_wprime",
+      model: "2p",
+      efforts: [
+        { durationSec: 30, watts: 600 },
+        { durationSec: 60, watts: 480 },
+      ],
+    }),
+  );
+
+  const fit3p = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "morton3p",
+    weightKg: 70,
+    efforts: [
+      { durationSec: 5, watts: 1100 },
+      { durationSec: 60, watts: 520 },
+      { durationSec: 180, watts: 380 },
+      { durationSec: 300, watts: 345 },
+      { durationSec: 1200, watts: 298 },
+    ],
+  });
+  assert.equal(fit3p.result.model, "morton3p");
+  assert.ok((fit3p.result.cpWatts as number) > 250 && (fit3p.result.cpWatts as number) < 310);
+  assert.ok((fit3p.result.pMaxWatts as number) >= 990);
+});
+
+test("physiology substrate_fatmax removes stale TODO caveat and load_tss enforces canonical NP & MAX_TSS=700", () => {
+  const fatmax = calculateCyclingPhysiology({
+    mode: "substrate_fatmax",
+    weightKg: 70,
+    ftpWatts: 260,
+    profile: "trained",
+    sex: "male",
+    fedState: "fasted",
+  });
+  assert.ok(fatmax.caveats.some((c) => c.includes("E_F = 9.75") && c.includes("E_C = 4.07")));
+  assert.equal(fatmax.caveats.some((c) => /TODO/i.test(c)), false);
+  assert.ok((fatmax.result.fatMax as { fatGPerH: number }).fatGPerH > 20);
+
+  const shortNp = calculateCyclingPhysiology({
+    mode: "load_tss",
+    movingTimeSec: 20,
+    ftpWatts: 250,
+    wattsSamples: Array(20).fill(300),
+  });
+  assert.equal(shortNp.result.normalizedPowerW, null);
+  assert.equal(shortNp.result.tss, null);
+
+  const hugeTss = calculateCyclingPhysiology({
+    mode: "load_tss",
+    movingTimeSec: 36000,
+    ftpWatts: 200,
+    avgWatts: 260,
+    avgHr: 165,
+    maxHr: 185,
+    hrRest: 50,
+    sex: "male",
+  });
+  assert.equal(hugeTss.result.tss, MAX_TSS);
+  assert.equal(hugeTss.result.tssClamped, true);
+  assert.ok((hugeTss.result.hrTss as number) <= MAX_TSS);
+
+  const variableSamples = Array.from({ length: 120 }, (_, i) => (i % 60 < 30 ? 350 : 150));
+  const varTss = calculateCyclingPhysiology({
+    mode: "load_tss",
+    movingTimeSec: 120,
+    ftpWatts: 250,
+    wattsSamples: variableSamples,
+  });
+  assert.ok((varTss.result.normalizedPowerW as number) > (varTss.result.avgWatts as number));
+
+  assert.throws(
+    () =>
+      calculateCyclingPhysiology({
+        mode: "load_tss",
+        movingTimeSec: 60,
+        ftpWatts: 250,
+        wattsSamples: [200, NaN, 200],
+      }),
+    RangeError,
+  );
+  assert.throws(
+    () => calculateCyclingPhysiology({ mode: "load_tss", movingTimeSec: Infinity, ftpWatts: 250 }),
+    RangeError,
+  );
+  assert.throws(
+    () => calculateCyclingPhysiology({ mode: "climb_vam", lengthKm: Infinity, gainM: 500, timeMinutes: 30, weightKg: 70 }),
+    RangeError,
+  );
+
+  const extremeHeat = calculateFuelingPlan({
+    durationMinutes: 240,
+    weightKg: 50,
+    sweatRateLPerH: 2.5,
+    tempC: 38,
+    includeCaffeine: true,
+    caffeineSensitivity: "low",
+  });
+  assert.ok(extremeHeat.fluidMlPerH <= 950);
+  assert.ok(extremeHeat.caffeinePlan && extremeHeat.caffeinePlan.totalDoseMg <= 50 * 6);
+});

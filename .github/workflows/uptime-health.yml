@@ -1,0 +1,42 @@
+name: Live Endpoint Health Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Base URL of deployed MCP Worker"
+        type: string
+        required: true
+        default: "https://mcp.vivaldi-cycling.app"
+  # Uncomment after mcp.vivaldi-cycling.app DNS is active on Cloudflare:
+  # schedule:
+  #   - cron: "17 */6 * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  health:
+    name: Probe live endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check /health, /icons/icon.svg, 405 and 403 guards
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://mcp.vivaldi-cycling.app' }}
+        run: |
+          set -euo pipefail
+          curl -sf "$BASE_URL/health" | grep -q '"status":"ok"'
+          curl -sf "$BASE_URL/icons/icon.svg" | grep -q '<svg'
+          code_get=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/physics/mcp")
+          echo "GET /physics/mcp -> $code_get"
+          test "$code_get" = "405"
+          code_origin=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            -H "Content-Type: application/json" \
+            -H "Origin: https://evil.example" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+            "$BASE_URL/physics/mcp")
+          echo "POST /physics/mcp (evil origin) -> $code_origin"
+          test "$code_origin" = "403"
+          echo "All live health & edge security checks passed."

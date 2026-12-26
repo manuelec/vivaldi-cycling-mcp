@@ -1,0 +1,10 @@
+{
+  "name": "vivaldi-cycling",
+  "version": "1.0.0",
+  "description": "Free, stateless cycling climb pacing, GPX route analysis, endurance fueling, physiology calculators, and Coggan/Friel periodized training plans.",
+  "mcpServers": {
+    "vivaldi-cycling": {
+      "httpUrl": "https://mcp.vivaldi-cycling.app/physics/mcp"
+    }
+  }
+}

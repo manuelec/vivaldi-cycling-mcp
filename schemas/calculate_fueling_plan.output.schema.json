@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.vivaldi-cycling.app/schemas/calculate_fueling_plan.output.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "durationMinutes",
+    "intensityFactor",
+    "scenario",
+    "choGPerH",
+    "totalChoG",
+    "glucoseFructoseRatio",
+    "sweatRateLPerH",
+    "sweatRateSource",
+    "fluidMlPerH",
+    "totalFluidL",
+    "eahSafetyCapMlPerH",
+    "sodiumMgPerH",
+    "totalSodiumMg",
+    "sweatSodiumMgPerL",
+    "caffeinePlan",
+    "giDistressRisk",
+    "scheduleBlocks",
+    "assumptionsUsed",
+    "defaultsApplied",
+    "safetyDisclaimer",
+    "sourceUrl"
+  ],
+  "properties": {
+    "durationMinutes": {
+      "type": "number",
+      "minimum": 0
+    },
+    "intensityFactor": {
+      "type": "number",
+      "minimum": 0
+    },
+    "scenario": {
+      "type": "string",
+      "enum": [
+        "recovery",
+        "endurance",
+        "tempo",
+        "gran_fondo",
+        "race"
+      ]
+    },
+    "choGPerH": {
+      "type": "number",
+      "minimum": 0
+    },
+    "totalChoG": {
+      "type": "number",
+      "minimum": 0
+    },
+    "glucoseFructoseRatio": {
+      "type": "string",
+      "enum": [
+        "none",
+        "1:0",
+        "2:1",
+        "1:0.8"
+      ]
+    },
+    "sweatRateLPerH": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sweatRateSource": {
+      "type": "string",
+      "enum": [
+        "user_override",
+        "modeled"
+      ]
+    },
+    "fluidMlPerH": {
+      "type": "number",
+      "minimum": 0
+    },
+    "totalFluidL": {
+      "type": "number",
+      "minimum": 0
+    },
+    "eahSafetyCapMlPerH": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sodiumMgPerH": {
+      "type": "number",
+      "minimum": 0
+    },
+    "totalSodiumMg": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sweatSodiumMgPerL": {
+      "type": "number",
+      "minimum": 0
+    },
+    "caffeinePlan": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "doseMgKg",
+            "totalDoseMg",
+            "timingMinute",
+            "timingNote",
+            "safetyCeilingMg"
+          ],
+          "properties": {
+            "doseMgKg": {
+              "type": "number",
+              "minimum": 0
+            },
+            "totalDoseMg": {
+              "type": "number",
+              "minimum": 0
+            },
+            "timingMinute": {
+              "type": "number",
+              "minimum": 0
+            },
+            "timingNote": {
+              "type": "string"
+            },
+            "safetyCeilingMg": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "giDistressRisk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "score",
+        "level",
+        "drivers"
+      ],
+      "properties": {
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "low",
+            "moderate",
+            "high"
+          ]
+        },
+        "drivers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "scheduleBlocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "startMin",
+          "endMin",
+          "choG",
+          "fluidMl",
+          "sodiumMg",
+          "note"
+        ],
+        "properties": {
+          "startMin": {
+            "type": "number",
+            "minimum": 0
+          },
+          "endMin": {
+            "type": "number",
+            "minimum": 0
+          },
+          "choG": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fluidMl": {
+            "type": "number",
+            "minimum": 0
+          },
+          "sodiumMg": {
+            "type": "number",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "assumptionsUsed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "defaultsApplied": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "safetyDisclaimer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "it"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "it": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sourceUrl": {
+      "type": "string",
+      "format": "uri",
+      "minLength": 1
+    }
+  }
+}

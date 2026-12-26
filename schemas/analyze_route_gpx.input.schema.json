@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.vivaldi-cycling.app/schemas/analyze_route_gpx.input.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "athlete"
+  ],
+  "properties": {
+    "gpxXml": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000000,
+      "description": "Raw UTF-8 GPX 1.1 XML payload (maximum 2,000,000 bytes; omit personal names or home-address waypoints). Provide either gpxXml or elevationProfile."
+    },
+    "elevationProfile": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 10000,
+      "description": "Compact alternative to gpxXml for large routes: ordered distance/elevation samples ({ distanceKm, elevationM }).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "distanceKm",
+          "elevationM"
+        ],
+        "properties": {
+          "distanceKm": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "elevationM": {
+            "type": "number",
+            "minimum": -500,
+            "maximum": 9000
+          }
+        }
+      }
+    },
+    "athlete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ftpWatts",
+        "weightKg"
+      ],
+      "properties": {
+        "ftpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 700,
+          "description": "Functional Threshold Power in watts."
+        },
+        "weightKg": {
+          "type": "number",
+          "minimum": 35,
+          "maximum": 160,
+          "description": "Rider body mass in kilograms."
+        },
+        "cpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 750,
+          "description": "Optional Critical Power in watts (defaults to round(ftpWatts / 0.95))."
+        },
+        "wPrimeJ": {
+          "type": "number",
+          "minimum": 5000,
+          "maximum": 45000,
+          "description": "Optional W' anaerobic work capacity in Joules (estimated from W/kg tier if omitted)."
+        }
+      }
+    },
+    "intent": {
+      "type": "string",
+      "enum": [
+        "comfort",
+        "tempo",
+        "race",
+        "max_effort"
+      ],
+      "default": "race",
+      "description": "Selected pacing intent (default race)."
+    },
+    "climbPreset": {
+      "type": "string",
+      "enum": [
+        "major_climbs",
+        "more_climbs"
+      ],
+      "default": "more_climbs",
+      "description": "Climb detection preset: more_climbs (default, min 0.3 km, matches full granfondo profiles) or major_climbs (min 2.2 km)."
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tempC": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 45,
+          "default": 18,
+          "description": "Ambient air temperature AT the ride altitude in Celsius (default 18)."
+        },
+        "altitudeM": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4500,
+          "description": "Optional ride altitude in meters (replaces climb midpoint elevation for air density, DP optimizer, and physiology)."
+        },
+        "humidityPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 50,
+          "description": "Relative humidity in percent (default 50)."
+        },
+        "barometricPressureHpa": {
+          "type": "number",
+          "minimum": 550,
+          "maximum": 1060,
+          "description": "Optional explicit station/ambient barometric pressure AT the ride altitude (QFE, not sea-level reduced QNH) in hPa. Omit to compute standard pressure at altitude automatically."
+        },
+        "windMs": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "default": 0,
+          "description": "Wind speed in m/s (positive = headwind, negative = tailwind, default 0)."
+        },
+        "windYawDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0,
+          "description": "Optional wind angle in degrees relative to travel direction (0 = direct headwind, default 0)."
+        }
+      }
+    },
+    "equipment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bikeProfile": {
+          "type": "string",
+          "enum": [
+            "tt_aero",
+            "pro_aero_road",
+            "race_road_drops",
+            "standard_road_hoods",
+            "endurance_upright",
+            "gravel_upright"
+          ],
+          "default": "standard_road_hoods",
+          "description": "Bike aerodynamic and weight preset (default standard_road_hoods)."
+        },
+        "cdaM2": {
+          "type": "number",
+          "minimum": 0.18,
+          "maximum": 0.55,
+          "description": "Optional custom drag area CdA in m² (replaces bikeProfile CdA preset)."
+        },
+        "roadSurface": {
+          "type": "string",
+          "enum": [
+            "velodrome_tt_slick",
+            "smooth_race_tarmac",
+            "standard_road_tarmac",
+            "rough_tarmac_chipseal",
+            "training_tires",
+            "cobbles_pave",
+            "fine_gravel",
+            "rough_gravel"
+          ],
+          "default": "standard_road_tarmac",
+          "description": "Road surface preset for rolling resistance Crr (default standard_road_tarmac)."
+        },
+        "crr": {
+          "type": "number",
+          "minimum": 0.002,
+          "maximum": 0.02,
+          "description": "Optional custom rolling resistance coefficient (replaces roadSurface preset)."
+        },
+        "bikeMassKg": {
+          "type": "number",
+          "minimum": 6,
+          "maximum": 20,
+          "description": "Optional custom bike mass in kg (replaces bikeProfile mass)."
+        },
+        "gearMassKg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 1.5,
+          "description": "Helmet, shoes, kit, computer, and spares mass in kg (default 1.5)."
+        },
+        "waterMassKg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 1.2,
+          "description": "Hydration/bidon mass in kg (default 1.2)."
+        },
+        "drivetrainEff": {
+          "type": "number",
+          "minimum": 0.9,
+          "maximum": 0.99,
+          "default": 0.97,
+          "description": "Mechanical drivetrain efficiency fraction (default 0.97)."
+        }
+      }
+    },
+    "draftFactor": {
+      "type": "number",
+      "minimum": 0.4,
+      "maximum": 1,
+      "default": 1,
+      "description": "Aerodynamic drafting multiplier (1.00 solo, 0.75 two-rider, 0.65 small group, 0.55 peloton)."
+    },
+    "choToleranceGPerH": {
+      "type": "number",
+      "minimum": 30,
+      "maximum": 120,
+      "description": "Optional carbohydrate gut tolerance ceiling in g/h."
+    }
+  }
+}

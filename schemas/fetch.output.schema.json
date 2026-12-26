@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.vivaldi-cycling.app/schemas/fetch.output.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "text",
+    "url",
+    "metadata"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "text": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "minLength": 1
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "status",
+        "country",
+        "circuit",
+        "isQualifier",
+        "championship",
+        "attribution"
+      ],
+      "properties": {
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "date_confirmed",
+            "date_tbc"
+          ]
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2
+        },
+        "region": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "circuit": {
+          "type": "string",
+          "enum": [
+            "it",
+            "uci-gfws",
+            "letape",
+            "granfondo-series"
+          ]
+        },
+        "isQualifier": {
+          "type": "boolean"
+        },
+        "championship": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "distancesKm": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "elevationGainM": {
+          "type": "number",
+          "minimum": 0
+        },
+        "organiserUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "enduUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "guideUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "climbs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "name",
+              "lengthKm",
+              "gainM",
+              "avgGradientPct"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "lengthKm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "gainM": {
+                "type": "number",
+                "minimum": 0
+              },
+              "avgGradientPct": {
+                "type": "number"
+              },
+              "startElevationM": {
+                "type": "number"
+              },
+              "maxGradientPct": {
+                "type": "number"
+              },
+              "category": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "climbEditionNote": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

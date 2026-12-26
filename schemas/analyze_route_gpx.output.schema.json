@@ -1,0 +1,677 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.vivaldi-cycling.app/schemas/analyze_route_gpx.output.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "routeSummary",
+    "climbs",
+    "fuelingEstimate",
+    "assumptionsUsed",
+    "defaultsApplied",
+    "sensitivityHints",
+    "safetyDisclaimer",
+    "privacyNote",
+    "sourceUrl"
+  ],
+  "properties": {
+    "routeSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "distanceKm",
+        "elevationGainM",
+        "elevationLossM",
+        "minElevationM",
+        "maxElevationM",
+        "rawPoints",
+        "analyzedPoints",
+        "downsampled",
+        "climbPreset",
+        "climbsDetected",
+        "estimatedTotalTimeSec",
+        "estimatedTotalTimeLabel",
+        "estimatedAvgSpeedKmh",
+        "estimatedWorkKj"
+      ],
+      "properties": {
+        "distanceKm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "elevationGainM": {
+          "type": "number",
+          "minimum": 0
+        },
+        "elevationLossM": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minElevationM": {
+          "type": "number"
+        },
+        "maxElevationM": {
+          "type": "number"
+        },
+        "rawPoints": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "analyzedPoints": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "downsampled": {
+          "type": "boolean"
+        },
+        "climbPreset": {
+          "type": "string",
+          "enum": [
+            "major_climbs",
+            "more_climbs"
+          ]
+        },
+        "climbsDetected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimatedTotalTimeSec": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "estimatedTotalTimeLabel": {
+          "type": "string"
+        },
+        "estimatedAvgSpeedKmh": {
+          "type": "number",
+          "minimum": 0
+        },
+        "estimatedWorkKj": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "climbs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "name",
+          "lengthKm",
+          "gainM",
+          "avgGradientPct",
+          "category",
+          "startElevationM",
+          "effectiveMidAltitudeM",
+          "effectiveCpW",
+          "altitudeFactor",
+          "heatFactor",
+          "airDensityKgM3",
+          "heuristicTargetW",
+          "recommendedIntent",
+          "recommendedTargetW",
+          "recommendedTimeSec",
+          "recommendedTimeLabel",
+          "efforts",
+          "raceReserve"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "lengthKm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "gainM": {
+            "type": "number",
+            "minimum": 0
+          },
+          "avgGradientPct": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string"
+          },
+          "startElevationM": {
+            "type": "number"
+          },
+          "effectiveMidAltitudeM": {
+            "type": "number"
+          },
+          "effectiveCpW": {
+            "type": "number",
+            "minimum": 0
+          },
+          "altitudeFactor": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "heatFactor": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "airDensityKgM3": {
+            "type": "number",
+            "minimum": 0
+          },
+          "heuristicTargetW": {
+            "type": "number",
+            "minimum": 0
+          },
+          "recommendedIntent": {
+            "type": "string",
+            "enum": [
+              "comfort",
+              "tempo",
+              "race",
+              "max_effort"
+            ]
+          },
+          "recommendedTargetW": {
+            "type": "number",
+            "minimum": 0
+          },
+          "recommendedTimeSec": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "recommendedTimeLabel": {
+            "type": "string"
+          },
+          "efforts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "comfort",
+              "tempo",
+              "race",
+              "max_effort"
+            ],
+            "properties": {
+              "comfort": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "targetPowerW",
+                  "targetWkg",
+                  "percentFtp",
+                  "percentCp",
+                  "wPrimeUsageJ",
+                  "wPrimeDepleteFraction",
+                  "timeSeconds",
+                  "timeLabel"
+                ],
+                "properties": {
+                  "targetPowerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "targetWkg": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "percentFtp": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "percentCp": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeUsageJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeDepleteFraction": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "timeSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "timeLabel": {
+                    "type": "string"
+                  }
+                }
+              },
+              "tempo": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "targetPowerW",
+                  "targetWkg",
+                  "percentFtp",
+                  "percentCp",
+                  "wPrimeUsageJ",
+                  "wPrimeDepleteFraction",
+                  "timeSeconds",
+                  "timeLabel"
+                ],
+                "properties": {
+                  "targetPowerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "targetWkg": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "percentFtp": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "percentCp": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeUsageJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeDepleteFraction": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "timeSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "timeLabel": {
+                    "type": "string"
+                  }
+                }
+              },
+              "race": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "targetPowerW",
+                  "targetWkg",
+                  "percentFtp",
+                  "percentCp",
+                  "wPrimeUsageJ",
+                  "wPrimeDepleteFraction",
+                  "timeSeconds",
+                  "timeLabel"
+                ],
+                "properties": {
+                  "targetPowerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "targetWkg": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "percentFtp": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "percentCp": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeUsageJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeDepleteFraction": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "timeSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "timeLabel": {
+                    "type": "string"
+                  }
+                }
+              },
+              "max_effort": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "targetPowerW",
+                      "targetWkg",
+                      "percentFtp",
+                      "percentCp",
+                      "wPrimeUsageJ",
+                      "wPrimeDepleteFraction",
+                      "timeSeconds",
+                      "timeLabel"
+                    ],
+                    "properties": {
+                      "targetPowerW": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "targetWkg": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "percentFtp": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "percentCp": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "wPrimeUsageJ": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "wPrimeDepleteFraction": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "timeSeconds": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "timeLabel": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "raceReserve": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "comfort",
+              "tempo",
+              "race",
+              "max_effort"
+            ],
+            "properties": {
+              "comfort": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "wPrimeStartJ",
+                  "wPrimeAfterJ",
+                  "wPrimePctAfter"
+                ],
+                "properties": {
+                  "wPrimeStartJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeAfterJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimePctAfter": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                }
+              },
+              "tempo": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "wPrimeStartJ",
+                  "wPrimeAfterJ",
+                  "wPrimePctAfter"
+                ],
+                "properties": {
+                  "wPrimeStartJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeAfterJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimePctAfter": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                }
+              },
+              "race": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "wPrimeStartJ",
+                  "wPrimeAfterJ",
+                  "wPrimePctAfter"
+                ],
+                "properties": {
+                  "wPrimeStartJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimeAfterJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "wPrimePctAfter": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                }
+              },
+              "max_effort": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "wPrimeStartJ",
+                      "wPrimeAfterJ",
+                      "wPrimePctAfter"
+                    ],
+                    "properties": {
+                      "wPrimeStartJ": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "wPrimeAfterJ": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "wPrimePctAfter": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "fuelingEstimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "durationMinutes",
+        "choGPerH",
+        "totalChoG",
+        "glucoseFructoseRatio",
+        "fluidMlPerH",
+        "totalFluidL",
+        "sodiumMgPerH",
+        "giDistressRisk"
+      ],
+      "properties": {
+        "durationMinutes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "choGPerH": {
+          "type": "number",
+          "minimum": 0
+        },
+        "totalChoG": {
+          "type": "number",
+          "minimum": 0
+        },
+        "glucoseFructoseRatio": {
+          "type": "string",
+          "enum": [
+            "none",
+            "1:0",
+            "2:1",
+            "1:0.8"
+          ]
+        },
+        "fluidMlPerH": {
+          "type": "number",
+          "minimum": 0
+        },
+        "totalFluidL": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sodiumMgPerH": {
+          "type": "number",
+          "minimum": 0
+        },
+        "giDistressRisk": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "score",
+            "level",
+            "drivers"
+          ],
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "level": {
+              "type": "string",
+              "enum": [
+                "low",
+                "moderate",
+                "high"
+              ]
+            },
+            "drivers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "assumptionsUsed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "defaultsApplied": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sensitivityHints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parameter",
+          "defaultUsed",
+          "alternativeTested",
+          "timeDeltaSec",
+          "timeDeltaPct",
+          "powerDeltaW",
+          "message"
+        ],
+        "properties": {
+          "parameter": {
+            "type": "string"
+          },
+          "defaultUsed": {
+            "type": "string"
+          },
+          "alternativeTested": {
+            "type": "string"
+          },
+          "timeDeltaSec": {
+            "type": "number"
+          },
+          "timeDeltaPct": {
+            "type": "number"
+          },
+          "powerDeltaW": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "safetyDisclaimer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "it"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "it": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "privacyNote": {
+      "type": "string"
+    },
+    "sourceUrl": {
+      "type": "string",
+      "format": "uri",
+      "minLength": 1
+    }
+  }
+}

@@ -1,0 +1,476 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.vivaldi-cycling.app/schemas/generate_training_plan.output.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "weeks",
+    "adjustmentsApplied",
+    "validation",
+    "assumptionsUsed",
+    "defaultsApplied",
+    "safetyDisclaimer",
+    "sourceUrl"
+  ],
+  "properties": {
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "athleteLevel",
+        "wkg",
+        "ftpWatts",
+        "effectiveMesocycle",
+        "numWeeks",
+        "mode",
+        "requestedWeeklyHours",
+        "requestedWeeklyTss",
+        "adjustedWeeklyTss",
+        "adjustedWeeklyHours",
+        "totalPlannedTss",
+        "totalPlannedHours",
+        "startingCtl",
+        "startingAtl",
+        "startingTsb",
+        "endingCtl",
+        "endingAtl",
+        "endingTsb",
+        "readinessState"
+      ],
+      "properties": {
+        "athleteLevel": {
+          "type": "string"
+        },
+        "wkg": {
+          "type": "number"
+        },
+        "ftpWatts": {
+          "type": "number"
+        },
+        "effectiveMesocycle": {
+          "type": "string",
+          "enum": [
+            "base_building",
+            "polarized",
+            "pyramidal",
+            "threshold_development",
+            "norwegian_subthreshold",
+            "vo2max_block",
+            "race_specific",
+            "peak_taper",
+            "sprint_power",
+            "maintenance",
+            "granfondo_prep"
+          ]
+        },
+        "numWeeks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "hours",
+            "tss"
+          ]
+        },
+        "requestedWeeklyHours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requestedWeeklyTss": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "adjustedWeeklyTss": {
+          "type": "number",
+          "minimum": 0
+        },
+        "adjustedWeeklyHours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "totalPlannedTss": {
+          "type": "number",
+          "minimum": 0
+        },
+        "totalPlannedHours": {
+          "type": "number",
+          "minimum": 0
+        },
+        "startingCtl": {
+          "type": "number"
+        },
+        "startingAtl": {
+          "type": "number"
+        },
+        "startingTsb": {
+          "type": "number"
+        },
+        "endingCtl": {
+          "type": "number"
+        },
+        "endingAtl": {
+          "type": "number"
+        },
+        "endingTsb": {
+          "type": "number"
+        },
+        "readinessState": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "fatigued",
+            "returning_from_break",
+            "off_season_transition"
+          ]
+        }
+      }
+    },
+    "weeks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "weekNumber",
+          "phase",
+          "blockType",
+          "isRecoveryWeek",
+          "targetTss",
+          "actualTss",
+          "targetMinutes",
+          "actualMinutes",
+          "trainingDaysCount",
+          "restDaysCount",
+          "zoneDistributionPct",
+          "projectedPmcEnd",
+          "sessions",
+          "notes"
+        ],
+        "properties": {
+          "weekNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "phase": {
+            "type": "string"
+          },
+          "blockType": {
+            "type": "string"
+          },
+          "isRecoveryWeek": {
+            "type": "boolean"
+          },
+          "targetTss": {
+            "type": "number",
+            "minimum": 0
+          },
+          "actualTss": {
+            "type": "number",
+            "minimum": 0
+          },
+          "targetMinutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actualMinutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "trainingDaysCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          },
+          "restDaysCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          },
+          "zoneDistributionPct": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lowPct",
+              "moderatePct",
+              "highPct"
+            ],
+            "properties": {
+              "lowPct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "moderatePct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "highPct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          },
+          "projectedPmcEnd": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ctl",
+              "atl",
+              "tsb",
+              "ctlRampFromPrevWeek"
+            ],
+            "properties": {
+              "ctl": {
+                "type": "number"
+              },
+              "atl": {
+                "type": "number"
+              },
+              "tsb": {
+                "type": "number"
+              },
+              "ctlRampFromPrevWeek": {
+                "type": "number"
+              }
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "dayIndex",
+                "dayName",
+                "workoutId",
+                "name",
+                "zone",
+                "intensity",
+                "durationMin",
+                "intensityFactor",
+                "tss",
+                "intervals",
+                "fuelingHint",
+                "rationale"
+              ],
+              "properties": {
+                "dayIndex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6
+                },
+                "dayName": {
+                  "type": "string"
+                },
+                "workoutId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "zone": {
+                  "type": "string"
+                },
+                "intensity": {
+                  "type": "string",
+                  "enum": [
+                    "rest",
+                    "easy",
+                    "moderate",
+                    "hard",
+                    "very_hard"
+                  ]
+                },
+                "durationMin": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "intensityFactor": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "tss": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "intervals": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "phase",
+                      "durationMin",
+                      "pctFtpLow",
+                      "pctFtpHigh",
+                      "wattsLow",
+                      "wattsHigh",
+                      "description"
+                    ],
+                    "properties": {
+                      "phase": {
+                        "type": "string",
+                        "enum": [
+                          "warmup",
+                          "work",
+                          "recovery",
+                          "cooldown"
+                        ]
+                      },
+                      "durationMin": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "pctFtpLow": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "pctFtpHigh": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "wattsLow": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "wattsHigh": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "repeats": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "recoveryMin": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "recoveryPctFtp": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "cadenceRpm": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "fuelingHint": {
+                  "type": "string"
+                },
+                "rationale": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "adjustmentsApplied": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valid",
+        "checksPassed",
+        "warnings"
+      ],
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "checksPassed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "assumptionsUsed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "defaultsApplied": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "safetyDisclaimer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "it"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "it": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sourceUrl": {
+      "type": "string",
+      "format": "uri",
+      "minLength": 1
+    }
+  }
+}

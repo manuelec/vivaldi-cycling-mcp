@@ -1,0 +1,44 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "vivaldi-cycling-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Cloudflare Workers Paid ($5/mo, hard capped at $15/mo via Spend Management usage_block):
+#   cf billing spend-policies create --name 'Vivaldi MCP cap' --product-id workers \
+#     --enabled true --threshold-cents 1500 --action usage_block
+#
+# Custom domain route (uncomment once zone vivaldi-cycling.app is active on Cloudflare):
+# routes = [
+#   { pattern = "mcp.vivaldi-cycling.app", custom_domain = true }
+# ]
+
+# Public non-secret configuration variables (zero secrets in this Worker!).
+# Decoupled endpoints served by this single Worker:
+#   /physics/mcp  -> V1 primary launch surface (5 evergreen science + training tools)
+#   /training/mcp -> Standalone training plan surface (generate_training_plan only)
+#   /calendar/mcp -> Phase 2 value-add surface (Granfondo search/fetch + optional CALENDAR_FEED_URL)
+#   /mcp          -> Configurable via MCP_DEFAULT_SURFACE (defaults to "all")
+[vars]
+ALLOWED_ORIGINS = "https://claude.ai,https://chatgpt.com,https://chat.openai.com,https://platform.openai.com,https://vivaldi-cycling.app,https://www.vivaldi-cycling.app"
+MCP_DEFAULT_SURFACE = "physics"
+# Optional verification proofs (set via Cloudflare dashboard / wrangler secret or vars):
+# OPENAI_APPS_CHALLENGE = ""        # Raw plain-text token served at /.well-known/openai-apps-challenge
+# MCP_REGISTRY_AUTH_PROOF = ""      # Raw plain-text proof served at /.well-known/mcp-registry-auth
+# CALENDAR_FEED_URL = ""            # Optional HTTPS JSON feed for Phase 2 /calendar/mcp (6 h edge cache)
+
+# Workers Rate Limiting bindings (free/included on Workers Paid — primary edge shield
+# complementing the in-memory hashed-IP limiter inside src/security.ts).
+# Verify exact namespace_id values in your Cloudflare account before enabling.
+[[ratelimits]]
+name = "RL_GENERAL"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "RL_GPX"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+# Disable verbose invocation logs to stay privacy-first (zero PII, zero body logging).
+[observability]
+enabled = false

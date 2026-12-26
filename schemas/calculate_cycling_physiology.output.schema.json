@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.vivaldi-cycling.app/schemas/calculate_cycling_physiology.output.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode",
+    "result",
+    "assumptionsUsed",
+    "defaultsApplied",
+    "caveats",
+    "safetyDisclaimer",
+    "sourceUrl"
+  ],
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "zones",
+        "climb_vam",
+        "cp_wprime",
+        "substrate_fatmax",
+        "load_tss",
+        "altitude_adjustment"
+      ]
+    },
+    "result": {
+      "type": "object"
+    },
+    "assumptionsUsed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "defaultsApplied": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "caveats": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "safetyDisclaimer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "it"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "it": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sourceUrl": {
+      "type": "string",
+      "format": "uri",
+      "minLength": 1
+    }
+  }
+}
