@@ -8,7 +8,7 @@ There is no login, no API key, no database, and no user tracking. Every request 
 ![MCP Spec: 2026-07-28 + 2025-11-25](https://img.shields.io/badge/MCP-2026--07--28%20%7C%202025--11--25-0f766e.svg)
 ![Node.js >= 22.18](https://img.shields.io/badge/node-%3E%3D22.18-339933.svg)
 
-> **Scope note:** This repository contains only the deterministic cycling physics, GPX, fueling, physiology, and training-plan engine. Any race calendar lives in a separate project. Custom domain DNS for `mcp.vivaldi-cycling.app` is being connected; local runs and CI work out of the box today.
+> **Scope note:** This repository contains only the deterministic cycling physics, GPX, fueling, physiology, and training-plan engine. Any race calendar lives in a separate project.
 
 ## Architecture
 
@@ -38,7 +38,7 @@ npm run check:bundle  # Wrangler dry-run bundle check (< 1 MB)
 
 ### Connect Your AI Client
 
-Once custom domain DNS is live, connect over Streamable HTTP with **No authentication**:
+Connect over Streamable HTTP with **No authentication**:
 
 - **Full engine (5 tools):** `https://mcp.vivaldi-cycling.app/physics/mcp`
 - **Training plans only (1 tool):** `https://mcp.vivaldi-cycling.app/training/mcp`
