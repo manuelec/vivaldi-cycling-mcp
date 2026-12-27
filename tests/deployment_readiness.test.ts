@@ -202,21 +202,20 @@ test("DR-3: Strict marketplace manifest lint (Registry, OpenAI, Antigravity, Cla
   assert.ok(codex.description.length <= 4000);
   assert.ok(fs.existsSync(path.join(APP_ROOT, codex.interface.composerIcon)));
 
-  // Antigravity plugin
+  // Antigravity plugin (strict agy schema: logo instead of icon, no unsupported starterPrompts)
   const agy = readJson(".antigravity-plugin/plugin.json") as {
     version: string;
-    icon: string;
-    starterPrompts: string[];
+    logo: string;
+    icon?: unknown;
+    starterPrompts?: unknown;
   };
   assert.equal(agy.version, server.version);
-  assert.ok(fs.existsSync(path.join(APP_ROOT, agy.icon)));
-  assert.equal(agy.starterPrompts.length, 3);
-  for (const p of agy.starterPrompts) {
-    assert.ok(p.length > 10 && p.length <= 128, `Starter prompt length ${p.length} out of bounds`);
-  }
+  assert.ok(fs.existsSync(path.join(APP_ROOT, agy.logo)));
+  assert.equal("icon" in agy, false, "agy manifest must use logo, not icon");
+  assert.equal("starterPrompts" in agy, false, "agy manifest must not include unsupported starterPrompts");
 
   // Claude, Cursor, Root, Gemini, Glama
-  const claude = readJson(".claude-plugin/plugin.json") as { version: string };
+  const claude = readJson(".claude-plugin/plugin.json") as { version: string; privacyPolicyUrl?: string };
   const marketplace = readJson(".claude-plugin/marketplace.json") as { plugins: Array<{ version: string }> };
   const cursor = readJson(".cursor-plugin/plugin.json") as { version: string };
   const rootPlugin = readJson("plugin.json") as { version: string; license: string };
@@ -224,6 +223,7 @@ test("DR-3: Strict marketplace manifest lint (Registry, OpenAI, Antigravity, Cla
   const glama = readJson("glama.json") as { maintainers: string[] };
 
   assert.equal(claude.version, server.version);
+  assert.equal(claude.privacyPolicyUrl, "https://vivaldi-cycling.app/privacy#mcp");
   assert.equal(marketplace.plugins[0].version, server.version);
   assert.equal(cursor.version, server.version);
   assert.equal(rootPlugin.version, server.version);

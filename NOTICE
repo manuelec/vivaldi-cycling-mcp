@@ -1,24 +1,35 @@
 Vivaldi Cycling MCP
-Copyright 2026 Vivaldi Cycling (Manuele Caddeo)
+Copyright 2026 Manuele Caddeo (Vivaldi Cycling)
 
-This product includes software developed by Vivaldi Cycling (Manuele Caddeo)
-and contributors to the Vivaldi Cycling MCP repository.
+This product includes software developed by Manuele Caddeo (Vivaldi Cycling)
+and contributors to the Vivaldi Cycling MCP repository:
+https://github.com/manuelec/vivaldi-cycling-mcp
 
 1. Open-Source License (Apache License 2.0)
    All repository contents, including src/, schemas/, skills/, rules/, scripts/,
    tests/, assets/, knowledge/, manifests, and documentation, are licensed under
    the Apache License, Version 2.0. See LICENSE for the full text.
 
-2. Trademarks and Separate Hosted Service (Apache-2.0 Section 6)
+2. Required Attribution and Citation (Apache-2.0 Section 4)
+   If you redistribute, fork, embed, or build a derived product using this work,
+   you must retain the copyright notice, LICENSE, and a readable copy of this
+   NOTICE file. Preferred citation (see also CITATION.cff):
+
+     Caddeo, M. (2026). Vivaldi Cycling MCP (Version 1.0.0) [Software].
+     https://github.com/manuelec/vivaldi-cycling-mcp
+
+3. Trademarks and Separate Hosted Service (Apache-2.0 Section 6)
    - Trademarks: The Apache License 2.0 does not grant permission to use the
-     trade names, trademarks, service marks, or product names of "Vivaldi
-     Cycling", except for reasonable and customary use in describing the origin
-     of the work and reproducing this NOTICE file.
+     trade names, trademarks, service marks, or logos of "Vivaldi Cycling" to
+     endorse, brand, or imply official affiliation with a derivative product,
+     except for reasonable and customary use in describing the origin of the
+     work and reproducing this NOTICE file.
    - Hosted service operations: Infrastructure, custom domains, and uptime for
      https://mcp.vivaldi-cycling.app and https://vivaldi-cycling.app are
      operated separately and are not covered by this repository license.
+   - Inquiries about official branding or partnerships: vivaldi.cycling@gmail.com
 
-3. Third-Party Independence
+4. Third-Party Independence
    - No external activity-platform scraping, API credentials, activity streams,
      or account data are included in or queried by this repository.
    - No raw third-party GPX files are redistributed.

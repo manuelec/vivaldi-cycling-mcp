@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "vivaldi-cycling": {
+    "physics": {
       "url": "https://mcp.vivaldi-cycling.app/physics/mcp"
     }
   }

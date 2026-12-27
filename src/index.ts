@@ -46,6 +46,7 @@ export interface WorkerEnv {
   ALLOWED_ORIGINS?: string;
   OPENAI_APPS_CHALLENGE?: string;
   MCP_REGISTRY_AUTH_PROOF?: string;
+  RATE_LIMIT_SALT?: string;
   MCP_DEFAULT_SURFACE?: McpSurface;
   RL_GENERAL?: RateLimitBinding;
   RL_GPX?: RateLimitBinding;
@@ -390,7 +391,7 @@ export async function handleRequest(
     }
 
     // Pre-parse hashed-IP rate limiting (prevents flooded requests from forcing 3 MB buffering/JSON parsing)
-    const ipHash = await hashClientIp(extractClientIp(request));
+    const ipHash = await hashClientIp(extractClientIp(request), Date.now(), env.RATE_LIMIT_SALT);
     const headerVersion = request.headers.get("mcp-protocol-version")?.trim() ?? "";
     const headerMethod = request.headers.get("mcp-method")?.trim() ?? "";
     const headerToolName = request.headers.get("mcp-name")?.trim() ?? "";

@@ -211,20 +211,25 @@ test("all multi-platform manifests, legal files, icon, rules, and skills exist a
   assert.ok(Array.isArray(serverJson.remotes) && serverJson.remotes.length >= 1);
   assert.equal((serverJson.remotes as Array<{ type: string }>)[0].type, "streamable-http");
 
-  // Antigravity displayName & starterPrompt #1 parity
+  // Antigravity displayName, logo, and mcp_config server prefix (< 64 chars with longest tool name)
   const agPlugin = readJson(".antigravity-plugin/plugin.json");
   const displayName = String(agPlugin.displayName ?? "");
   assert.ok(displayName.length > 0);
   assert.equal(/\b(plugin|mcp|antigravity|gemini|claude|cursor)\b/i.test(displayName), false);
-  const starterPrompts = agPlugin.starterPrompts as string[];
-  assert.ok(Array.isArray(starterPrompts) && starterPrompts.length === 3);
-  assert.equal(
-    starterPrompts[0],
-    "Build a 4-week polarized cycling training plan for 260 W FTP, 72 kg, 8 hours/week, 5 days with 75-minute weekday caps.",
+  assert.equal(agPlugin.logo, "assets/icon.svg");
+  assert.equal("icon" in agPlugin, false);
+  assert.equal("starterPrompts" in agPlugin, false);
+
+  const mcpConfig = readJson("mcp_config.json") as { mcpServers: Record<string, { url: string }> };
+  const serverKeys = Object.keys(mcpConfig.mcpServers);
+  assert.equal(serverKeys.length, 1);
+  const longestToolLen = Math.max(...TOOL_DEFINITIONS.map((t) => t.name.length));
+  const agPrefixLen = `mcp_${String(agPlugin.name)}_${serverKeys[0]}_`.length;
+  assert.ok(
+    agPrefixLen + longestToolLen <= 60,
+    `Expected Antigravity full tool name <= 60 chars (headroom under 64), got ${agPrefixLen + longestToolLen}`,
   );
-  for (const p of starterPrompts) {
-    assert.ok(p.length <= 128, `starterPrompt exceeds 128 chars: ${p.length}`);
-  }
+  assert.ok(fs.existsSync(path.join(APP_ROOT, "CITATION.cff")));
 
   // Validate all other JSON manifests parse cleanly
   for (const rel of [

@@ -38,9 +38,16 @@ npm run test:watch
 - [docs/ADR-001-okf-and-standards.md](docs/ADR-001-okf-and-standards.md): OKF v0.3 decision, Agent Skills, Phase 2 exports, and TypeScript policy.
 - [knowledge/index.md](knowledge/index.md): OKF v0.3 knowledge bundle and `Attested Computation` contracts.
 
-## Licensing and Sign-Off
+## How We Work Together
 
-Contributions are licensed under **Apache License 2.0** (Section 5, inbound equals outbound). See [LICENSE](LICENSE) and [NOTICE](NOTICE) (including Section 6 trademark reservation).
+- **Questions, ideas, and coaching discussions:** Open a [Discussion](https://github.com/manuelec/vivaldi-cycling-mcp/discussions) before writing code for larger changes.
+- **Reproducible bugs:** Open an Issue using the bug template with exact inputs, expected output, actual output, and Node version.
+- **Security reports:** Use GitHub Private Vulnerability Reporting (Security tab) or email `vivaldi.cycling@gmail.com`. Do not open public issues for security vulnerabilities.
+- **Pull requests & comments:** Keep PRs focused on one change and explain *why*, not just *what*. Automated or unreviewed bulk PRs will be closed without merge. When reviewing or commenting, be direct, stick to verifiable facts/equations/tests, and treat everyone with respect.
+
+## Licensing, Citation, and Sign-Off
+
+Contributions are licensed under **Apache License 2.0** (Section 5, inbound equals outbound). See [LICENSE](LICENSE), [NOTICE](NOTICE) (including Section 4 attribution and Section 6 trademark reservation), and [CITATION.cff](CITATION.cff).
 
 Optional [Developer Certificate of Origin (DCO) 1.1](https://developercertificate.org/) sign-off:
 
@@ -53,5 +60,6 @@ git commit -s -m "fix(physics): describe your change"
 - `npm run validate` passes with zero failures and zero skips.
 - `npm run check:bundle` succeeds (`< 1 MB`).
 - Schema changes update both `src/tools.ts` and `schemas/*.schema.json`.
+- Never commit secrets (`CLOUDFLARE_API_TOKEN`, `RATE_LIMIT_SALT`, etc.) or personal files.
 - Docs stay consistent with exported names, constants, and limits.
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md).

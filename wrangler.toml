@@ -24,7 +24,8 @@ subrequests = 10
 [vars]
 ALLOWED_ORIGINS = "https://claude.ai,https://chatgpt.com,https://chat.openai.com,https://platform.openai.com,https://vivaldi-cycling.app,https://www.vivaldi-cycling.app"
 MCP_DEFAULT_SURFACE = "physics"
-# Optional verification proofs (set via Cloudflare dashboard / wrangler secret or vars):
+# Optional verification proofs & cross-isolate rate-limit salt (set via Cloudflare dashboard / wrangler secret):
+# RATE_LIMIT_SALT = ""              # Shared secret for consistent daily-rotated IP hashes across isolates
 # OPENAI_APPS_CHALLENGE = ""        # Raw plain-text token served at /.well-known/openai-apps-challenge
 # MCP_REGISTRY_AUTH_PROOF = ""      # Raw plain-text proof served at /.well-known/mcp-registry-auth
 

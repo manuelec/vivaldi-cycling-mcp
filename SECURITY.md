@@ -43,7 +43,7 @@ The `3 MB` envelope gives headroom for JSON string escaping so a full `2 MB` GPX
 
 - **Origin allowlist:** Disallowed browser `Origin` headers receive `403 Forbidden`. Non-browser requests without `Origin` are allowed.
 - **Stateless methods:** `GET` and `DELETE` on MCP paths return `405 Method Not Allowed` (`Allow: POST, OPTIONS`). Non-`application/json` `POST` bodies return `415 Unsupported Media Type`.
-- **Rate limiting:** Pre-parse ephemeral buckets keyed on daily-salted SHA-256 IP hashes (`60 req/60 s` general, `10 req/60 s` GPX and heavy `load_tss` payloads, `100 req/s` isolate burst cap) with expired-first LRU eviction (`10,000` max entries) and `Retry-After: 60`. Paired with Cloudflare Workers `RL_GENERAL` / `RL_GPX` bindings when deployed (per-PoP, eventually consistent).
+- **Rate limiting:** Pre-parse ephemeral buckets keyed on daily-salted SHA-256 IP hashes (`60 req/60 s` general, `10 req/60 s` GPX and heavy `load_tss` payloads, `100 req/s` isolate burst cap) with expired-first LRU eviction (`10,000` max entries) and `Retry-After: 60`. Paired with Cloudflare Workers `RL_GENERAL` / `RL_GPX` bindings when deployed (per-PoP, eventually consistent), using Worker secret `RATE_LIMIT_SALT` so all isolates derive identical per-UTC-day bucket keys.
 - **Cache safety:** `POST` JSON-RPC responses emit `Cache-Control: no-store`.
 - **Zero persistence:** No database, KV store, cookies, accounts, API keys, or request-body logs. `[observability] enabled = false` in `wrangler.toml`.
 - **Icon sandboxing:** `/icons/icon.svg` and `/icons/icon-{48,96,512}.png` set `Content-Security-Policy: default-src 'none'; sandbox`.

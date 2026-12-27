@@ -9,6 +9,7 @@
   "homepage": "https://vivaldi-cycling.app",
   "repository": "https://github.com/manuelec/vivaldi-cycling-mcp",
   "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://vivaldi-cycling.app/privacy#mcp",
   "keywords": [
     "cycling",
     "pacing",

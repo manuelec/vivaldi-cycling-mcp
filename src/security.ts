@@ -162,10 +162,17 @@ function getDailySalt(nowMs = Date.now()): string {
 
 /**
  * Computes an irreversible daily-salted SHA-256 hash of the client IP.
- * Raw IP addresses are NEVER stored, logged, or returned.
+ * Pass `sharedSalt` (e.g., Worker secret `RATE_LIMIT_SALT`) in multi-isolate runtimes
+ * so all isolates derive the same per-UTC-day bucket key; raw IPs are never stored or logged.
  */
-export async function hashClientIp(ip: string, nowMs = Date.now()): Promise<string> {
-  const salt = getDailySalt(nowMs);
+export async function hashClientIp(
+  ip: string,
+  nowMs = Date.now(),
+  sharedSalt?: string,
+): Promise<string> {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const trimmedSecret = sharedSalt?.trim();
+  const salt = trimmedSecret ? `${day}:${trimmedSecret}` : getDailySalt(nowMs);
   const digest = await crypto.subtle.digest("SHA-256", ENCODER.encode(`${salt}:${ip}`));
   const bytes = new Uint8Array(digest);
   // Truncate to 128 bits (32 hex chars) — ample for ephemeral rate-limit buckets

@@ -15,7 +15,7 @@ import { calculateCyclingPhysiology } from "../src/physiology.ts";
 import { calculateFuelingPlan } from "../src/fueling.ts";
 import { analyzeRouteGpx, parseGpxSafe, PayloadTooLargeError } from "../src/gpxParser.ts";
 import { generateTrainingPlan, getTrainingWorkoutCatalog } from "../src/trainingPlan.ts";
-import { clipDiagnosticSample, EphemeralRateLimiter } from "../src/security.ts";
+import { clipDiagnosticSample, EphemeralRateLimiter, hashClientIp } from "../src/security.ts";
 import {
   MAX_GPX_BYTES,
   MAX_REQUEST_BYTES,
@@ -1447,5 +1447,23 @@ test("Final polish regressions: monotonic caffeine split timing and throttled LR
   const elapsedMs = performance.now() - startMs;
   assert.equal(limiter.check("hot-attacker", false, t0 + 15).allowed, false);
   assert.ok(elapsedMs < 150, `Expected throttled LRU sweep < 150 ms for 2k flood inserts, got ${elapsedMs.toFixed(1)} ms`);
+});
+
+test("hashClientIp with sharedSalt produces deterministic cross-isolate daily hashes and rotates at UTC midnight", async () => {
+  const day1 = Date.parse("2026-12-27T12:00:00Z");
+  const day1Later = Date.parse("2026-12-27T23:59:59Z");
+  const day2 = Date.parse("2026-12-28T00:00:00Z");
+
+  const h1 = await hashClientIp("203.0.113.42", day1, "test-salt-alpha");
+  const h1b = await hashClientIp("203.0.113.42", day1Later, "test-salt-alpha");
+  const h2 = await hashClientIp("203.0.113.42", day2, "test-salt-alpha");
+  const hOtherSalt = await hashClientIp("203.0.113.42", day1, "test-salt-beta");
+  const hOtherIp = await hashClientIp("203.0.113.43", day1, "test-salt-alpha");
+
+  assert.match(h1, /^[0-9a-f]{32}$/);
+  assert.equal(h1, h1b, "Same UTC day + sharedSalt must match across isolates");
+  assert.notEqual(h1, h2, "Hash must rotate automatically at UTC midnight");
+  assert.notEqual(h1, hOtherSalt, "Different sharedSalt must produce a different hash");
+  assert.notEqual(h1, hOtherIp, "Different client IP must produce a different hash");
 });
 
