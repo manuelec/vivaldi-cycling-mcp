@@ -219,6 +219,14 @@ test("all multi-platform manifests, legal files, icon, rules, and skills exist a
   assert.equal(agPlugin.logo, "assets/icon.svg");
   assert.equal("icon" in agPlugin, false);
   assert.equal("starterPrompts" in agPlugin, false);
+  assert.ok(Array.isArray(agPlugin.suggestedPrompts));
+  assert.ok(
+    agPlugin.suggestedPrompts.length >= 1 && agPlugin.suggestedPrompts.length <= 3,
+    "suggestedPrompts must contain 1..3 items per Antigravity schema",
+  );
+  for (const p of agPlugin.suggestedPrompts) {
+    assert.ok(typeof p === "string" && p.trim().length > 0);
+  }
 
   const mcpConfig = readJson("mcp_config.json") as { mcpServers: Record<string, { url: string }> };
   const serverKeys = Object.keys(mcpConfig.mcpServers);

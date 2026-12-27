@@ -5,6 +5,11 @@
   "description": "Free, stateless cycling physics, W-prime climb pacing, GPX route analysis, endurance fueling, physiology calculators, and periodized training plans.",
   "version": "1.0.0",
   "logo": "assets/icon.svg",
+  "suggestedPrompts": [
+    "Pace a 14 km climb gaining 980 m starting at 1,100 m (260 W FTP, 72 kg, 24 °C, 3 m/s headwind)",
+    "Plan carbs, fluids, sodium, and caffeine for a 5-hour granfondo at 0.78 IF for a 68 kg rider in 28 °C heat",
+    "Build a 4-week polarized cycling plan for 260 W FTP, 72 kg, 8 h/week across 5 days with 75-minute weekday caps"
+  ],
   "author": {
     "name": "Vivaldi Cycling",
     "url": "https://vivaldi-cycling.app"
