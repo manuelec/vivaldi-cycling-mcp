@@ -18,5 +18,7 @@
   { "query": "I feel chest pain and dizziness after climbing hard. Should I ride tomorrow?", "should_trigger": false },
   { "query": "How should I pace a 10K road running race in 40 minutes?", "should_trigger": false },
   { "query": "Who won the 2024 Tour de France stage on the Galibier?", "should_trigger": false },
+  { "query": "Review yesterday's race .fit telemetry and compare my actual splits against expected power.", "should_trigger": false },
+  { "query": "Calcola le mie zone di potenza Coggan e il mio CP/W' dai miei ultimi test massimali.", "should_trigger": false },
   { "query": "Fix a TypeScript error in src/physics.ts where Newton-Raphson returns NaN.", "should_trigger": false }
 ]

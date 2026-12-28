@@ -83,6 +83,16 @@
       "default": "race",
       "description": "Selected pacing intent (default race)."
     },
+    "rideContext": {
+      "type": "string",
+      "enum": [
+        "training",
+        "granfondo",
+        "race"
+      ],
+      "default": "training",
+      "description": "Riding context governing default drafting, grade-binned non-climb power curve, technical descent cornering/speed caps, and surge variability index: training (default, solo open-road 1.00 draft), granfondo (sportive mixed-pack 0.82 draft), or race (closed-road front-group 0.75 draft). An explicit draftFactor takes precedence over the context default."
+    },
     "climbPreset": {
       "type": "string",
       "enum": [
@@ -215,8 +225,7 @@
       "type": "number",
       "minimum": 0.4,
       "maximum": 1,
-      "default": 1,
-      "description": "Aerodynamic drafting multiplier (1.00 solo, 0.75 two-rider, 0.65 small group, 0.55 peloton)."
+      "description": "Optional explicit aerodynamic drafting multiplier (1.00 solo, 0.82 granfondo pack, 0.75 two-rider/front group, 0.65 small group, 0.55 peloton). Omit to use the rideContext default."
     },
     "applyAltitudePhysiology": {
       "type": "boolean",

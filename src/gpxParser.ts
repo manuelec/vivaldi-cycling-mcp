@@ -38,6 +38,7 @@ import {
   type EnvironmentInput,
   type EquipmentInput,
   type PacingIntent,
+  type RideContext,
   type SafetyDisclaimerPair,
   type SensitivityHint,
 } from "./types.ts";
@@ -52,7 +53,11 @@ import {
   solveVelocityFromPower,
   type ClimbPacingOutputItem,
 } from "./physics.ts";
-import { calculateFuelingPlan, type FuelingPlanOutput } from "./fueling.ts";
+import {
+  calculateFuelingPlan,
+  type FuelingPlanOutput,
+  type FuelingScenario,
+} from "./fueling.ts";
 import { clipDiagnosticSample } from "./security.ts";
 
 export class PayloadTooLargeError extends Error {
@@ -90,6 +95,8 @@ export interface ParsedGpxRoute {
   distanceKm: number;
   elevationGainM: number;
   elevationLossM: number;
+  rawPositiveGainM: number;
+  smoothedGainM: number;
   minElevationM: number;
   maxElevationM: number;
   points: GpxPoint[];
@@ -1155,6 +1162,8 @@ export function parseGpxSafe(gpxXml: string, maxCpuMs = GPX_MAX_CPU_MS): ParsedG
   const effSigma =
     nRaw < 400 ? Math.max(1, (nRaw / 400) * PRODUCTION_SMOOTH_SIGMA) : PRODUCTION_SMOOTH_SIGMA;
   const smoothedProfile = smoothElevationAdvanced(rawElevationProfile, effSigma, effWindow);
+  const rawPositiveGainM = missingElevation ? 0 : Math.round(computeTotalGain(rawElevationProfile, 0));
+  const smoothedGainM = missingElevation ? 0 : Math.round(computeTotalGain(smoothedProfile, 0));
   const gainM = missingElevation ? 0 : computeRouteElevationGain(rawElevationProfile, smoothedProfile);
   const lossM = missingElevation ? 0 : computeRouteElevationLoss(rawElevationProfile, smoothedProfile);
 
@@ -1172,6 +1181,8 @@ export function parseGpxSafe(gpxXml: string, maxCpuMs = GPX_MAX_CPU_MS): ParsedG
     distanceKm: Math.round((cumDistM / 1000) * 100) / 100,
     elevationGainM: gainM,
     elevationLossM: lossM,
+    rawPositiveGainM,
+    smoothedGainM,
     minElevationM: Math.round(minEle),
     maxElevationM: Math.round(maxEle),
     points: analyzed,
@@ -1266,6 +1277,8 @@ function buildParsedFromElevationProfile(input: ElevationProfilePointInput[]): P
   const smoothedProfile = isSparse
     ? smoothElevationAdvanced(baseProfile, 3, 15)
     : smoothElevationAdvanced(baseProfile, PRODUCTION_SMOOTH_SIGMA, PRODUCTION_WINDOW_LENGTH);
+  const rawPositiveGainM = Math.round(computeTotalGain(rawElevationProfile, 0));
+  const smoothedGainM = Math.round(computeTotalGain(smoothedProfile, 0));
   const gainM = computeRouteElevationGain(rawElevationProfile, smoothedProfile);
   const lossM = computeRouteElevationLoss(rawElevationProfile, smoothedProfile);
 
@@ -1275,7 +1288,7 @@ function buildParsedFromElevationProfile(input: ElevationProfilePointInput[]): P
     ele,
     distM,
   }));
-  const downsampled = smoothedGpxPts.length > MAX_GPX_ANALYZED_POINTS;
+  const downsampled = input.length > MAX_GPX_ANALYZED_POINTS;
   const analyzed = downsamplePoints(smoothedGpxPts, MAX_GPX_ANALYZED_POINTS);
 
   return {
@@ -1285,6 +1298,8 @@ function buildParsedFromElevationProfile(input: ElevationProfilePointInput[]): P
     distanceKm: Math.round((totalDistM / 1000) * 100) / 100,
     elevationGainM: gainM,
     elevationLossM: lossM,
+    rawPositiveGainM,
+    smoothedGainM,
     minElevationM: Math.round(minEle),
     maxElevationM: Math.round(maxEle),
     points: analyzed,
@@ -1336,6 +1351,7 @@ export interface AnalyzeRouteGpxInput {
   elevationProfile?: ElevationProfilePointInput[];
   athlete: AthleteInput;
   intent?: PacingIntent;
+  rideContext?: RideContext;
   climbPreset?: ClimbDetectionPreset;
   environment?: EnvironmentInput;
   equipment?: EquipmentInput;
@@ -1356,6 +1372,7 @@ export interface AnalyzeRouteGpxOutput {
     analyzedPoints: number;
     downsampled: boolean;
     climbPreset: ClimbDetectionPreset;
+    rideContext: RideContext;
     climbsDetected: number;
     estimatedTotalTimeSec: number;
     estimatedTotalTimeLabel: string;
@@ -1363,14 +1380,18 @@ export interface AnalyzeRouteGpxOutput {
     estimatedWorkKj: number;
   };
   climbs: ClimbPacingOutputItem[];
+  routeQualityWarnings: string[];
   fuelingEstimate: Pick<
     FuelingPlanOutput,
     | "durationMinutes"
+    | "scenario"
+    | "intensityFactor"
     | "choGPerH"
     | "totalChoG"
     | "glucoseFructoseRatio"
     | "fluidMlPerH"
     | "totalFluidL"
+    | "eahSafetyCapMlPerH"
     | "sodiumMgPerH"
     | "giDistressRisk"
   >;
@@ -1382,12 +1403,76 @@ export interface AnalyzeRouteGpxOutput {
   sourceUrl: string;
 }
 
-const FLAT_POWER_FACTOR: Record<PacingIntent, number> = {
-  comfort: 0.55,
-  tempo: 0.65,
-  race: 0.72,
-  max_effort: 0.78,
+const GRADE_KNOTS = [-7, -5, -3, -1.5, 0, 2, 4.5] as const;
+
+const NON_CLIMB_POWER_CURVES: Record<RideContext, Record<PacingIntent, readonly number[]>> = {
+  training: {
+    comfort: [0.09, 0.10, 0.22, 0.36, 0.50, 0.61, 0.74],
+    tempo: [0.10, 0.12, 0.26, 0.44, 0.60, 0.70, 0.83],
+    race: [0.12, 0.16, 0.32, 0.52, 0.68, 0.78, 0.90],
+    max_effort: [0.14, 0.18, 0.36, 0.56, 0.74, 0.84, 0.96],
+  },
+  granfondo: {
+    comfort: [0.12, 0.14, 0.26, 0.42, 0.53, 0.63, 0.75],
+    tempo: [0.15, 0.18, 0.32, 0.50, 0.63, 0.73, 0.84],
+    race: [0.20, 0.26, 0.42, 0.58, 0.69, 0.79, 0.90],
+    max_effort: [0.24, 0.30, 0.46, 0.63, 0.75, 0.85, 0.95],
+  },
+  race: {
+    comfort: [0.15, 0.18, 0.32, 0.46, 0.55, 0.65, 0.76],
+    tempo: [0.22, 0.26, 0.40, 0.56, 0.65, 0.75, 0.86],
+    race: [0.34, 0.42, 0.56, 0.68, 0.71, 0.82, 0.93],
+    max_effort: [0.38, 0.46, 0.60, 0.72, 0.77, 0.88, 0.98],
+  },
 };
+
+const DESCENT_PHYSICS_BY_CONTEXT: Record<
+  RideContext,
+  { cornerDragPerPct: number; maxCapKmh: number; steepCapKmh: number }
+> = {
+  training: { cornerDragPerPct: 0.16, maxCapKmh: 52, steepCapKmh: 43 },
+  granfondo: { cornerDragPerPct: 0.09, maxCapKmh: 58, steepCapKmh: 49 },
+  race: { cornerDragPerPct: 0.06, maxCapKmh: 62, steepCapKmh: 52.5 },
+};
+
+const SURGE_VI_BASE: Record<RideContext, Record<PacingIntent, number>> = {
+  training: { comfort: 1.02, tempo: 1.03, race: 1.04, max_effort: 1.05 },
+  granfondo: { comfort: 1.03, tempo: 1.05, race: 1.07, max_effort: 1.08 },
+  race: { comfort: 1.04, tempo: 1.06, race: 1.09, max_effort: 1.10 },
+};
+
+function interpolateGradePowerFactor(
+  gradePct: number,
+  rideContext: RideContext,
+  intent: PacingIntent,
+): number {
+  const curve = NON_CLIMB_POWER_CURVES[rideContext][intent];
+  if (gradePct <= GRADE_KNOTS[0]) return curve[0];
+  const last = GRADE_KNOTS.length - 1;
+  if (gradePct >= GRADE_KNOTS[last]) return curve[last];
+  for (let i = 0; i < last; i++) {
+    const g0 = GRADE_KNOTS[i];
+    const g1 = GRADE_KNOTS[i + 1];
+    if (gradePct <= g1) {
+      const t = (gradePct - g0) / (g1 - g0);
+      return curve[i] + t * (curve[i + 1] - curve[i]);
+    }
+  }
+  return curve[last];
+}
+
+function mapRideContextToFuelingScenario(
+  rideContext: RideContext,
+  intent: PacingIntent,
+): FuelingScenario {
+  if (rideContext === "granfondo") {
+    return intent === "comfort" ? "endurance" : "gran_fondo";
+  }
+  if (rideContext === "race") {
+    return intent === "comfort" ? "gran_fondo" : "race";
+  }
+  return intent === "comfort" ? "endurance" : intent === "tempo" ? "tempo" : "race";
+}
 
 function computeDistanceWeightedMeanElevation(profile: Array<[number, number]>): number {
   if (profile.length === 0) return 0;
@@ -1410,32 +1495,44 @@ function computeRouteSegmentsPhysics(params: {
   climbsPaced: ClimbPacingOutputItem[];
   athlete: AthleteInput;
   intent: PacingIntent;
+  rideContext?: RideContext;
   environment?: EnvironmentInput;
   equipment?: EquipmentInput;
   draftFactor?: number;
   applyAltitudePhysiology?: boolean;
   applyHeatPenalty?: boolean;
-}): { totalTimeSec: number; totalWorkKj: number; defaultsApplied: string[] } {
+}): {
+  totalTimeSec: number;
+  totalWorkKj: number;
+  meanMechanicalW: number;
+  terrainNpW: number;
+  viTerrain: number;
+  viSurge: number;
+  effectiveVi: number;
+  rideContext: RideContext;
+  defaultsApplied: string[];
+} {
   const { smoothedProfile, rawClimbs, climbsPaced, athlete, intent } = params;
   const resolved = resolvePhysics({
     environment: params.environment,
     equipment: params.equipment,
+    rideContext: params.rideContext,
     draftFactor: params.draftFactor,
     applyAltitudePhysiology: params.applyAltitudePhysiology,
     applyHeatPenalty: params.applyHeatPenalty,
   });
+  const rideContext = resolved.rideContext;
+  const descCfg = DESCENT_PHYSICS_BY_CONTEXT[rideContext];
   const ath = getAthleteParams(athlete);
   const totalMassKg = ath.weightKg + resolved.bikeMassKg + resolved.gearMassKg + resolved.waterMassKg;
   const totalDistanceM = smoothedProfile.length > 0 ? smoothedProfile[smoothedProfile.length - 1][0] : 0;
 
   let totalTimeSec = 0;
   let totalWorkJ = 0;
+  let totalPower4Sec = 0;
   let currentDist = 0;
 
   const SUBSEG_STEP_M = 200;
-  const DESCENT_POWER_FACTOR = 0.12;
-  const MAX_DESCENT_KMH = 62;
-  const flatFactor = FLAT_POWER_FACTOR[intent];
 
   const addSubSegment = (d0: number, e0: number, d1: number, e1: number) => {
     const segM = d1 - d0;
@@ -1446,17 +1543,23 @@ function computeRouteSegmentsPhysics(params: {
     const heatFactor = resolved.applyHeatPenalty ? calculateHeatPowerFactor(resolved.tempC, resolved.humidityPct) : 1.0;
     const effectiveCp = Math.max(1, Math.min(ath.cp, ath.cp * altFactor * heatFactor));
 
-    // Smooth power taper across 0%..-2% into descent coasting/light pedaling (continuous across -2.0%).
-    const segFactor =
-      gradePct >= 0
-        ? flatFactor
-        : gradePct <= -2
-          ? DESCENT_POWER_FACTOR
-          : DESCENT_POWER_FACTOR + ((gradePct + 2) / 2) * (flatFactor - DESCENT_POWER_FACTOR);
-    const segPowerW = Math.max(1, effectiveCp * segFactor);
+    const segFactor = interpolateGradePowerFactor(gradePct, rideContext, intent);
+    const elapsedHours = totalTimeSec / 3600;
+    const durabilityFactor = clamp(1.0 - Math.max(0, elapsedHours - 2.0) * 0.03, 0.88, 1.0);
+    const segPowerW = Math.max(1, effectiveCp * segFactor * durabilityFactor);
+
+    // Riders naturally open gaps on descents: relax draft linearly from -1% to -5%.
+    const descRelax = gradePct < -1 ? clamp((-gradePct - 1) / 4, 0, 1) : 0;
+    const segDraft = resolved.draftFactor + descRelax * (1.0 - resolved.draftFactor);
+
+    // Cornering/braking aerodynamic drag on steeper descents (< -2%).
+    const segCda =
+      gradePct < -2
+        ? resolved.cdaM2 * (1 + descCfg.cornerDragPerPct * Math.min(10, -gradePct - 2))
+        : resolved.cdaM2;
 
     const speedMs = solveVelocityFromPower({
-      cdaM2: resolved.cdaM2,
+      cdaM2: segCda,
       crr: resolved.crr,
       windMs: resolved.effectiveHeadwindMs,
       gradePct,
@@ -1467,12 +1570,20 @@ function computeRouteSegmentsPhysics(params: {
       drivetrainEff: resolved.drivetrainEff,
       humidityPct: resolved.humidityPct,
       barometricPressureHpa: resolved.barometricPressureHpa,
-      draftFactor: resolved.draftFactor,
+      draftFactor: segDraft,
     });
-    const speedKmh = Math.max(6, Math.min(speedMs * 3.6, MAX_DESCENT_KMH));
+
+    // Tapered technical-descent speed cap from -4% down to -7.5%.
+    let descentCapKmh = descCfg.maxCapKmh;
+    if (gradePct < -4) {
+      const steepFrac = clamp((-gradePct - 4) / 3.5, 0, 1);
+      descentCapKmh = descCfg.maxCapKmh - steepFrac * (descCfg.maxCapKmh - descCfg.steepCapKmh);
+    }
+    const speedKmh = Math.max(6, Math.min(speedMs * 3.6, descentCapKmh));
     const segSec = segM / (speedKmh / 3.6);
     totalTimeSec += segSec;
     totalWorkJ += segPowerW * segSec;
+    totalPower4Sec += Math.pow(segPowerW, 4) * segSec;
   };
 
   // Walk non-climb gaps segment-by-segment along smoothedProfile so a steep descent
@@ -1500,6 +1611,7 @@ function computeRouteSegmentsPhysics(params: {
     if (paced) {
       totalTimeSec += paced.recommendedTimeSec;
       totalWorkJ += paced.recommendedTargetW * paced.recommendedTimeSec;
+      totalPower4Sec += Math.pow(paced.recommendedTargetW, 4) * paced.recommendedTimeSec;
     }
     currentDist = Math.max(currentDist, c.endDistance);
   }
@@ -1507,9 +1619,21 @@ function computeRouteSegmentsPhysics(params: {
     addNonClimbGap(currentDist, totalDistanceM);
   }
 
+  const meanMechanicalW = totalTimeSec > 0 ? totalWorkJ / totalTimeSec : 0;
+  const terrainNpW = totalTimeSec > 0 ? Math.pow(totalPower4Sec / totalTimeSec, 0.25) : 0;
+  const viTerrain = meanMechanicalW > 0 ? Math.max(1.0, terrainNpW / meanMechanicalW) : 1.0;
+  const viSurge = SURGE_VI_BASE[rideContext][intent];
+  const effectiveVi = 1.0 + Math.hypot(viTerrain - 1.0, viSurge - 1.0);
+
   return {
     totalTimeSec: Math.max(1, Math.round(totalTimeSec)),
     totalWorkKj: Math.max(0, Math.round(totalWorkJ / 1000)),
+    meanMechanicalW,
+    terrainNpW,
+    viTerrain,
+    viSurge,
+    effectiveVi,
+    rideContext,
     defaultsApplied: resolved.defaultsApplied,
   };
 }
@@ -1551,14 +1675,37 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
           climbs: detectedClimbs,
           athlete: input.athlete,
           intent,
+          rideContext: input.rideContext,
           environment: input.environment,
           equipment: input.equipment,
           draftFactor: input.draftFactor,
           applyAltitudePhysiology: input.applyAltitudePhysiology,
           applyHeatPenalty: input.applyHeatPenalty,
-          totalDistanceKm: parsed.distanceKm,
         })
       : null;
+
+  const routeQualityWarnings: string[] = [];
+  for (let i = 0; i < detectedClimbs.length; i++) {
+    const c = detectedClimbs[i];
+    const grad = c.avgGradientPct ?? 0;
+    if (c.lengthKm >= 1.0 && grad >= 15.0) {
+      const kmRange =
+        c.startKm !== undefined && c.endKm !== undefined
+          ? `, km ${c.startKm}-${c.endKm}`
+          : "";
+      routeQualityWarnings.push(
+        `Climb ${i + 1} (${c.lengthKm} km @ ${grad}% avg gradient${kmRange}) exceeds 15.0% over >=1.0 km — verify the GPX track for possible router switchback shortcuts or elevation spikes.`,
+      );
+    }
+  }
+  if (!parsed.missingElevation && parsed.smoothedGainM >= 200) {
+    const gainNoiseRatio = parsed.rawPositiveGainM / parsed.smoothedGainM;
+    if (gainNoiseRatio > 1.6) {
+      routeQualityWarnings.push(
+        `Elevated DEM/elevation jitter detected: raw unsmoothed positive gain (${parsed.rawPositiveGainM} m) is ${(Math.round(gainNoiseRatio * 100) / 100).toFixed(2)}x smoothed gain (${parsed.smoothedGainM} m, >1.6x threshold). Verify elevation against a barometric recording or official race profile.`,
+      );
+    }
+  }
 
   const routePhysics = computeRouteSegmentsPhysics({
     smoothedProfile: parsed.smoothedProfile,
@@ -1566,12 +1713,15 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
     climbsPaced: pacing?.climbs ?? [],
     athlete: input.athlete,
     intent,
+    rideContext: input.rideContext,
     environment: input.environment,
     equipment: input.equipment,
     draftFactor: input.draftFactor,
     applyAltitudePhysiology: input.applyAltitudePhysiology,
     applyHeatPenalty: input.applyHeatPenalty,
   });
+  const rideContext = routePhysics.rideContext;
+  const descCfg = DESCENT_PHYSICS_BY_CONTEXT[rideContext];
 
   const estAvgSpeedKmh =
     routePhysics.totalTimeSec > 0
@@ -1580,17 +1730,18 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
   const rawEstTotalMin = Math.round(routePhysics.totalTimeSec / 60);
   const estTotalMin = Math.max(15, rawEstTotalMin);
   const meanMechanicalW =
-    routePhysics.totalTimeSec > 0
-      ? (routePhysics.totalWorkKj * 1000) / routePhysics.totalTimeSec
+    routePhysics.meanMechanicalW > 0
+      ? routePhysics.meanMechanicalW
       : input.athlete.ftpWatts * 0.65;
+  const modeledNpW = meanMechanicalW * routePhysics.effectiveVi;
   const modeledIf =
-    Math.round(Math.min(1.05, Math.max(0.5, (meanMechanicalW * 1.05) / input.athlete.ftpWatts)) * 100) /
+    Math.round(Math.min(1.05, Math.max(0.5, modeledNpW / input.athlete.ftpWatts)) * 100) /
     100;
   const meanElevationM = computeDistanceWeightedMeanElevation(parsed.smoothedProfile);
 
   const fueling = calculateFuelingPlan({
     durationMinutes: estTotalMin,
-    scenario: intent === "comfort" ? "endurance" : intent === "tempo" ? "tempo" : "race",
+    scenario: mapRideContextToFuelingScenario(rideContext, intent),
     intensityFactor: modeledIf,
     weightKg: input.athlete.weightKg,
     choToleranceGPerH: input.choToleranceGPerH,
@@ -1599,6 +1750,7 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
     altitudeM: input.environment?.altitudeM ?? meanElevationM,
   });
 
+  const round2Val = (v: number) => Math.round(v * 100) / 100;
   const assumptionsUsed = [
     ...(pacing?.assumptionsUsed ?? [
       parsed.missingElevation
@@ -1606,8 +1758,8 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
         : "No climbs met detection thresholds; route summary, physics timing, and fueling estimate are still provided.",
     ]),
     `Canonical elevation smoothing (uniform moving average w=${PRODUCTION_WINDOW_LENGTH} + 2×Gaussian σ=${PRODUCTION_SMOOTH_SIGMA}), decoupled headline elevation gain, and climb preset '${preset}' (minDistance=${cfg.minDistanceM} m).`,
-    `Non-climb segments solved segment-by-segment (${200} m steps) along smoothed elevation profile with full aero/rolling/wind physics, smooth descent power taper (down to 12% CP at <=-2%), and 62 km/h descent safety cap.`,
-    `Fueling altitude uses distance-weighted mean route elevation (${meanElevationM} m unless environment.altitudeM is supplied); fueling IF=${modeledIf} applies a 1.05 Variability Index (VI) multiplier to mean mechanical power (${Math.round(meanMechanicalW)} W), clamped to [0.50, 1.05].`,
+    `Non-climb segments (rideContext='${rideContext}', intent='${intent}') solved in 200 m steps using piecewise-linear grade-binned power (% effective CP), gentle cumulative durability drift (>2 h, -3%/h, floor 0.88), descent draft relaxation (-1% to -5%), cornering/braking drag (+${Math.round(descCfg.cornerDragPerPct * 100)}%/pct below -2%), and tapered descent speed cap (${descCfg.maxCapKmh} km/h down to ${descCfg.steepCapKmh} km/h at <=-7.5%).`,
+    `Fueling altitude uses distance-weighted mean route elevation (${meanElevationM} m unless environment.altitudeM is supplied); coupled fueling runs scenario='${fueling.scenario}' with IF=${modeledIf} (mean ${Math.round(meanMechanicalW)} W, terrain NP ${Math.round(routePhysics.terrainNpW)} W, effective VI=${round2Val(routePhysics.effectiveVi)} combining terrain VI=${round2Val(routePhysics.viTerrain)} and surge VI=${round2Val(routePhysics.viSurge)} in quadrature, clamped to [0.50, 1.05]) and EAH fluid cap <= ${fueling.eahSafetyCapMlPerH} ml/h.`,
   ];
   if (rawEstTotalMin < 15) {
     assumptionsUsed.push(
@@ -1643,6 +1795,7 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
       analyzedPoints: parsed.analyzedPoints,
       downsampled: parsed.downsampled,
       climbPreset: preset,
+      rideContext,
       climbsDetected: detectedClimbs.length,
       estimatedTotalTimeSec: routePhysics.totalTimeSec,
       estimatedTotalTimeLabel: formatClimbTimeLabel(routePhysics.totalTimeSec),
@@ -1650,13 +1803,17 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
       estimatedWorkKj: routePhysics.totalWorkKj,
     },
     climbs: pacing?.climbs ?? [],
+    routeQualityWarnings,
     fuelingEstimate: {
       durationMinutes: fueling.durationMinutes,
+      scenario: fueling.scenario,
+      intensityFactor: fueling.intensityFactor,
       choGPerH: fueling.choGPerH,
       totalChoG: fueling.totalChoG,
       glucoseFructoseRatio: fueling.glucoseFructoseRatio,
       fluidMlPerH: fueling.fluidMlPerH,
       totalFluidL: fueling.totalFluidL,
+      eahSafetyCapMlPerH: fueling.eahSafetyCapMlPerH,
       sodiumMgPerH: fueling.sodiumMgPerH,
       giDistressRisk: fueling.giDistressRisk,
     },

@@ -117,8 +117,9 @@ flowchart LR
 ```
 
 - **Smoothing method:** `smoothElevationAdvanced` applies a prefix-sum `O(N)` **uniform moving average** (not a polynomial Savitzky-Golay filter), followed by two Gaussian passes (`sigma = 8`). Tracks shorter than the smoothing window keep raw points so short synthetic climbs retain true elevation gain.
-- **Compact `elevationProfile`:** Sparse `{ distanceKm, elevationM }` arrays are uniformly resampled at `15 m` intervals before climb detection.
-- **Route-coupled fueling:** `analyzeRouteGpx` derives `modeledIf = clamp((totalWorkKj * 1000 / totalTimeSec) * 1.05 / ftpWatts, 0.50, 1.05)` (where `1.05` approximates a rolling-course Variability Index, VI) and passes the **distance-weighted mean elevation** (not summit `maxElevationM`) into `calculateFuelingPlan`.
+- **Compact `elevationProfile`:** Sparse `{ distanceKm, elevationM }` arrays are uniformly resampled at `15 m` intervals before climb detection (`downsampled` stays `false` unless raw input exceeds `4,000` points).
+- **Route quality warnings:** Top-level `routeQualityWarnings[]` flags detected climbs `>= 1.0 km` exceeding `15.0%` average gradient (possible router switchback cuts) and raw-to-smoothed positive gain ratios `> 1.6×` (when smoothed gain `>= 200 m`, indicating DEM jitter).
+- **Context-aware segment physics & coupled fueling:** `rideContext` (`"training"` default solo `1.00`, `"granfondo"` mixed pack `0.82`, `"race"` front group `0.75`) governs default drafting (explicit `draftFactor` takes precedence), continuous grade-binned non-climb power curves (`-7%` to `+4.5%` knots) with gentle cumulative durability drift after `2 h` (`3%/h` down to `0.88`), descent draft relaxation (`-1%` to `-5%`), cornering/braking drag (`< -2%`), and tapered steep-descent speed caps (`training` `52→43`, `granfondo` `58→49`, `race` `62→52.5 km/h`). Normalized Power combines 4th-power terrain variability (`viTerrain`) in quadrature with context-scaled surge VI (`viSurge`) to derive `modeledIf`, and `fuelingEstimate` exposes `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` using distance-weighted mean elevation (never summit `maxElevationM`).
 
 ---
 

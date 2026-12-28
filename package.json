@@ -1,6 +1,6 @@
 {
   "name": "@vivaldi-cycling/mcp-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Zero-dependency, stateless HTTPS MCP server for cycling physics, W' climb pacing, GPX analysis, endurance fueling, physiology calculators, and periodized training plans (5 tools, Cloudflare Workers portable).",

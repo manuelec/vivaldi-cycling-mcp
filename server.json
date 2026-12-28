@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.manuelec/vivaldi-cycling-mcp",
   "title": "Vivaldi Cycling Physics",
-  "description": "Stateless cycling climb pacing, GPX analysis, fueling, physiology, and training plan tools.",
-  "version": "1.0.0",
+  "description": "Real cycling math for climb pacing, GPX routes, ride reviews, fueling, zones, and weekly plans.",
+  "version": "1.1.0",
   "websiteUrl": "https://vivaldi-cycling.app",
   "repository": {
     "url": "https://github.com/manuelec/vivaldi-cycling-mcp",

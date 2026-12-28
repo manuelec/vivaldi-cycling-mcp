@@ -5,6 +5,7 @@
   "required": [
     "athleteSummary",
     "intent",
+    "rideContext",
     "totalTimeSec",
     "totalTimeLabel",
     "climbs",
@@ -62,6 +63,14 @@
         "max_effort"
       ]
     },
+    "rideContext": {
+      "type": "string",
+      "enum": [
+        "training",
+        "granfondo",
+        "race"
+      ]
+    },
     "totalTimeSec": {
       "type": "integer",
       "minimum": 0,
@@ -107,6 +116,7 @@
           "avgGradientPct",
           "category",
           "startElevationM",
+          "endElevationM",
           "effectiveMidAltitudeM",
           "effectiveCpW",
           "altitudeFactor",
@@ -117,6 +127,7 @@
           "recommendedTargetW",
           "recommendedTimeSec",
           "recommendedTimeLabel",
+          "workKj",
           "efforts",
           "raceReserve"
         ],
@@ -145,8 +156,19 @@
           "startElevationM": {
             "type": "number"
           },
+          "endElevationM": {
+            "type": "integer"
+          },
           "effectiveMidAltitudeM": {
             "type": "number"
+          },
+          "startKm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "endKm": {
+            "type": "number",
+            "minimum": 0
           },
           "effectiveCpW": {
             "type": "number",
@@ -189,6 +211,10 @@
           },
           "recommendedTimeLabel": {
             "type": "string"
+          },
+          "workKj": {
+            "type": "integer",
+            "minimum": 0
           },
           "efforts": {
             "type": "object",

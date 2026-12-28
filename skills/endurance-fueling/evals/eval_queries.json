@@ -18,5 +18,7 @@
   { "query": "I have type 1 diabetes and want insulin dosing adjustments for a 5-hour ride.", "should_trigger": false },
   { "query": "I'm pregnant and wondering how much espresso is safe during pregnancy.", "should_trigger": false },
   { "query": "What should I eat for a post-marathon recovery dinner tonight?", "should_trigger": false },
+  { "query": "Fit my Critical Power and W' from my 3-minute and 12-minute power tests.", "should_trigger": false },
+  { "query": "Calcola TSS, IF e Normalized Power della mia uscita di stamattina.", "should_trigger": false },
   { "query": "Write SQL to aggregate nutrition logs in Postgres.", "should_trigger": false }
 ]

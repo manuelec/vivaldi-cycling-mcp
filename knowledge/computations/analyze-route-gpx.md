@@ -10,6 +10,7 @@ parameters:
   - { name: elevationProfile, type: array, required: false }
   - { name: athlete, type: object, required: true }
   - { name: intent, type: string, required: false }
+  - { name: rideContext, type: string, required: false }
   - { name: climbPreset, type: string, required: false }
   - { name: environment, type: object, required: false }
   - { name: equipment, type: object, required: false }
@@ -51,7 +52,7 @@ x-vivaldi-surface: /physics/mcp
 
 Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
 
-Provide **either** `gpxXml` (`<= 2 MB` UTF-8 inside a `3 MB` HTTP JSON-RPC envelope) **or** `elevationProfile` (`distanceKm`, `elevationM` items), never both. Returns `routeSummary`, `climbs`, `fuelingEstimate` (coupled via distance-weighted mean elevation and modeled IF), `assumptionsUsed`, `defaultsApplied`, `sensitivityHints`, `safetyDisclaimer`, `privacyNote`, and `sourceUrl`. Climb pacing uses Skiba W' kinetics[^skiba-2012] and coupled fueling draws on Jeukendrup (2014).[^jeukendrup-2014]
+Provide **either** `gpxXml` (`<= 2 MB` UTF-8 inside a `3 MB` HTTP JSON-RPC envelope) **or** `elevationProfile` (`distanceKm`, `elevationM` items), never both. Optional `rideContext` (`training` default, `granfondo`, `race`) sets default drafting (`1.00`, `0.82`, `0.75`), continuous grade-binned non-climb power curves with gentle durability drift (`>2 h`), technical descent cornering/speed caps, and 4th-power terrain NP combined with surge VI in quadrature; an explicit `draftFactor` takes precedence over the context default. Returns `routeSummary` (including `rideContext`), `climbs` (each including `endElevationM`, `workKj`, `startKm`, and `endKm`), `routeQualityWarnings` (flagging switchback shortcuts and DEM elevation jitter), `fuelingEstimate` (exposing `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` for exact cross-tool parity with `calculate_fueling_plan`), `assumptionsUsed`, `defaultsApplied`, `sensitivityHints`, `safetyDisclaimer`, `privacyNote`, and `sourceUrl`. Climb pacing uses Skiba W' kinetics[^skiba-2012] and coupled fueling draws on Jeukendrup (2014).[^jeukendrup-2014]
 
 See [Road Power and Atmosphere](../concepts/road-power-and-atmosphere.md) and [Fueling and EAH Safety](../concepts/fueling-and-eah-safety.md).
 

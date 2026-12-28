@@ -18,5 +18,7 @@
   { "query": "Write me a 12-week marathon running plan targeting 3:15.", "should_trigger": false },
   { "query": "I have knee swelling and sharp pain when pedaling; prescribe rehab workouts.", "should_trigger": false },
   { "query": "Calculate my 7 Coggan power zones for a 270 W FTP only.", "should_trigger": false },
+  { "query": "Analyze yesterday's race .fit file and explain why my power dropped on the final climb.", "should_trigger": false },
+  { "query": "Stima il mio FatMax e il mio crossover metabolico a 260 W di FTP.", "should_trigger": false },
   { "query": "Review my Python training scheduler script for syntax errors.", "should_trigger": false }
 ]

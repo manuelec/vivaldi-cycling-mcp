@@ -1,0 +1,67 @@
+# Performance Analysis Workflows, Mode Contracts, and Error Recovery
+
+## Imperial to Metric Conversions
+
+| Quantity | Formula |
+| --- | --- |
+| Distance | `mi * 1.60934 = km` |
+| Elevation | `ft * 0.3048 = m` |
+| Mass | `lb * 0.453592 = kg` |
+| Temperature | `(°F - 32) * 5/9 = °C` |
+| Speed / wind | `mph * 1.60934 = km/h` (`mph * 0.44704 = m/s`) |
+
+## The 6 `calculate_cycling_physiology` Modes
+
+| Mode | Required Inputs | Key Optional Inputs | Primary Outputs & Caveat Checks |
+| --- | --- | --- | --- |
+| `zones` | `ftpWatts` | `hrMax`, `hrRest`, `lthr`, `age` | `powerZones` (7 Coggan zones), `sweetSpotWatts` (88–94% FTP), `hrMaxEstimated` (Tanaka/Fox), `cogganHrZones`, `karvonenHrrZones`. Watch `lthr > hrMax`, `hrMax <= hrRest`. |
+| `climb_vam` | `lengthKm`, `gainM`, `weightKg`, plus **exactly one** of `timeMinutes` or `powerWatts` | `ftpWatts`, `cpWatts`, `wPrimeJ`, `startElevationM`/`altitudeM`, `tempC`, `humidityPct`, `windMs`, `bikeProfile`, `roadSurface`, `draftFactor`, `waterMassKg` | `vamMPerH`, `gravityWkg`, `modeledPowerW`, `modeledWkg`, `timeLabel`, `altitudeFactor`, `heatFactor`, optional `feasibility`. Useful both for no-power-meter climb audits and PR checks. |
+| `cp_wprime` | `efforts[]` (`durationSec`, `watts`) | `model` (`"2p"` default, `"morton3p"`), `weightKg` | `cpWatts`, `wPrimeJ`, `cpWkg`, `r2Power`, `seeWatts`, `tteAt110PctCpSec` (`2p`) or `pMaxWatts`/`tauSec` (`morton3p`), `durability2hEstimate`. `2p` needs `>= 2` efforts `>= 120 s`; `morton3p` needs `>= 4` efforts including `<= 15 s` and `>= 300 s`. Flag `r2Power < 0.7`, `wPrimeJ < 5,000 J`, or non-monotonic efforts. |
+| `substrate_fatmax` | `weightKg` (+ either `ftpWatts` or `vo2maxMlKgMin`) | `profile` (`low`/`active`/`trained`/`very_trained`), `sex`, `fedState` (`fasted`/`fed`), `hrMax`, `hrRest` | `vo2maxMlKgMin`, `fatMax` (`powerW`, `hrBpm`, `fatGPerH`, `choGPerH`, `rer`), `fatMaxZone90PctMfo`, `crossoverPoint`. Population curves carry high individual variance. |
+| `load_tss` | `movingTimeSec`, `ftpWatts` | `avgWatts`, `wattsSamples[]` (`<= 50,000` 1 Hz pts), `avgHr`, `maxHr`, `hrRest`, `lthr`, `sex` | `avgWatts`, `normalizedPowerW`, `intensityFactor`, `tss`, `tssClamped` (`MAX_TSS = 700`), `kilojoules`, `hrTss`. Canonical NP skips first 29 partial samples. |
+| `altitude_adjustment` | `powerWatts`, `altitudeM` | `acclimatized` (`false` default) | `retentionFactor`, `adjustedPowerW`, `comparison` (acclimatized vs non-acclimatized above `300 m`). |
+
+## Post-Ride / Post-Race Telemetry Review (`.fit` or `.gpx`)
+
+When the user uploads a recorded `.fit` or `.gpx` file in an environment with local file access:
+
+1. **Extract cleanly (never fabricate missing streams):** Compute distance, moving/elapsed time, avg/max speed, barometric/elevation gain, avg power, canonical 30 s NP, VI (`NP / avgPower`), work (`kJ`), coasting % (`0 W`), avg HR, and avg temperature (`tempC`) if present.
+2. **Build a clean 300–1,200 pt `{ distanceKm, elevationM }` profile** from the recorded track to avoid raw DEM noise and stay well below payload limits.
+3. **Run the 3-part diagnostic chain:**
+   - `calculate_cycling_physiology` (`mode: "load_tss"`) → deterministic `IF`, `TSS`, `kJ`, `hrTSS`.
+   - `analyze_route_gpx` (using the extracted `elevationProfile`, actual rider `ftpWatts`/`weightKg`, recorded avg `tempC`, and matching `rideContext: "training" | "granfondo" | "race"` or explicit `draftFactor`) → physics baseline for total time, climb splits (`climbs[].startKm`, `endKm`, `endElevationM`, `workKj`), `routeQualityWarnings`, and expected work.
+   - `calculate_fueling_plan` (using actual duration, actual `IF`, mean elevation, and temp — cross-checked against `analyze_route_gpx.fuelingEstimate.scenario`/`intensityFactor`/`eahSafetyCapMlPerH`) → compare required carbs/fluids/sodium against what the rider actually consumed to spot bonking or dehydration drivers.
+4. **Report Model-vs-Actual Deltas cleanly (max 6 columns):**
+   - Show Actual vs Model for Total Time, Avg Speed, Key Climbs, Work (kJ), and Fueling.
+   - Separate **physiology/pacing** deltas (e.g., started Climb 1 at `108% CP` and burned W′ early) from **aerodynamic/group** deltas (drafting vs solo) and **fueling/heat** fade.
+   - **Body-size `CdA` & group-training sanity check:** Default `standard_road_hoods` (`CdA = 0.32 m²`, `8.0 kg`) represents a ~`70–75 kg` road rider; lightweight/petite riders (`< 60 kg`) typically sit near `CdA = 0.28–0.30 m²` with `~7.0–7.5 kg` XS/S bikes, while taller/heavier riders (`> 85 kg`) sit near `0.35–0.38 m²`. Match `race_road_drops` or explicit `cdaM2`/`bikeMassKg` when known, and use `draftFactor = 0.80–0.85` (or `rideContext: "granfondo"`) for fast group training rides so body-size aero or group draft is not misread as pacing error.
+   - **Off-road MTB / XCO boundary:** Technical singletrack MTB/XCO (`Crr ~0.018–0.030`, technical off-road descents) sits outside road/gravel pacing presets (`gravel_upright` + `rough_gravel` `Crr = 0.012` is a hardpack/gravel proxy only and over-predicts trail speed). For MTB/XCO files, run `calculate_cycling_physiology` (`load_tss`, `cp_wprime`, `zones`) and `calculate_fueling_plan`, which remain fully valid, and skip road/gravel speed benchmarking.
+
+## A/B Ride or Race Comparison Framework
+
+When comparing Ride A vs Ride B (e.g., two editions of the same course or two training blocks):
+
+1. Normalize both rides to identical units (`km`, `m`, `W`, `W/kg`, `kJ`, `IF`, `TSS`, `tempC`).
+2. Present a compact 4-to-5-column table (`Metric | Ride A | Ride B | Delta`) highlighting time/speed/power/HR efficiency (`W/bpm` or cardiac drift when HR is present).
+3. Attribute the delta explicitly across the 4 physical levers:
+   - **Engine:** change in average/normalized power or climb W/kg.
+   - **Mass:** rider + bike + water change.
+   - **Pacing & Drafting:** lower VI (smoother pacing) or better pack positioning (`CdA_eff`).
+   - **Conditions & Fueling:** temperature/humidity/wind shift or late-ride carb/fluid retention.
+
+## Limiter-to-Improvement Routing Matrix
+
+| Observed Pattern | Likely Primary Limiter | Diagnostic Check | Recommended Handoff |
+| --- | --- | --- | --- |
+| High HR / blowing up on climbs `15–45 min`, low `W/kg` | Sustained aerobic threshold (`FTP`/`CP`) or power-to-weight | `zones` + `climb_vam` feasibility | `cycling-training-plan` (`threshold_development` or `pyramidal`) |
+| Survives steady climbs, dropped on `1–5 min` surges/crests | Anaerobic capacity (`W′`) or VO₂max repeatability | `cp_wprime` (`2p` or `morton3p`) | `cycling-training-plan` (`vo2max_block` or `race_specific`) |
+| Strong first 2 h, sharp power drop after `2.5–4 h` | Durability drift and/or under-fueling (`< 60 g/h` CHO) | `cp_wprime.durability2hEstimate` + `calculate_fueling_plan` audit | `endurance-fueling` + `cycling-training-plan` (`granfondo_prep` / `base_building`) |
+| Legs heavy across multiple rides, high `ATL` / low HR response | Acute fatigue / overload (`TSB < -25`) | `load_tss` recent load check | `cycling-training-plan` (`readinessState: "fatigued"`) |
+| High CHO burn at easy Z2 pace, poor long-ride economy | Aerobic base / fat oxidation ceiling | `substrate_fatmax` + `zones` | `cycling-training-plan` (`base_building` or `polarized`) |
+
+## Error-Recovery Loop
+
+1. **Unknown-key / schema error (`-32602`):** `calculate_cycling_physiology` uses a strict `oneOf` discriminated on `mode`. Remove keys belonging to a different mode (e.g., do not pass `weightKg` to `zones`, or `ftpWatts` to `altitude_adjustment`) and retry once.
+2. **`climb_vam` both `timeMinutes` and `powerWatts` supplied:** Pass **exactly one** of them.
+3. **`cp_wprime` insufficient or inverted efforts:** `2p` needs `>= 2` distinct durations `>= 120 s`; `morton3p` needs `>= 4` efforts including `<= 15 s` and `>= 300 s`, with shorter durations producing higher power.
+4. **`load_tss` > 50,000 samples:** Downsample or pass `avgWatts` + `movingTimeSec` (and note clearly that true 1 Hz NP was omitted).

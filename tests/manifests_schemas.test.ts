@@ -27,6 +27,7 @@ const REQUIRED_MANIFESTS = [
   "PRIVACY.md",
   "assets/icon.svg",
   "rules/AGENTS.md",
+  "skills/cycling-performance-analysis/SKILL.md",
   "skills/cycling-race-pacing/SKILL.md",
   "skills/cycling-training-plan/SKILL.md",
   "skills/endurance-fueling/SKILL.md",
@@ -332,6 +333,28 @@ test("live runtime outputs of all 5 tools (including caffeine avoid/high, all 6 
         athlete: { ftpWatts: 260, weightKg: 72 },
         intent: "race",
         climbPreset: "major_climbs",
+      },
+    },
+    {
+      label: "analyze_route_gpx granfondo context",
+      tool: "analyze_route_gpx",
+      args: {
+        gpxXml: makeSyntheticGpx(200, 500),
+        athlete: { ftpWatts: 260, weightKg: 72 },
+        intent: "tempo",
+        rideContext: "granfondo",
+        climbPreset: "more_climbs",
+      },
+    },
+    {
+      label: "optimize_climb_pacing race context",
+      tool: "optimize_climb_pacing",
+      args: {
+        lengthKm: 10,
+        gainM: 650,
+        athlete: { ftpWatts: 280, weightKg: 72 },
+        intent: "race",
+        rideContext: "race",
       },
     },
     {

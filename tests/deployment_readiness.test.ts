@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import worker, { handleRequest, type WorkerEnv } from "../src/index.ts";
 import { EphemeralRateLimiter } from "../src/security.ts";
 import { getToolsForSurface } from "../src/tools.ts";
+import { SERVER_VERSION } from "../src/types.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, "..");
@@ -57,11 +58,14 @@ test("DR-1: Cloudflare Worker entrypoint, verification routes, /health, icon, an
   assert.equal(healthRes.status, 200);
   const health = (await healthRes.json()) as {
     status: string;
+    version: string;
     primaryLaunchEndpoint: string;
     endpoints: Record<string, string>;
     catalog?: unknown;
   };
   assert.equal(health.status, "ok");
+  assert.equal(health.version, "1.1.0");
+  assert.equal(health.version, SERVER_VERSION);
   assert.equal(health.primaryLaunchEndpoint, "/physics/mcp");
   assert.deepEqual(health.endpoints, {
     default: "/mcp",
@@ -187,6 +191,7 @@ test("DR-3: Strict marketplace manifest lint (Registry, OpenAI, Antigravity, Cla
   assert.equal(server.name, "io.github.manuelec/vivaldi-cycling-mcp");
   assert.ok(server.description.length > 10 && server.description.length <= 100);
   assert.match(server.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(server.version, SERVER_VERSION);
   assert.equal(server.packages, undefined, "Remote-only server.json must omit packages");
   assert.equal(server.remotes[0].type, "streamable-http");
   assert.equal(server.remotes[0].url, "https://mcp.vivaldi-cycling.app/physics/mcp");
@@ -236,13 +241,18 @@ test("DR-3: Strict marketplace manifest lint (Registry, OpenAI, Antigravity, Cla
   assert.equal(getToolsForSurface("physics").length, 5);
   assert.equal(getToolsForSurface("training").length, 1);
 
-  // All 3 SKILL.md files have valid frontmatter and stay under 500 lines
+  // All 4 SKILL.md files have valid frontmatter and stay under 500 lines
   const skillDirs = fs
     .readdirSync(path.join(APP_ROOT, "skills"), { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
     .sort();
-  assert.deepEqual(skillDirs, ["cycling-race-pacing", "cycling-training-plan", "endurance-fueling"]);
+  assert.deepEqual(skillDirs, [
+    "cycling-performance-analysis",
+    "cycling-race-pacing",
+    "cycling-training-plan",
+    "endurance-fueling",
+  ]);
   for (const dir of skillDirs) {
     const raw = fs.readFileSync(path.join(APP_ROOT, "skills", dir, "SKILL.md"), "utf8");
     const lines = raw.split(/\r?\n/);

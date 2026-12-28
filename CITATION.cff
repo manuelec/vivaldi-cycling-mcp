@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use Vivaldi Cycling MCP, its formulas, or its skills in software, research, or coaching tools, please cite it using the metadata below."
 title: "Vivaldi Cycling MCP"
-version: 1.0.0
-date-released: 2026-12-27
+version: 1.1.0
+date-released: 2026-12-28
 type: software
 license: Apache-2.0
 repository-code: "https://github.com/manuelec/vivaldi-cycling-mcp"
@@ -19,6 +19,7 @@ keywords:
   - gpx
   - endurance-fueling
   - physiology
+  - performance-analysis
   - training-plan
   - model-context-protocol
   - cloudflare-workers

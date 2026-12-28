@@ -112,6 +112,7 @@ const EXPECTED_SCHEMAS = [
 ];
 
 const EXPECTED_SKILLS = [
+  "cycling-performance-analysis",
   "cycling-race-pacing",
   "cycling-training-plan",
   "endurance-fueling",

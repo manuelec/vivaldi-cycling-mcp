@@ -2,13 +2,13 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "vivaldi-cycling",
   "displayName": "Vivaldi Cycling",
-  "description": "Free, stateless cycling physics, W-prime climb pacing, GPX route analysis, endurance fueling, physiology calculators, and periodized training plans.",
-  "version": "1.0.0",
+  "description": "Your AI cycling coach powered by real physics: pace climbs and GPX routes, review rides and .fit files, plan carbs and hydration, calculate power/HR zones, and build realistic weekly training plans — free, stateless, no login.",
+  "version": "1.1.0",
   "logo": "assets/icon.svg",
   "suggestedPrompts": [
-    "Pace a 14 km climb gaining 980 m starting at 1,100 m (260 W FTP, 72 kg, 24 °C, 3 m/s headwind)",
-    "Plan carbs, fluids, sodium, and caffeine for a 5-hour granfondo at 0.78 IF for a 68 kg rider in 28 °C heat",
-    "Build a 4-week polarized cycling plan for 260 W FTP, 72 kg, 8 h/week across 5 days with 75-minute weekday caps"
+    "How long will Passo dello Stelvio take at 260 W FTP and 72 kg, and what should I eat and drink on the way?",
+    "I rode 95 km with 1,700 m of climbing in 3h10 at 235 W average and faded on the last climb — how did I do and what should I fix?",
+    "Build a realistic 4-week plan for a hilly granfondo: 260 W FTP, 72 kg, 7 hours a week across 5 days, max 75 minutes on weekdays."
   ],
   "author": {
     "name": "Vivaldi Cycling",
@@ -23,6 +23,7 @@
     "gpx",
     "fueling",
     "physiology",
+    "performance-analysis",
     "training-plan",
     "endurance"
   ]

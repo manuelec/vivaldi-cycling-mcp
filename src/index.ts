@@ -6,13 +6,13 @@
  * - POST /physics/mcp                     -> evergreen cycling physics & training surface (5 tools; primary endpoint)
  * - POST /training/mcp                    -> standalone periodized training plan surface (1 tool: generate_training_plan)
  * - OPTIONS /mcp, /physics/mcp, /training/mcp -> CORS preflight (allowlisted Origins only)
- * - GET/DELETE on MCP endpoints           -> 405 Method Not Allowed (Allow: POST, OPTIONS)
- * - GET /health                           -> health check (s-maxage=60)
- * - GET /icons/icon.svg                   -> same-origin Vivaldi Cycling SVG icon (s-maxage=86400, sandbox CSP)
- * - GET /icons/icon-{48,96,512}.png       -> same-origin Vivaldi Cycling PNG icons (s-maxage=86400, sandbox CSP)
+ * - GET/HEAD/DELETE on MCP endpoints      -> 405 Method Not Allowed (Allow: POST, OPTIONS)
+ * - GET/HEAD /health                      -> health check (s-maxage=60)
+ * - GET/HEAD /icons/icon.svg              -> same-origin Vivaldi Cycling SVG icon (s-maxage=86400, sandbox CSP)
+ * - GET/HEAD /icons/icon-{48,96,512}.png  -> same-origin Vivaldi Cycling PNG icons (s-maxage=86400, sandbox CSP)
  * - GET /.well-known/openai-apps-challenge-> raw text/plain token from env.OPENAI_APPS_CHALLENGE
  * - GET /.well-known/mcp-registry-auth    -> raw text/plain proof from env.MCP_REGISTRY_AUTH_PROOF
- * - GET /                                 -> minimal discovery JSON
+ * - GET/HEAD /                            -> minimal discovery JSON
  *
  * Zero secrets, zero external SDK imports, zero node:* imports.
  */
@@ -94,6 +94,8 @@ const ICON_CSP = "default-src 'none'; sandbox";
 const MCP_VARY = "Origin, MCP-Protocol-Version, Mcp-Method";
 const HEAVY_PAYLOAD_BYTES = 200_000;
 const HEAVY_WATTS_SAMPLES_THRESHOLD = 5_000;
+const TEXT_ENCODER = new TextEncoder();
+const ICON_SVG_BYTE_LENGTH = TEXT_ENCODER.encode(ICON_SVG).byteLength;
 
 const PNG_ICON_BASE64: Readonly<Record<string, string>> = {
   "/icons/icon-48.png": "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",
@@ -210,91 +212,95 @@ export async function handleRequest(
     });
   }
 
-  if (path === "/icons/icon.svg" && method === "GET") {
-    return new Response(ICON_SVG, {
+  if (path === "/icons/icon.svg" && (method === "GET" || method === "HEAD")) {
+    const headers = buildSecurityHeaders({
+      contentType: "image/svg+xml; charset=utf-8",
+      cacheControl: "public, s-maxage=86400, stale-while-revalidate=604800",
+      contentSecurityPolicy: ICON_CSP,
+    });
+    headers.set("Content-Length", String(ICON_SVG_BYTE_LENGTH));
+    return new Response(method === "HEAD" ? null : ICON_SVG, {
       status: 200,
-      headers: buildSecurityHeaders({
-        contentType: "image/svg+xml; charset=utf-8",
-        cacheControl: "public, s-maxage=86400, stale-while-revalidate=604800",
-        contentSecurityPolicy: ICON_CSP,
-      }),
+      headers,
     });
   }
 
-  if (method === "GET" && Object.hasOwn(PNG_ICON_BASE64, path)) {
+  if ((method === "GET" || method === "HEAD") && Object.hasOwn(PNG_ICON_BASE64, path)) {
     const bytes = getPngIconBytes(path);
     if (bytes) {
-      return new Response(bytes, {
+      const headers = buildSecurityHeaders({
+        contentType: "image/png",
+        cacheControl: "public, s-maxage=86400, stale-while-revalidate=604800",
+        contentSecurityPolicy: ICON_CSP,
+      });
+      headers.set("Content-Length", String(bytes.byteLength));
+      return new Response(method === "HEAD" ? null : bytes, {
         status: 200,
-        headers: buildSecurityHeaders({
-          contentType: "image/png",
-          cacheControl: "public, s-maxage=86400, stale-while-revalidate=604800",
-          contentSecurityPolicy: ICON_CSP,
-        }),
+        headers,
       });
     }
   }
 
-  if (path === "/health" && method === "GET") {
-    return new Response(
-      JSON.stringify({
-        status: "ok",
-        server: SERVER_NAME,
-        version: SERVER_VERSION,
-        protocols: SUPPORTED_PROTOCOL_VERSIONS,
-        primaryLaunchEndpoint: "/physics/mcp",
-        endpoints: {
-          default: "/mcp",
-          physics: "/physics/mcp",
-          training: "/training/mcp",
-        },
-      }),
-      {
-        status: 200,
-        headers: buildSecurityHeaders({
-          contentType: "application/json; charset=utf-8",
-          cacheControl: "public, s-maxage=60",
-        }),
+  if (path === "/health" && (method === "GET" || method === "HEAD")) {
+    const body = JSON.stringify({
+      status: "ok",
+      server: SERVER_NAME,
+      version: SERVER_VERSION,
+      protocols: SUPPORTED_PROTOCOL_VERSIONS,
+      primaryLaunchEndpoint: "/physics/mcp",
+      endpoints: {
+        default: "/mcp",
+        physics: "/physics/mcp",
+        training: "/training/mcp",
       },
-    );
+    });
+    const headers = buildSecurityHeaders({
+      contentType: "application/json; charset=utf-8",
+      cacheControl: "public, s-maxage=60",
+    });
+    headers.set("Content-Length", String(TEXT_ENCODER.encode(body).byteLength));
+    return new Response(method === "HEAD" ? null : body, {
+      status: 200,
+      headers,
+    });
   }
 
-  if (path === "/" && method === "GET") {
-    return new Response(
-      JSON.stringify({
-        name: SERVER_DISPLAY_NAME,
-        server: SERVER_NAME,
-        version: SERVER_VERSION,
-        mcpEndpoint: "/mcp",
-        primaryLaunchEndpoint: "/physics/mcp",
-        endpoints: {
-          default: "/mcp",
-          physics: "/physics/mcp",
-          training: "/training/mcp",
-        },
-        healthEndpoint: "/health",
-        iconUrl: "/icons/icon.svg",
-        icons: {
-          svg: "/icons/icon.svg",
-          png48: "/icons/icon-48.png",
-          png96: "/icons/icon-96.png",
-          png512: "/icons/icon-512.png",
-        },
-        website: SOURCE_URLS.home,
-        privacy: SOURCE_URLS.privacy,
-        terms: SOURCE_URLS.terms,
-        protocols: SUPPORTED_PROTOCOL_VERSIONS,
-        stateless: true,
-        authRequired: false,
-      }),
-      {
-        status: 200,
-        headers: buildSecurityHeaders({
-          contentType: "application/json; charset=utf-8",
-          cacheControl: "public, s-maxage=3600",
-        }),
+  if (path === "/" && (method === "GET" || method === "HEAD")) {
+    const body = JSON.stringify({
+      name: SERVER_DISPLAY_NAME,
+      server: SERVER_NAME,
+      version: SERVER_VERSION,
+      mcpEndpoint: "/mcp",
+      primaryLaunchEndpoint: "/physics/mcp",
+      endpoints: {
+        default: "/mcp",
+        physics: "/physics/mcp",
+        training: "/training/mcp",
       },
-    );
+      healthEndpoint: "/health",
+      iconUrl: "/icons/icon.svg",
+      icons: {
+        svg: "/icons/icon.svg",
+        png48: "/icons/icon-48.png",
+        png96: "/icons/icon-96.png",
+        png512: "/icons/icon-512.png",
+      },
+      website: SOURCE_URLS.home,
+      privacy: SOURCE_URLS.privacy,
+      terms: SOURCE_URLS.terms,
+      protocols: SUPPORTED_PROTOCOL_VERSIONS,
+      stateless: true,
+      authRequired: false,
+    });
+    const headers = buildSecurityHeaders({
+      contentType: "application/json; charset=utf-8",
+      cacheControl: "public, s-maxage=3600",
+    });
+    headers.set("Content-Length", String(TEXT_ENCODER.encode(body).byteLength));
+    return new Response(method === "HEAD" ? null : body, {
+      status: 200,
+      headers,
+    });
   }
 
   // Decoupled MCP endpoints (/mcp defaults to physics, /physics/mcp, /training/mcp)
@@ -359,7 +365,7 @@ export async function handleRequest(
     }
 
     if (method !== "POST") {
-      return new Response("Method Not Allowed", {
+      return new Response(method === "HEAD" ? null : "Method Not Allowed", {
         status: 405,
         headers: buildSecurityHeaders({
           contentType: "text/plain; charset=utf-8",
@@ -524,7 +530,7 @@ export async function handleRequest(
     });
   }
 
-  return new Response("Not Found", {
+  return new Response(method === "HEAD" ? null : "Not Found", {
     status: 404,
     headers: buildSecurityHeaders({
       contentType: "text/plain; charset=utf-8",

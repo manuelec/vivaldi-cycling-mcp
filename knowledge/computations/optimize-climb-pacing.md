@@ -14,6 +14,7 @@ parameters:
   - { name: startElevationM, type: number, required: false }
   - { name: athlete, type: object, required: true }
   - { name: intent, type: string, required: false }
+  - { name: rideContext, type: string, required: false }
   - { name: environment, type: object, required: false }
   - { name: equipment, type: object, required: false }
   - { name: draftFactor, type: number, required: false }
@@ -62,7 +63,7 @@ x-vivaldi-surface: /physics/mcp
 
 Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
 
-Pass `environment.tempC` as ambient temperature at ride altitude and `environment.barometricPressureHpa` as QFE station pressure (omit if unsure). `totalTimeSec` equals the sum of climb times (`totalClimbTimeSec`); supply `totalDistanceKm` on multi-climb routes to also receive `estimatedNonClimbDistanceKm`, `estimatedNonClimbTimeSec`, and `estimatedTotalRouteTimeSec`. See [Road Power and Atmosphere](../concepts/road-power-and-atmosphere.md) and [W' Balance and Altitude](../concepts/w-prime-and-altitude.md).
+Pass `environment.tempC` as ambient temperature at ride altitude and `environment.barometricPressureHpa` as QFE station pressure (omit if unsure). Optional `rideContext` (`training` default `1.00`, `granfondo` `0.82`, `race` `0.75`) sets default aerodynamic drafting when `draftFactor` is omitted (an explicit `draftFactor` takes precedence). `totalTimeSec` equals the sum of climb times (`totalClimbTimeSec`), and each climb item includes `endElevationM`, `workKj`, and optional `startKm`/`endKm` when supplied; supply `totalDistanceKm` on multi-climb routes to also receive `estimatedNonClimbDistanceKm`, `estimatedNonClimbTimeSec`, and `estimatedTotalRouteTimeSec`. See [Road Power and Atmosphere](../concepts/road-power-and-atmosphere.md) and [W' Balance and Altitude](../concepts/w-prime-and-altitude.md).
 
 Humid air density draws on Alduchov & Eskridge (1996),[^alduchov-1996] altitude CP decrement draws on Wehrlin & Hallén (2006)[^wehrlin-2006] and Bassett et al. (1999),[^bassett-1999] W' recovery follows Skiba et al. (2012),[^skiba-2012] and heat context cites Racinais et al. (2015b).[^racinais-2015b]
 

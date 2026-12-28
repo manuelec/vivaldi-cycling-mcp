@@ -8,7 +8,7 @@
 
 export const SERVER_NAME = "vivaldi-cycling-mcp";
 export const SERVER_DISPLAY_NAME = "Vivaldi Cycling Physics";
-export const SERVER_VERSION = "1.0.0";
+export const SERVER_VERSION = "1.1.0";
 
 export const MCP_PROTOCOL_MODERN = "2026-07-28";
 export const MCP_PROTOCOL_LEGACY = "2025-11-25";
@@ -108,6 +108,15 @@ export const DRAFT_FACTOR = {
 
 export type DraftPresetKey = keyof typeof DRAFT_FACTOR;
 
+export const RIDE_CONTEXTS = ["training", "granfondo", "race"] as const;
+export type RideContext = (typeof RIDE_CONTEXTS)[number];
+
+export const RIDE_CONTEXT_DEFAULT_DRAFT: Record<RideContext, number> = {
+  training: DRAFT_FACTOR.solo,
+  granfondo: 0.82,
+  race: DRAFT_FACTOR.two_rider,
+} as const;
+
 export const PHYSICS_BOUNDS = {
   cdaM2: { min: 0.18, max: 0.55 },
   crr: { min: 0.002, max: 0.02 },
@@ -202,6 +211,7 @@ export interface ResolvedPhysics {
   gearMassKg: number;
   waterMassKg: number;
   drivetrainEff: number;
+  rideContext: RideContext;
   draftFactor: number;
   applyAltitudePhysiology: boolean;
   applyHeatPenalty: boolean;

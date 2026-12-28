@@ -4,16 +4,21 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
 ### Added
 - Apache-2.0 open-source governance: `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `CHANGELOG.md`, issue and PR templates, `.gitattributes`, and updated `NOTICE` reserving trademarks under Section 6.
 - `docs/ADR-001-okf-and-standards.md` covering OKF v0.3 adoption, AAIF Agent Skills alignment, Phase 2 workout export formats (ZWO, MRC/ERG, Intervals.icu text), and the TypeScript `5.9.3` hold policy.
-- OKF v0.3 bundle under `knowledge/` (`index.md`, `log.md`, 4 concept cards, 5 `type: Attested Computation` contracts) with verified citations and `process:vivaldi-mcp-ci` verification (`machine-confirmed`), validated by `scripts/validate-okf.mjs`.
+- OKF v0.3 bundle under `knowledge/` (`index.md`, `log.md`, 5 concept cards including `physiology-and-performance-analysis.md`, 5 `type: Attested Computation` contracts) with verified citations and `process:vivaldi-mcp-ci` verification (`machine-confirmed`, `human-actors=0`), validated by `scripts/validate-okf.mjs`.
+- Optional `rideContext` (`"training"` | `"granfondo"` | `"race"`, default `"training"`) on `analyze_route_gpx` and `optimize_climb_pacing` governing default drafting (`1.00` / `0.82` / `0.75`), continuous grade-binned non-climb power curves with gentle `> 2 h` durability drift, descent draft relaxation, cornering drag, tapered steep-descent speed caps, and 4th-power terrain NP combined in quadrature with surge VI.
+- Top-level `routeQualityWarnings[]` on `analyze_route_gpx` (switchback-cut and DEM elevation-jitter warnings), enriched `climbs[]` (`endElevationM`, `workKj`, optional `startKm`/`endKm`), and transparent `fuelingEstimate` (`scenario`, `intensityFactor`, `eahSafetyCapMlPerH`).
 - Runtime `additionalProperties: false` unknown-key rejection across all 5 tools and `oneOf` branches, plus mutually exclusive input checks (`gpxXml` vs `elevationProfile`; `weeklyHours` vs `weeklyTss`).
 - Optional `applyAltitudePhysiology` and `applyHeatPenalty` flags on `calculate_cycling_physiology` (`mode: "climb_vam"`) and `analyze_route_gpx`.
 - Non-climb transit fields (`totalClimbTimeSec`, `estimatedNonClimbDistanceKm`, `estimatedNonClimbTimeSec`, `estimatedTotalRouteTimeSec`) on `optimize_climb_pacing` when `totalDistanceKm` exceeds climb lengths.
 - Consistency caveats across `climb_vam`, `zones`, `cp_wprime`, `substrate_fatmax`, and `load_tss`.
-- AAIF `agentskills.io` upgrades across the 3 Agent Skills (`cycling-race-pacing`, `endurance-fueling`, `cycling-training-plan`) and `rules/AGENTS.md`: imperative IT/EN descriptions, `references/*.md` sheets, Gotchas, checklists, output templates, trigger-eval files (`evals/eval_queries.json`), unit conversions, sanity checks, and error recovery.
-- PNG icon fallbacks and `Content-Security-Policy: default-src 'none'; sandbox` on `/icons/icon.svg` and `/icons/icon-{48,96,512}.png`.
+- 4th AAIF Agent Skill (`skills/cycling-performance-analysis/`) alongside upgraded `cycling-race-pacing`, `endurance-fueling`, `cycling-training-plan`, and `rules/AGENTS.md`: 6-intent cyclist orchestrator, Progressive Base (`<= 5` cols) vs Advanced (`<= 6` cols, Top-Tube Roadbook/Fueling cards, summary-first schedules) output UX, 90 unique IT/EN trigger evals (`evals/eval_queries.json`), lightweight (`< 60 kg`) / heavy (`> 85 kg`) `CdA` and group-training guidance, off-road MTB/XCO singletrack domain boundary guardrails, unit conversions, sanity checks, and error recovery.
+- PNG icon fallbacks, `Content-Security-Policy: default-src 'none'; sandbox`, and HTTP `HEAD` support (identical headers + `Content-Length`, empty body) on `/icons/icon.svg`, `/icons/icon-{48,96,512}.png`, `/health`, and `/`.
+- Human-first `README.md` top overview (6 everyday cyclist prompts, adaptive Base/Advanced explanation, road/gravel scope clarity) and approachable, jargon-free descriptions and `suggestedPrompts` across all multi-platform plugin manifests (bumped cleanly to `v1.1.0`).
 
 ### Changed
 - Raised `MAX_REQUEST_BYTES` to `3,000,000` bytes (`3 MB`) while keeping `MAX_GPX_BYTES` at `2,000,000` bytes (`2 MB`) so full `2 MB` GPX payloads survive JSON escaping.
@@ -32,6 +37,7 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 - `gpxParser.ts` caps distinct point-tag namespace prefixes at `8` (eliminating O(N²) prefix floods), scopes `SYSTEM`/`PUBLIC` checks to markup declarations/comments, tokenizes attributes safely, prefers direct-child `<ele>`, rejects mismatched elevation closing tags, strips comments/CDATA, backfills leading missing `<ele>`, guards Haversine `sqrt(max(0, 1 - a))`, and uses distance-weighted mean elevation for coupled fueling.
 - Descent transition speeds are continuous across `-2%` and solve mixed descent/flat gaps segment-by-segment.
 - `WPrimeBalance.update()` ignores non-finite or non-positive durations instead of propagating `NaN`.
+- Removed contradictory inter-climb route time from `analyze_route_gpx.assumptionsUsed`, fixed `downsampled` on sparse `elevationProfile` inputs (`input.length > 4,000`), and prefixed `sensitivityHints` messages with `Climb-only delta:` plus solo (`1.00`) draft comparisons when active `draftFactor < 0.99`.
 
 ### Security
 - Pinned GitHub Actions workflows to commit SHAs and dropped unused write permissions from scheduled health checks.

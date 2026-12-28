@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleRequest } from "../src/index.ts";
 import { buildTelemetryRecord, EphemeralRateLimiter, hashClientIp } from "../src/security.ts";
-import { MAX_REQUEST_BYTES, MCP_PROTOCOL_LEGACY, MCP_PROTOCOL_MODERN } from "../src/types.ts";
+import { MAX_REQUEST_BYTES, MCP_PROTOCOL_LEGACY, MCP_PROTOCOL_MODERN, SERVER_VERSION } from "../src/types.ts";
 
 const MODERN_META = {
   "io.modelcontextprotocol/protocolVersion": MCP_PROTOCOL_MODERN,
@@ -32,10 +32,20 @@ test("MCP 2026-07-28 server/discover, deterministic tools/list, dual tools/call,
   const discoverVary = (discoverRes.headers.get("vary") ?? "").toLowerCase();
   assert.ok(discoverVary.includes("mcp-protocol-version"), `Expected MCP-Protocol-Version in Vary, got: ${discoverVary}`);
   assert.ok(discoverVary.includes("mcp-method"), `Expected Mcp-Method in Vary, got: ${discoverVary}`);
-  const discover = (await discoverRes.json()) as { result: Record<string, unknown> };
+  const discover = (await discoverRes.json()) as {
+    result: {
+      resultType: string;
+      cacheScope: string;
+      ttlMs: number;
+      supportedVersions: string[];
+      _meta: { "io.modelcontextprotocol/serverInfo": { version: string } };
+    };
+  };
   assert.equal(discover.result.resultType, "complete");
   assert.equal(discover.result.cacheScope, "public");
   assert.equal(typeof discover.result.ttlMs, "number");
+  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.0");
+  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, SERVER_VERSION);
   assert.deepEqual(discover.result.supportedVersions, [MCP_PROTOCOL_MODERN, MCP_PROTOCOL_LEGACY]);
 
   const listRes = await handleRequest(
@@ -280,8 +290,11 @@ test("MCP 2025-11-25 legacy era omits resultType, ttlMs, and cacheScope", async 
     }),
   );
   assert.equal(initRes.status, 200);
-  const init = (await initRes.json()) as { result: Record<string, unknown> };
+  const init = (await initRes.json()) as {
+    result: { protocolVersion: string; serverInfo: { version: string } };
+  };
   assert.equal(init.result.protocolVersion, MCP_PROTOCOL_LEGACY);
+  assert.equal(init.result.serverInfo.version, "1.1.0");
   assert.equal("resultType" in init.result, false);
 
   const notifRes = await handleRequest(
@@ -552,5 +565,52 @@ test("R3-1/R3-2 FIXED: 1.95 MB reflected payloads over POST /mcp are strictly cl
     assert.ok(Buffer.byteLength(text, "utf8") < 500, `${rc.label} response too large: ${text.length}`);
     assert.equal((JSON.parse(text) as { error: { code: number } }).error.code, rc.expectedCode);
   }
+});
+
+test("HTTP HEAD returns 200 with identical headers and Content-Length on /icons/*, /health, and /; keeps 405 on MCP endpoints and 404 on removed calendar route", async () => {
+  const headOkPaths = [
+    "/icons/icon.svg",
+    "/icons/icon-48.png",
+    "/icons/icon-96.png",
+    "/icons/icon-512.png",
+    "/health",
+    "/",
+  ];
+
+  for (const routePath of headOkPaths) {
+    const url = `https://mcp.vivaldi-cycling.app${routePath}`;
+    const getRes = await handleRequest(new Request(url, { method: "GET" }));
+    const headRes = await handleRequest(new Request(url, { method: "HEAD" }));
+    assert.equal(getRes.status, 200, `GET ${routePath} expected 200`);
+    assert.equal(headRes.status, 200, `HEAD ${routePath} expected 200`);
+
+    const getBytes = new Uint8Array(await getRes.arrayBuffer());
+    const headBytes = new Uint8Array(await headRes.arrayBuffer());
+    assert.equal(headBytes.byteLength, 0, `HEAD ${routePath} must return empty body`);
+    assert.ok(getBytes.byteLength > 0, `GET ${routePath} expected non-empty body`);
+
+    assert.equal(headRes.headers.get("content-type"), getRes.headers.get("content-type"));
+    assert.equal(headRes.headers.get("cache-control"), getRes.headers.get("cache-control"));
+    assert.equal(
+      headRes.headers.get("content-security-policy"),
+      getRes.headers.get("content-security-policy"),
+    );
+    assert.equal(headRes.headers.get("content-length"), String(getBytes.byteLength));
+    assert.equal(getRes.headers.get("content-length"), String(getBytes.byteLength));
+  }
+
+  for (const mcpPath of ["/physics/mcp", "/training/mcp", "/mcp"]) {
+    const headMcp = await handleRequest(
+      new Request(`https://mcp.vivaldi-cycling.app${mcpPath}`, { method: "HEAD" }),
+    );
+    assert.equal(headMcp.status, 405, `HEAD ${mcpPath} must return 405`);
+    assert.equal((await headMcp.arrayBuffer()).byteLength, 0);
+  }
+
+  const calHead = await handleRequest(
+    new Request(`https://mcp.vivaldi-cycling.app${"/calendar" + "/mcp"}`, { method: "HEAD" }),
+  );
+  assert.equal(calHead.status, 404, "HEAD on removed calendar route must return 404");
+  assert.equal((await calHead.arrayBuffer()).byteLength, 0);
 });
 

@@ -50,7 +50,7 @@ All 10 modules use pure erasable TypeScript and Web-standard APIs only.
 
 | File | Responsibility | Key Exports | Core Invariants |
 | --- | --- | --- | --- |
-| `src/index.ts` | Worker `fetch` router, discovery JSON (`/`), `/health`, SVG/PNG icons, verification routes | `handleRequest`, `ICON_SVG`, default export | `GET`/`DELETE` on MCP paths return `405`; `/.well-known/*` return `text/plain`; `/icons/icon.svg` and `/icons/icon-{48,96,512}.png` set CSP sandbox |
+| `src/index.ts` | Worker `fetch` router, discovery JSON (`/`), `/health`, SVG/PNG icons, verification routes | `handleRequest`, `ICON_SVG`, default export | `GET`/`HEAD`/`DELETE` on MCP paths return `405`; `HEAD` on `/`, `/health`, and `/icons/*` returns `200` with identical headers + `Content-Length` and empty body; `/.well-known/*` return `text/plain`; `/icons/icon.svg` and `/icons/icon-{48,96,512}.png` set CSP sandbox |
 | `src/security.ts` | Origin allowlist, CORS, streaming byte cap, daily-salted SHA-256 IP hashing, ephemeral rate limiter, diagnostic clipping | `validateOrigin`, `buildSecurityHeaders`, `readBodyWithByteLimit`, `hashClientIp`, `extractClientIp`, `EphemeralRateLimiter`, `clipDiagnosticSample` | Never logs raw IPs, bodies, GPX XML, or athlete metrics; expired-first LRU eviction (`10,000` max buckets); strips ASCII/C1 controls and bidi chars |
 | `src/mcpHandler.ts` | Dual-era stateless Streamable HTTP JSON-RPC 2.0 handler | `handleMcpJsonRpc`, `buildMissingCapabilityError` | Serves `2026-07-28` (`server/discover`, `_meta`, `ttlMs`, `cacheScope`, `resultType`) and `2025-11-25` (`initialize`); validates `Mcp-Method` on modern `ping`/`initialize` and rejects stray `Mcp-Name`; rejects non-object `params` with `-32602`; never emits retired `-32002` or `-32042` |
 | `src/tools.ts` | Tool definitions (JSON Schema Draft 2020-12), surface filtering, runtime validation, dispatch | `TOOL_DEFINITIONS`, `TOOL_NAMES`, `getToolsForSurface`, `isToolAllowedOnSurface`, `executeToolCall`, `InvalidParamsError` | 5 tools, all names `<= 64` chars, `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`; recursive unknown-key rejection; sparse-array safe; zero `override(s)` in descriptions |
@@ -65,7 +65,7 @@ All 10 modules use pure erasable TypeScript and Web-standard APIs only.
 
 - **HTTP envelope vs GPX payload:** `MAX_REQUEST_BYTES` is `3,000,000` bytes (`3 MB`, returns HTTP `413` before parsing). `MAX_GPX_BYTES` is `2,000,000` UTF-8 bytes (`2 MB`, returns HTTP `200` with tool `isError: true`). The 1 MB headroom covers JSON escaping inside JSON-RPC payloads.
 - **Dual-era compatibility:** `2026-07-28` clients send `MCP-Protocol-Version`, `Mcp-Method`, and `Mcp-Name` headers (mismatches return `-32020`), discover capabilities via `server/discover`, and receive `resultType: "complete"`, `ttlMs`, and `cacheScope`. Legacy `2025-11-25` clients use `initialize` and omit modern fields.
-- **Caching:** `POST` JSON-RPC responses emit `Cache-Control: no-store`. Static `GET` routes (`/health`, `/`, `/icons/icon.svg`, `/icons/icon-{48,96,512}.png`) use public edge caching.
+- **Caching:** `POST` JSON-RPC responses emit `Cache-Control: no-store`. Static `GET`/`HEAD` routes (`/health`, `/`, `/icons/icon.svg`, `/icons/icon-{48,96,512}.png`) use public edge caching (`HEAD` returns matching headers and `Content-Length` with an empty body).
 - **Rate limiting:** Ephemeral in-isolate buckets run before reading the body, with expired-first LRU eviction above `10,000` entries. Cloudflare `RL_GENERAL` / `RL_GPX` bindings enforce approximate per-PoP limits when deployed.
 
 ## 5. Schema and Portability Rules
@@ -73,8 +73,8 @@ All 10 modules use pure erasable TypeScript and Web-standard APIs only.
 1. **Single source of truth:** Define schemas in `src/tools.ts` and keep all 10 files in `schemas/*.schema.json` synchronized (JSON Schema Draft 2020-12, `additionalProperties: false` on closed objects).
 2. **Zero Node.js or SDK dependencies in `src/`:** `wrangler.toml` sets `compatibility_flags = ["no_nodejs_compat", "no_nodejs_compat_v2"]` and `[limits]` (`cpu_ms = 500`, `subrequests = 10`).
 3. **Pure erasable TypeScript:** Runs under `Node >= 22.18` native type-stripping (no `enum`, `namespace`, or constructor parameter properties).
-4. **Factual schema descriptions:** Keep coaching workflows in `skills/*/SKILL.md` and `rules/AGENTS.md`; exclude `override`/`overrides` from schema `description` fields.
-5. **Automated gates:** `scripts/check-clean.mjs` checks portability, schemas, forbidden tokens, and secrets; `scripts/validate-okf.mjs` checks the OKF v0.3 `knowledge/` bundle.
+4. **Factual schema descriptions & 4 Agent Skills:** Keep coaching workflows, 6-intent orchestration, and Base/Advanced Progressive Disclosure formatting in `rules/AGENTS.md` and the 4 AAIF Agent Skills (`skills/cycling-race-pacing/`, `skills/endurance-fueling/`, `skills/cycling-training-plan/`, `skills/cycling-performance-analysis/`); exclude `override`/`overrides` from schema `description` fields.
+5. **Automated gates:** `scripts/check-clean.mjs` checks portability, 10 schemas, 4 skills, 5 tools, forbidden tokens, and secrets; `scripts/validate-okf.mjs` checks the OKF v0.3 `knowledge/` bundle (5 concept cards + 5 `Attested Computation` contracts, `human-actors=0`).
 
 ## 6. Local Validation
 

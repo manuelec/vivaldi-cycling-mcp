@@ -1,6 +1,6 @@
 # Sports Science and Modeling Reference
 
-- **Version:** `1.0.0`
+- **Version:** `1.1.0`
 - **Scope:** Deterministic cycling calculation modules under `src/` (`optimize_climb_pacing`, `analyze_route_gpx`, `calculate_fueling_plan`, `calculate_cycling_physiology`, `generate_training_plan`).
 - **Reproducibility:** Benchmark comparisons use exact trigonometry, humid-air density, and the equations documented below. Citations include DOIs or PMIDs verified against primary literature databases; books and classic pre-DOI papers omit DOIs.
 
@@ -124,7 +124,7 @@ Two known physiological caveats apply:
 - Skiba et al. (2015) linked $W'$ recovery half-time to intramuscular carnosine content ($r^2 = 0.55$), producing substantial inter-individual variation.
 - Bartram et al. (2018) found that the standard Skiba time constant underpredicts $W'$ recovery speed in elite cyclists (roughly `-112 s` bias on $\tau_{W'}$), making default recovery estimates conservative for high-performance riders.
 
-Between consecutive climbs, the engine solves net-grade transitions with full physics (`0.70 × effectiveCp` on flat/rolling valleys; `0.25 × effectiveCp` on descending gaps, smoothed without a step discontinuity at `-2%`). On GPX routes, mixed descent/flat gaps are solved segment-by-segment.
+Between consecutive climbs, `optimize_climb_pacing` solves net-grade transitions with full physics (`0.70 × effectiveCp` on flat/rolling valleys; `0.25 × effectiveCp` on descending gaps, smoothed without a step discontinuity at `-2%`). On GPX routes, `analyze_route_gpx` solves non-climb segments using `rideContext`-calibrated (`training` / `granfondo` / `race`) continuous grade-binned power curves, gentle `> 2 h` durability drift, descent draft relaxation, cornering drag approximations, tapered steep-descent speed caps, and 4th-power terrain NP combined in quadrature with surge VI.
 
 ---
 
@@ -302,7 +302,7 @@ The following models are evaluated literature extensions and are **not** include
 ## 6. Limitations and Non-Medical Scope
 
 - Outputs are deterministic educational estimates, not laboratory testing, medical advice, diagnosis, or individualized clinical nutrition.
-- Solar radiation, wheel yaw polars, corner braking inertia, draft-pack dynamics, and individual sweat/hypoxia/heat genetics are outside the v1.0 equations.
+- Solar radiation, wheel yaw polars, per-turn braking dynamics / transient acceleration inertia, and individual sweat/hypoxia/heat genetics are outside the v1.0 equations.
 - Always test pacing, carbohydrates, sodium, and caffeine in training prior to competition. Stop exercising and seek medical care for chest pain, fainting, dizziness, confusion, vomiting, fever, or unusual swelling.
 
 ---
@@ -310,42 +310,45 @@ The following models are evaluated literature extensions and are **not** include
 ## 7. Verified References
 
 1. **Achten, J., & Jeukendrup, A. E. (2003).** The effect of pre-exercise carbohydrate feedings on the intensity that elicits maximal fat oxidation. *J. Sports Sci.*, 21(12). `DOI: 10.1080/02640410310001641403` · `PMID: 14748459`
-2. **Alduchov, O. A., & Eskridge, R. E. (1996).** Improved Magnus's form approximation of saturation vapor pressure. *J. Appl. Meteor.*, 35, 601-609. `DOI: 10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2`
-3. **Allen, H., Coggan, A. R., & McGregor, S. (2019).** *Training and Racing with a Power Meter* (3rd ed.). VeloPress.
-4. **Baker, L. B. (2017).** Sweating rate and sweat sodium concentration in athletes: A review of methodology and intra/interindividual variability. *Sports Med.*, 47(Suppl 1), 111-128. `DOI: 10.1007/s40279-017-0691-5` · `PMID: 28332116`
-5. **Banister, E. W., Calvert, T. W., Savage, M. V., & Bach, T. (1975).** A systems model of training for athletic performance. *Aust. J. Sports Med.*, 7, 57-61.
-6. **Bartram, J. C., Thewlis, D., Martin, D. T., & Norton, K. I. (2018).** Accuracy of W′ recovery kinetics in high performance cyclists: Modeling intermittent work capacity. *Int. J. Sports Physiol. Perform.*, 13(6), 724-728. `DOI: 10.1123/ijspp.2017-0034` · `PMID: 29035607`
-7. **Bassett, D. R. Jr., Kyle, C. R., Passfield, L., Broker, J. P., & Burke, E. R. (1999).** Comparing cycling world hour records, 1967-1996: modeling with empirical data. *Med. Sci. Sports Exerc.*, 31(11), 1665-1676. `DOI: 10.1097/00005768-199911000-00025` · `PMID: 10589872`
-8. **Bosquet, L., Montpetit, J., Arvisais, D., & Mujika, I. (2007).** Effects of tapering on performance: a meta-analysis. *Med. Sci. Sports Exerc.*, 39(8), 1358-1365. `DOI: 10.1249/mss.0b013e31806010e0` · `PMID: 17762369`
-9. **Buchheit, M., & Laursen, P. B. (2013a).** High-intensity interval training, solutions to the programming puzzle. Part I: cardiopulmonary emphasis. *Sports Med.*, 43, 313-338. `DOI: 10.1007/s40279-013-0029-x` · `PMID: 23539308`
-10. **Buchheit, M., & Laursen, P. B. (2013b).** High-intensity interval training, solutions to the programming puzzle. Part II: anaerobic energy, neuromuscular load and practical applications. *Sports Med.*, 43(10), 927-954. `DOI: 10.1007/s40279-013-0066-5` · `PMID: 23832851`
-11. **Chenevière, X., Malatesta, D., Peters, E. M., & Borrani, F. (2009).** A mathematical model to describe fat oxidation kinetics during graded exercise. *Med. Sci. Sports Exerc.*, 41(8), 1615-1625. `DOI: 10.1249/MSS.0b013e31819e2f91` · `PMID: 19568198`
-12. **Chenevière, X., Borrani, F., Sangsue, D., Gojanovic, B., & Malatesta, D. (2011).** Gender differences in whole-body fat oxidation kinetics during exercise. *Appl. Physiol. Nutr. Metab.*, 36(1), 88-95. `DOI: 10.1139/H10-086` · `PMID: 21326382`
-13. **EFSA NDA Panel (2015).** Scientific Opinion on the safety of caffeine. *EFSA Journal*, 13(5), 4102. `DOI: 10.2903/j.efsa.2015.4102`
-14. **Ely, M. R., Cheuvront, S. N., Roberts, W. O., & Montain, S. J. (2007).** Impact of weather on marathon-running performance. *Med. Sci. Sports Exerc.*, 39(3), 487-493. `DOI: 10.1249/mss.0b013e31802d3aba` · `PMID: 17473775`
-15. **Fox, S. M. 3rd, Naughton, J. P., & Haskell, W. L. (1971).** Physical activity and the prevention of coronary heart disease. *Ann. Clin. Res.*, 3(6), 404-432. `PMID: 4945367`
-16. **Friel, J. (2009).** *The Cyclist's Training Bible* (4th ed.). VeloPress.
-17. **Garvican-Lewis, L. A., et al. (2015).** Impact of altitude on power output during cycling stage racing. *PLoS ONE*, e0143028. `DOI: 10.1371/journal.pone.0143028` · `PMCID: PMC4668098` · `PMID: 26629912`
-18. **Guest, N. S., et al. (2021).** International society of sports nutrition position stand: caffeine and exercise performance. *J. Int. Soc. Sports Nutr.*, 18, 1. `DOI: 10.1186/s12970-020-00383-4` · `PMID: 33388079`
-19. **Hew-Butler, T., et al. (2015).** Statement of the Third International Exercise-Associated Hyponatremia Consensus Development Conference, Carlsbad, California, 2015. *Clin. J. Sport Med.*, 25(4), 303-320. `DOI: 10.1097/JSM.0000000000000221` · `PMID: 26102445`
-20. **Jeukendrup, A. E., & Wallis, G. A. (2005).** Measurement of substrate oxidation during exercise by means of gas exchange measurements. *Int. J. Sports Med.*, 26(Suppl 1), S28-S37. `DOI: 10.1055/s-2004-830512` · `PMID: 15702454`
-21. **Jeukendrup, A. E. (2014).** A step towards personalized sports nutrition: carbohydrate intake during exercise. *Sports Med.*, 44(Suppl 1), S25-S33. `DOI: 10.1007/s40279-014-0148-z` · `PMID: 24791914`
-22. **Karvonen, M. J., Kentala, E., & Mustala, O. (1957).** The effects of training on heart rate; a longitudinal study. *Ann. Med. Exp. Biol. Fenn.*, 35(3), 307-315. `PMID: 13470504`
-23. **Mantzios, K., et al. (2022).** Effects of weather parameters on endurance running performance: Discipline-specific analysis of 1258 races. *Med. Sci. Sports Exerc.*, 54(1), 153-161. `DOI: 10.1249/MSS.0000000000002769` · `PMCID: PMC8677617`
-24. **Meeusen, R., et al. (2013).** Prevention, diagnosis, and treatment of the overtraining syndrome: joint consensus statement of the European College of Sport Science and the American College of Sports Medicine. *Med. Sci. Sports Exerc.*, 45(1), 186-205. `DOI: 10.1249/MSS.0b013e318279a10a` · `PMID: 23247672`
-25. **Morton, R. H. (1996).** A 3-parameter critical power model. *Ergonomics*, 39(4), 611-619. `DOI: 10.1080/00140139608964484` · `PMID: 8854981`
-26. **O'Brien, W. J., Stannard, S. R., Clarke, J. A., & Rowlands, D. S. (2013).** Fructose-maltodextrin ratio governs exogenous and other CHO oxidation and performance. *Med. Sci. Sports Exerc.*, 45(9), 1814-1824. `DOI: 10.1249/MSS.0b013e31828e12d4` · `PMID: 23949097`
-27. **Péronnet, F., Thibault, G., & Cousineau, D. L. (1991).** A theoretical analysis of the effect of altitude on running performance. *J. Appl. Physiol.*, 70(1), 399-404. `DOI: 10.1152/jappl.1991.70.1.399` · `PMID: 2010398`
-28. **Podlogar, T., Bokal, Š., Cirnski, S., & Wallis, G. A. (2022).** Increased exogenous but unaltered endogenous carbohydrate oxidation with combined fructose-maltodextrin ingested at 120 g·h⁻¹ versus 90 g·h⁻¹ at different ratios. *Eur. J. Appl. Physiol.*, 122(11), 2393-2401. `DOI: 10.1007/s00421-022-05019-w` · `PMCID: PMC9560939`
-29. **Puchowicz, M. J., Baker, J., & Clarke, D. C. (2020).** Development and field validation of an omni-domain power-duration model. *J. Sports Sci.* `DOI: 10.1080/02640414.2020.1735609` · `PMID: 32131692` *(roadmap reference)*
-30. **Racinais, S., Alonso, J. M., Coutts, A. J., et al. (2015a).** Consensus recommendations on training and competing in the heat. *Br. J. Sports Med.*, 49(18), 1164-1173. `DOI: 10.1136/bjsports-2015-094915` · `PMCID: PMC4602249`
-31. **Racinais, S., Périard, J. D., Karlsen, A., & Nybo, L. (2015b).** Effect of heat and heat acclimatization on cycling time trial performance and pacing. *Med. Sci. Sports Exerc.*, 47(3), 601-606. `DOI: 10.1249/MSS.0000000000000428` · `PMID: 24977692`
-32. **Rowlands, D. S., Houltham, S., et al. (2015).** Fructose-glucose composite carbohydrates and endurance performance: Critical review and future perspectives. *Sports Med.*, 45(11), 1561-1576. `DOI: 10.1007/s40279-015-0381-0` · `PMID: 26373645`
-33. **Sawka, M. N., Burke, L. M., Eichner, E. R., Maughan, R. J., Montain, S. J., & Stachenfeld, N. S. (2007).** ACSM Position Stand: Exercise and fluid replacement. *Med. Sci. Sports Exerc.*, 39(2), 377-390. `DOI: 10.1249/mss.0b013e31802ca597` · `PMID: 17277604`
-34. **Seiler, S. (2010).** What is best practice for training intensity and duration distribution in endurance athletes? *Int. J. Sports Physiol. Perform.*, 5(3), 276-291. `DOI: 10.1123/ijspp.5.3.276` · `PMID: 20861519`
-35. **Shearman, S., Dwyer, D., Skiba, P., & Townsend, N. (2016).** Modeling intermittent cycling performance in hypoxia using the critical power concept. *Med. Sci. Sports Exerc.*, 48(3), 527-535. `DOI: 10.1249/MSS.0000000000000794` · `PMID: 26460632`
-36. **Skiba, P. F., Chidnok, W., Vanhatalo, A., & Jones, A. M. (2012).** Modeling the expenditure and reconstitution of work capacity above critical power. *Med. Sci. Sports Exerc.*, 44(8), 1526-1532. `DOI: 10.1249/MSS.0b013e3182517a80` · `PMID: 22382171`
-37. **Skiba, P. F., Fulford, J., Clarke, D. C., Vanhatalo, A., & Jones, A. M. (2015).** Intramuscular determinants of the ability to recover work capacity above critical power. *Eur. J. Appl. Physiol.* `DOI: 10.1007/s00421-014-3050-3` · `PMID: 25425258`
-38. **Steadman, R. G. (1984).** A universal scale of apparent temperature. *J. Climate Appl. Meteor.*, 23(12), 1674-1687. `DOI: 10.1175/1520-0450(1984)023<1674:AUSOAT>2.0.CO;2`
-39. **Tanaka, H., Monahan, K. D., & Seals, D. R. (2001).** Age-predicted maximal heart rate revisited. *J. Am. Coll. Cardiol.*, 37(1), 153-156. `DOI: 10.1016/s0735-1097(00)01054-8` · `PMID: 11153730`
-40. **Wehrlin, J. P., & Hallén, J. (2006).** Linear decrease in VO₂max and performance with increasing altitude in endurance athletes. *Eur. J. Appl. Physiol.*, 96, 404-412. `DOI: 10.1007/s00421-005-0081-9` · `PMID: 16311764`
+2. **Achten, J., & Jeukendrup, A. E. (2004).** Optimizing fat oxidation through exercise and diet. *Nutrition*, 20(7-8), 716-727. `DOI: 10.1016/j.nut.2004.04.005` · `PMID: 15212756`
+3. **Alduchov, O. A., & Eskridge, R. E. (1996).** Improved Magnus's form approximation of saturation vapor pressure. *J. Appl. Meteor.*, 35, 601-609. `DOI: 10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2`
+4. **Allen, H., Coggan, A. R., & McGregor, S. (2019).** *Training and Racing with a Power Meter* (3rd ed.). VeloPress.
+5. **Baker, L. B. (2017).** Sweating rate and sweat sodium concentration in athletes: A review of methodology and intra/interindividual variability. *Sports Med.*, 47(Suppl 1), 111-128. `DOI: 10.1007/s40279-017-0691-5` · `PMID: 28332116`
+6. **Banister, E. W., Calvert, T. W., Savage, M. V., & Bach, T. (1975).** A systems model of training for athletic performance. *Aust. J. Sports Med.*, 7, 57-61.
+7. **Bartram, J. C., Thewlis, D., Martin, D. T., & Norton, K. I. (2018).** Accuracy of W′ recovery kinetics in high performance cyclists: Modeling intermittent work capacity. *Int. J. Sports Physiol. Perform.*, 13(6), 724-728. `DOI: 10.1123/ijspp.2017-0034` · `PMID: 29035607`
+8. **Bassett, D. R. Jr., Kyle, C. R., Passfield, L., Broker, J. P., & Burke, E. R. (1999).** Comparing cycling world hour records, 1967-1996: modeling with empirical data. *Med. Sci. Sports Exerc.*, 31(11), 1665-1676. `DOI: 10.1097/00005768-199911000-00025` · `PMID: 10589872`
+9. **Bosquet, L., Montpetit, J., Arvisais, D., & Mujika, I. (2007).** Effects of tapering on performance: a meta-analysis. *Med. Sci. Sports Exerc.*, 39(8), 1358-1365. `DOI: 10.1249/mss.0b013e31806010e0` · `PMID: 17762369`
+10. **Buchheit, M., & Laursen, P. B. (2013a).** High-intensity interval training, solutions to the programming puzzle. Part I: cardiopulmonary emphasis. *Sports Med.*, 43, 313-338. `DOI: 10.1007/s40279-013-0029-x` · `PMID: 23539308`
+11. **Buchheit, M., & Laursen, P. B. (2013b).** High-intensity interval training, solutions to the programming puzzle. Part II: anaerobic energy, neuromuscular load and practical applications. *Sports Med.*, 43(10), 927-954. `DOI: 10.1007/s40279-013-0066-5` · `PMID: 23832851`
+12. **Chenevière, X., Malatesta, D., Peters, E. M., & Borrani, F. (2009).** A mathematical model to describe fat oxidation kinetics during graded exercise. *Med. Sci. Sports Exerc.*, 41(8), 1615-1625. `DOI: 10.1249/MSS.0b013e31819e2f91` · `PMID: 19568198`
+13. **Chenevière, X., Borrani, F., Sangsue, D., Gojanovic, B., & Malatesta, D. (2011).** Gender differences in whole-body fat oxidation kinetics during exercise. *Appl. Physiol. Nutr. Metab.*, 36(1), 88-95. `DOI: 10.1139/H10-086` · `PMID: 21326382`
+14. **Clark, I. E., Vanhatalo, A., Bailey, S. J., Wylie, L. J., Kirby, B. S., Wilkins, B. W., & Jones, A. M. (2018).** Effects of two hours of heavy-intensity exercise on the power-duration relationship. *Med. Sci. Sports Exerc.*, 50(8), 1658-1668. `DOI: 10.1249/MSS.0000000000001601` · `PMID: 29521722`
+15. **EFSA NDA Panel (2015).** Scientific Opinion on the safety of caffeine. *EFSA Journal*, 13(5), 4102. `DOI: 10.2903/j.efsa.2015.4102`
+16. **Ely, M. R., Cheuvront, S. N., Roberts, W. O., & Montain, S. J. (2007).** Impact of weather on marathon-running performance. *Med. Sci. Sports Exerc.*, 39(3), 487-493. `DOI: 10.1249/mss.0b013e31802d3aba` · `PMID: 17473775`
+17. **Fox, S. M. 3rd, Naughton, J. P., & Haskell, W. L. (1971).** Physical activity and the prevention of coronary heart disease. *Ann. Clin. Res.*, 3(6), 404-432. `PMID: 4945367`
+18. **Friel, J. (2009).** *The Cyclist's Training Bible* (4th ed.). VeloPress.
+19. **Garvican-Lewis, L. A., et al. (2015).** Impact of altitude on power output during cycling stage racing. *PLoS ONE*, e0143028. `DOI: 10.1371/journal.pone.0143028` · `PMCID: PMC4668098` · `PMID: 26629912`
+20. **Guest, N. S., et al. (2021).** International society of sports nutrition position stand: caffeine and exercise performance. *J. Int. Soc. Sports Nutr.*, 18, 1. `DOI: 10.1186/s12970-020-00383-4` · `PMID: 33388079`
+21. **Hew-Butler, T., et al. (2015).** Statement of the Third International Exercise-Associated Hyponatremia Consensus Development Conference, Carlsbad, California, 2015. *Clin. J. Sport Med.*, 25(4), 303-320. `DOI: 10.1097/JSM.0000000000000221` · `PMID: 26102445`
+22. **Jeukendrup, A. E., & Wallis, G. A. (2005).** Measurement of substrate oxidation during exercise by means of gas exchange measurements. *Int. J. Sports Med.*, 26(Suppl 1), S28-S37. `DOI: 10.1055/s-2004-830512` · `PMID: 15702454`
+23. **Jeukendrup, A. E. (2014).** A step towards personalized sports nutrition: carbohydrate intake during exercise. *Sports Med.*, 44(Suppl 1), S25-S33. `DOI: 10.1007/s40279-014-0148-z` · `PMID: 24791914`
+24. **Jones, A. M., Vanhatalo, A., Burnley, M., Morton, R. H., & Poole, D. C. (2010).** Critical Power: Implications for determination of VO₂max and exercise tolerance. *Med. Sci. Sports Exerc.*, 42(10), 1876-1890. `DOI: 10.1249/MSS.0b013e3181d9cf7f` · `PMID: 20195180`
+25. **Karvonen, M. J., Kentala, E., & Mustala, O. (1957).** The effects of training on heart rate; a longitudinal study. *Ann. Med. Exp. Biol. Fenn.*, 35(3), 307-315. `PMID: 13470504`
+26. **Mantzios, K., et al. (2022).** Effects of weather parameters on endurance running performance: Discipline-specific analysis of 1258 races. *Med. Sci. Sports Exerc.*, 54(1), 153-161. `DOI: 10.1249/MSS.0000000000002769` · `PMCID: PMC8677617`
+27. **Meeusen, R., et al. (2013).** Prevention, diagnosis, and treatment of the overtraining syndrome: joint consensus statement of the European College of Sport Science and the American College of Sports Medicine. *Med. Sci. Sports Exerc.*, 45(1), 186-205. `DOI: 10.1249/MSS.0b013e318279a10a` · `PMID: 23247672`
+28. **Morton, R. H. (1996).** A 3-parameter critical power model. *Ergonomics*, 39(4), 611-619. `DOI: 10.1080/00140139608964484` · `PMID: 8854981`
+29. **O'Brien, W. J., Stannard, S. R., Clarke, J. A., & Rowlands, D. S. (2013).** Fructose-maltodextrin ratio governs exogenous and other CHO oxidation and performance. *Med. Sci. Sports Exerc.*, 45(9), 1814-1824. `DOI: 10.1249/MSS.0b013e31828e12d4` · `PMID: 23949097`
+30. **Péronnet, F., Thibault, G., & Cousineau, D. L. (1991).** A theoretical analysis of the effect of altitude on running performance. *J. Appl. Physiol.*, 70(1), 399-404. `DOI: 10.1152/jappl.1991.70.1.399` · `PMID: 2010398`
+31. **Podlogar, T., Bokal, Š., Cirnski, S., & Wallis, G. A. (2022).** Increased exogenous but unaltered endogenous carbohydrate oxidation with combined fructose-maltodextrin ingested at 120 g·h⁻¹ versus 90 g·h⁻¹ at different ratios. *Eur. J. Appl. Physiol.*, 122(11), 2393-2401. `DOI: 10.1007/s00421-022-05019-w` · `PMCID: PMC9560939`
+32. **Puchowicz, M. J., Baker, J., & Clarke, D. C. (2020).** Development and field validation of an omni-domain power-duration model. *J. Sports Sci.* `DOI: 10.1080/02640414.2020.1735609` · `PMID: 32131692` *(roadmap reference)*
+33. **Racinais, S., Alonso, J. M., Coutts, A. J., et al. (2015a).** Consensus recommendations on training and competing in the heat. *Br. J. Sports Med.*, 49(18), 1164-1173. `DOI: 10.1136/bjsports-2015-094915` · `PMCID: PMC4602249`
+34. **Racinais, S., Périard, J. D., Karlsen, A., & Nybo, L. (2015b).** Effect of heat and heat acclimatization on cycling time trial performance and pacing. *Med. Sci. Sports Exerc.*, 47(3), 601-606. `DOI: 10.1249/MSS.0000000000000428` · `PMID: 24977692`
+35. **Rowlands, D. S., Houltham, S., et al. (2015).** Fructose-glucose composite carbohydrates and endurance performance: Critical review and future perspectives. *Sports Med.*, 45(11), 1561-1576. `DOI: 10.1007/s40279-015-0381-0` · `PMID: 26373645`
+36. **Sawka, M. N., Burke, L. M., Eichner, E. R., Maughan, R. J., Montain, S. J., & Stachenfeld, N. S. (2007).** ACSM Position Stand: Exercise and fluid replacement. *Med. Sci. Sports Exerc.*, 39(2), 377-390. `DOI: 10.1249/mss.0b013e31802ca597` · `PMID: 17277604`
+37. **Seiler, S. (2010).** What is best practice for training intensity and duration distribution in endurance athletes? *Int. J. Sports Physiol. Perform.*, 5(3), 276-291. `DOI: 10.1123/ijspp.5.3.276` · `PMID: 20861519`
+38. **Shearman, S., Dwyer, D., Skiba, P., & Townsend, N. (2016).** Modeling intermittent cycling performance in hypoxia using the critical power concept. *Med. Sci. Sports Exerc.*, 48(3), 527-535. `DOI: 10.1249/MSS.0000000000000794` · `PMID: 26460632`
+39. **Skiba, P. F., Chidnok, W., Vanhatalo, A., & Jones, A. M. (2012).** Modeling the expenditure and reconstitution of work capacity above critical power. *Med. Sci. Sports Exerc.*, 44(8), 1526-1532. `DOI: 10.1249/MSS.0b013e3182517a80` · `PMID: 22382171`
+40. **Skiba, P. F., Fulford, J., Clarke, D. C., Vanhatalo, A., & Jones, A. M. (2015).** Intramuscular determinants of the ability to recover work capacity above critical power. *Eur. J. Appl. Physiol.* `DOI: 10.1007/s00421-014-3050-3` · `PMID: 25425258`
+41. **Steadman, R. G. (1984).** A universal scale of apparent temperature. *J. Climate Appl. Meteor.*, 23(12), 1674-1687. `DOI: 10.1175/1520-0450(1984)023<1674:AUSOAT>2.0.CO;2`
+42. **Tanaka, H., Monahan, K. D., & Seals, D. R. (2001).** Age-predicted maximal heart rate revisited. *J. Am. Coll. Cardiol.*, 37(1), 153-156. `DOI: 10.1016/s0735-1097(00)01054-8` · `PMID: 11153730`
+43. **Wehrlin, J. P., & Hallén, J. (2006).** Linear decrease in VO₂max and performance with increasing altitude in endurance athletes. *Eur. J. Appl. Physiol.*, 96, 404-412. `DOI: 10.1007/s00421-005-0081-9` · `PMID: 16311764`

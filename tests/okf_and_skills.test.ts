@@ -122,9 +122,9 @@ function parseFrontmatterSimple(raw: string): Record<string, string> {
 test("OKF v0.3 bundle validates cleanly with honest pre-review provenance (human-actors=0)", () => {
   const report = validateOkfBundle(path.join(APP_ROOT, "knowledge"));
   assert.equal(report.ok, true, `OKF errors: ${JSON.stringify(report.errors)}`);
-  assert.equal(report.stats.files, 13);
+  assert.equal(report.stats.files, 14);
   assert.equal(report.stats.humanActors.length, 0, "Automated bundle must not forge human-reviewed actor stamps");
-  assert.equal(report.stats.concepts, 4);
+  assert.equal(report.stats.concepts, 5);
   assert.equal(report.stats.computations, 5);
   const rootIndex = fs.readFileSync(path.join(APP_ROOT, "knowledge", "index.md"), "utf8");
   assert.match(rootIndex, /okf_version:\s*"0\.3"/);
@@ -282,8 +282,13 @@ test("all 5 OKF # Computation JSON blocks execute cleanly and satisfy outputSche
   }
 });
 
-test("all 3 AAIF Agent Skills (SKILL.md + references + eval_queries.json) are valid and calendar-free", () => {
-  const expectedSkills = ["cycling-race-pacing", "cycling-training-plan", "endurance-fueling"];
+test("all 4 AAIF Agent Skills (SKILL.md + references + eval_queries.json) are valid and calendar-free", () => {
+  const expectedSkills = [
+    "cycling-performance-analysis",
+    "cycling-race-pacing",
+    "cycling-training-plan",
+    "endurance-fueling",
+  ];
   const skillsRoot = path.join(APP_ROOT, "skills");
   const foundSkills = fs
     .readdirSync(skillsRoot, { withFileTypes: true })
@@ -325,14 +330,14 @@ test("all 3 AAIF Agent Skills (SKILL.md + references + eval_queries.json) are va
       assert.ok(fs.existsSync(path.join(refsDir, rm[1])), `Missing referenced file references/${rm[1]} in ${skill}`);
     }
 
-    // Eval queries (>=8 positive, >=8 negative, IT & EN, zero dupes, zero calendar leaks)
+    // Eval queries (>=10 positive, >=10 negative, IT & EN, zero dupes, zero calendar leaks)
     const evals = JSON.parse(
       fs.readFileSync(path.join(dir, "evals", "eval_queries.json"), "utf8"),
     ) as Array<{ query: string; should_trigger: boolean }>;
     const positives = evals.filter((q) => q.should_trigger === true);
     const negatives = evals.filter((q) => q.should_trigger === false);
-    assert.ok(positives.length >= 8, `${skill}: expected >=8 positive eval queries, got ${positives.length}`);
-    assert.ok(negatives.length >= 8, `${skill}: expected >=8 negative eval queries, got ${negatives.length}`);
+    assert.ok(positives.length >= 10, `${skill}: expected >=10 positive eval queries, got ${positives.length}`);
+    assert.ok(negatives.length >= 10, `${skill}: expected >=10 negative eval queries, got ${negatives.length}`);
 
     const joined = evals.map((q) => q.query).join(" ");
     assert.equal(CALENDAR_LEAK_RE.test(joined), false, `Calendar leak in skills/${skill}/evals/eval_queries.json`);
@@ -425,6 +430,12 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
   // Root AGENTS.md absent (only rules/AGENTS.md exists) & ADR-001 OKF present / old OCF absent
   assert.equal(fs.existsSync(path.join(APP_ROOT, "AGENTS.md")), false, "Root AGENTS.md must stay absent");
   assert.equal(fs.existsSync(path.join(APP_ROOT, "rules/AGENTS.md")), true);
+  const rulesAgents = fs.readFileSync(path.join(APP_ROOT, "rules/AGENTS.md"), "utf8");
+  assert.match(rulesAgents, /Base Cyclist Mode/);
+  assert.match(rulesAgents, /Advanced \/ Data-Driven Mode/);
+  assert.match(rulesAgents, /Top-Tube Roadbook/);
+  assert.match(rulesAgents, /rideContext/);
+  assert.match(rulesAgents, /cycling-performance-analysis/);
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-okf-and-standards.md")), true);
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-standards-and-ocf.md")), false);
 

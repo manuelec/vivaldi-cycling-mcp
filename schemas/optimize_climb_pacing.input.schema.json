@@ -130,6 +130,16 @@
       "default": "race",
       "description": "Selected pacing intent (default race)."
     },
+    "rideContext": {
+      "type": "string",
+      "enum": [
+        "training",
+        "granfondo",
+        "race"
+      ],
+      "default": "training",
+      "description": "Riding context setting default aerodynamic drafting when draftFactor is omitted: training (default, solo 1.00), granfondo (mixed pack 0.82), or race (front group 0.75). An explicit draftFactor takes precedence over the context default."
+    },
     "environment": {
       "type": "object",
       "additionalProperties": false,
@@ -253,8 +263,7 @@
       "type": "number",
       "minimum": 0.4,
       "maximum": 1,
-      "default": 1,
-      "description": "Aerodynamic drafting multiplier (solo=1, two_rider=0.75, small_group=0.65, peloton=0.55)."
+      "description": "Optional explicit aerodynamic drafting multiplier (solo=1, granfondo_pack=0.82, two_rider=0.75, small_group=0.65, peloton=0.55). Omit to use the rideContext default."
     },
     "applyAltitudePhysiology": {
       "type": "boolean",

@@ -1467,3 +1467,389 @@ test("hashClientIp with sharedSalt produces deterministic cross-isolate daily ha
   assert.notEqual(h1, hOtherIp, "Different client IP must produce a different hash");
 });
 
+test("Phase A calibration fixes: no stale assumptionsUsed time, downsampled flag, climb metadata, routeQualityWarnings, fuelingEstimate parity, sensitivityHints", () => {
+  // 1. Sparse 320-pt elevationProfile must report downsampled=false and no contradictory inter-climb route time
+  const sparse320: Array<{ distanceKm: number; elevationM: number }> = [];
+  for (let i = 0; i < 320; i++) {
+    const d = (i / 319) * 100;
+    const ele =
+      d < 20
+        ? 100
+        : d < 30
+          ? 100 + ((d - 20) / 10) * 600
+          : d < 40
+            ? 700 - ((d - 30) / 10) * 550
+            : d < 65
+              ? 150
+              : d < 73
+                ? 150 + ((d - 65) / 8) * 520
+                : d < 85
+                  ? 670 - ((d - 73) / 12) * 570
+                  : 100;
+    sparse320.push({ distanceKm: Math.round(d * 1000) / 1000, elevationM: Math.round(ele * 10) / 10 });
+  }
+  const cleanRes = analyzeRouteGpx({
+    elevationProfile: sparse320,
+    athlete: { ftpWatts: 280, weightKg: 72 },
+    intent: "race",
+    environment: { tempC: 18, humidityPct: 50 },
+    choToleranceGPerH: 90,
+  });
+  assert.equal(cleanRes.routeSummary.rawPoints, 320);
+  assert.equal(cleanRes.routeSummary.downsampled, false, "320 upsampled sparse points must NOT set downsampled=true");
+  assert.equal(
+    cleanRes.assumptionsUsed.some((a) => /estimatedTotalRouteTimeSec|taper to 25% CP/i.test(a)),
+    false,
+    "analyze_route_gpx must not emit stale optimizeClimbPacing inter-climb route time",
+  );
+  assert.deepEqual(cleanRes.routeQualityWarnings, []);
+  assert.ok(cleanRes.climbs.length >= 2);
+  for (const c of cleanRes.climbs) {
+    assert.equal(c.endElevationM, c.startElevationM + c.gainM);
+    assert.equal(c.workKj, Math.round((c.recommendedTargetW * c.recommendedTimeSec) / 1000));
+    assert.equal(typeof c.startKm, "number");
+    assert.equal(typeof c.endKm, "number");
+    assert.ok((c.endKm as number) > (c.startKm as number));
+  }
+
+  // Dense >4,000-pt elevationProfile sets downsampled=true
+  const dense5000 = Array.from({ length: 5000 }, (_, i) => ({
+    distanceKm: Math.round((i / 4999) * 50 * 1000) / 1000,
+    elevationM: 100 + Math.sin((i / 4999) * Math.PI) * 300,
+  }));
+  const denseRes = analyzeRouteGpx({
+    elevationProfile: dense5000,
+    athlete: { ftpWatts: 260, weightKg: 70 },
+  });
+  assert.equal(denseRes.routeSummary.rawPoints, 5000);
+  assert.equal(denseRes.routeSummary.downsampled, true);
+
+  // 2. optimizeClimbPacing climb metadata (optional startKm/endKm omitted when absent, populated when supplied)
+  const flatClimb = optimizeClimbPacing({
+    climbs: [{ name: "Solo Pass", lengthKm: 10, gainM: 700, startElevationM: 500 }],
+    athlete: { ftpWatts: 270, weightKg: 70 },
+    draftFactor: 0.75,
+  });
+  assert.equal(flatClimb.climbs[0].endElevationM, 1200);
+  assert.equal(
+    flatClimb.climbs[0].workKj,
+    Math.round((flatClimb.climbs[0].recommendedTargetW * flatClimb.climbs[0].recommendedTimeSec) / 1000),
+  );
+  assert.equal("startKm" in flatClimb.climbs[0], false);
+  assert.equal("endKm" in flatClimb.climbs[0], false);
+  // Clarified sensitivityHints + draft comparison when draftFactor < 1.00
+  for (const h of flatClimb.sensitivityHints) {
+    assert.match(h.message, /^Climb-only delta:/);
+  }
+  const draftHint = flatClimb.sensitivityHints.find((h) => h.parameter === "draftFactor");
+  assert.ok(draftHint, "Expected solo comparison hint when draftFactor=0.75");
+  assert.equal(draftHint.alternativeTested, "1.00 (solo)");
+  assert.ok(draftHint.timeDeltaSec > 0, `Riding solo vs 0.75 draft should add climb time, got ${draftHint.timeDeltaSec}s`);
+
+  const kmClimb = optimizeClimbPacing({
+    climbs: [{ name: "Mid Pass", lengthKm: 6, gainM: 420, startElevationM: 400, startKm: 25 }],
+    athlete: { ftpWatts: 270, weightKg: 70 },
+  });
+  assert.equal(kmClimb.climbs[0].startKm, 25);
+  assert.equal(kmClimb.climbs[0].endKm, 31);
+
+  // 3. routeQualityWarnings: (a) >=1.0 km climb at >=15.0% avg gradient (switchback shortcut)
+  const steepWall = analyzeRouteGpx({
+    elevationProfile: [
+      { distanceKm: 0, elevationM: 100 },
+      { distanceKm: 5, elevationM: 100 },
+      { distanceKm: 6.8, elevationM: 460 }, // 1.8 km @ 20%
+      { distanceKm: 12, elevationM: 100 },
+    ],
+    athlete: { ftpWatts: 280, weightKg: 70 },
+  });
+  assert.ok(
+    steepWall.routeQualityWarnings.some((w) => /15\.0%|switchback/i.test(w)),
+    `Expected steep switchback warning, got ${JSON.stringify(steepWall.routeQualityWarnings)}`,
+  );
+
+  // 3. routeQualityWarnings: (b) DEM jitter (rawPositiveGain / smoothedGain > 1.6 with smoothedGain >= 200 m)
+  const jitterPts: Array<{ distanceKm: number; elevationM: number }> = [];
+  for (let i = 0; i <= 400; i++) {
+    const d = (i / 400) * 20;
+    const base = 200 + (i / 400) * 500;
+    const noise = i % 2 === 0 ? 4 : -4; // +8 m every other step -> ~1600 m raw gain vs ~500 m smoothed
+    jitterPts.push({ distanceKm: Math.round(d * 1000) / 1000, elevationM: Math.round((base + noise) * 10) / 10 });
+  }
+  const jitterRes = analyzeRouteGpx({
+    elevationProfile: jitterPts,
+    athlete: { ftpWatts: 280, weightKg: 70 },
+  });
+  assert.ok(
+    jitterRes.routeQualityWarnings.some((w) => /jitter|1\.6x/i.test(w)),
+    `Expected DEM jitter warning, got ${JSON.stringify(jitterRes.routeQualityWarnings)}`,
+  );
+
+  // Flat noisy profile (< 200 m smoothed gain) must NOT emit DEM jitter warning
+  const flatNoisy: Array<{ distanceKm: number; elevationM: number }> = [];
+  for (let i = 0; i <= 200; i++) {
+    flatNoisy.push({ distanceKm: Math.round((i / 200) * 20 * 1000) / 1000, elevationM: 50 + (i % 2 === 0 ? 2 : -2) });
+  }
+  const flatNoisyRes = analyzeRouteGpx({
+    elevationProfile: flatNoisy,
+    athlete: { ftpWatts: 280, weightKg: 70 },
+  });
+  assert.equal(flatNoisyRes.routeQualityWarnings.length, 0);
+
+  // 4. Harmonized fuelingEstimate exposes scenario, intensityFactor, eahSafetyCapMlPerH matching calculateFuelingPlan
+  assert.ok(["recovery", "endurance", "tempo", "gran_fondo", "race"].includes(cleanRes.fuelingEstimate.scenario));
+  assert.ok(cleanRes.fuelingEstimate.intensityFactor >= 0.4 && cleanRes.fuelingEstimate.intensityFactor <= 1.2);
+  assert.ok(cleanRes.fuelingEstimate.eahSafetyCapMlPerH > 0 && cleanRes.fuelingEstimate.eahSafetyCapMlPerH <= 950);
+  assert.ok(cleanRes.fuelingEstimate.fluidMlPerH <= cleanRes.fuelingEstimate.eahSafetyCapMlPerH);
+  const crossCheck = calculateFuelingPlan({
+    durationMinutes: cleanRes.fuelingEstimate.durationMinutes,
+    scenario: cleanRes.fuelingEstimate.scenario,
+    intensityFactor: cleanRes.fuelingEstimate.intensityFactor,
+    weightKg: 72,
+    choToleranceGPerH: 90,
+    tempC: 18,
+    humidityPct: 50,
+    altitudeM: 256, // approximate check on scenario/IF parity using same inputs
+  });
+  assert.equal(crossCheck.scenario, cleanRes.fuelingEstimate.scenario);
+  assert.equal(crossCheck.intensityFactor, cleanRes.fuelingEstimate.intensityFactor);
+  assert.equal(crossCheck.choGPerH, cleanRes.fuelingEstimate.choGPerH);
+  assert.equal(crossCheck.giDistressRisk.score, cleanRes.fuelingEstimate.giDistressRisk.score);
+});
+
+test("Phase B calibrated physics: rideContext enum, default draft + explicit precedence, technical descent caps, durability drift, VI/fueling coupling, recreational safety", () => {
+  // 1. Prototype-chain & invalid rideContext rejection
+  for (const badCtx of ["constructor", "toString", "pro_tour"]) {
+    assert.throws(
+      () =>
+        executeToolCall("analyze_route_gpx", {
+          elevationProfile: [
+            { distanceKm: 0, elevationM: 100 },
+            { distanceKm: 10, elevationM: 200 },
+          ],
+          athlete: { ftpWatts: 260, weightKg: 70 },
+          rideContext: badCtx,
+        }),
+      InvalidParamsError,
+    );
+    assert.throws(
+      () =>
+        executeToolCall("optimize_climb_pacing", {
+          lengthKm: 8,
+          gainM: 500,
+          athlete: { ftpWatts: 260, weightKg: 70 },
+          rideContext: badCtx,
+        }),
+      InvalidParamsError,
+    );
+  }
+
+  // 2. Schema check: draftFactor omits default so clients do not mask rideContext defaults
+  for (const toolName of ["optimize_climb_pacing", "analyze_route_gpx"]) {
+    const inSchema = JSON.parse(
+      fs.readFileSync(path.join(APP_ROOT, "schemas", `${toolName}.input.schema.json`), "utf8"),
+    ) as { properties: Record<string, Record<string, unknown>> };
+    assert.equal("default" in inSchema.properties.draftFactor, false, `${toolName}.draftFactor must omit schema default`);
+    assert.deepEqual(inSchema.properties.rideContext.enum, ["training", "granfondo", "race"]);
+    assert.equal(inSchema.properties.rideContext.default, "training");
+  }
+
+  // 3. optimize_climb_pacing rideContext default drafting & explicit draftFactor precedence
+  const pTrain = optimizeClimbPacing({
+    climbs: [{ lengthKm: 12, gainM: 480, startElevationM: 200 }],
+    athlete: { ftpWatts: 280, weightKg: 72 },
+    intent: "race",
+  });
+  const pGf = optimizeClimbPacing({
+    climbs: [{ lengthKm: 12, gainM: 480, startElevationM: 200 }],
+    athlete: { ftpWatts: 280, weightKg: 72 },
+    intent: "race",
+    rideContext: "granfondo",
+  });
+  const pRace = optimizeClimbPacing({
+    climbs: [{ lengthKm: 12, gainM: 480, startElevationM: 200 }],
+    athlete: { ftpWatts: 280, weightKg: 72 },
+    intent: "race",
+    rideContext: "race",
+  });
+  const pGfExplicitDraft = optimizeClimbPacing({
+    climbs: [{ lengthKm: 12, gainM: 480, startElevationM: 200 }],
+    athlete: { ftpWatts: 280, weightKg: 72 },
+    intent: "race",
+    rideContext: "granfondo",
+    draftFactor: 0.65,
+  });
+  const pTrainExplicitDraft = optimizeClimbPacing({
+    climbs: [{ lengthKm: 12, gainM: 480, startElevationM: 200 }],
+    athlete: { ftpWatts: 280, weightKg: 72 },
+    intent: "race",
+    rideContext: "training",
+    draftFactor: 0.65,
+  });
+
+  assert.equal(pTrain.rideContext, "training");
+  assert.equal(pGf.rideContext, "granfondo");
+  assert.equal(pRace.rideContext, "race");
+  assert.ok(pRace.totalTimeSec < pGf.totalTimeSec && pGf.totalTimeSec < pTrain.totalTimeSec);
+  assert.equal(pGfExplicitDraft.totalTimeSec, pTrainExplicitDraft.totalTimeSec);
+  assert.ok(pGfExplicitDraft.totalTimeSec < pGf.totalTimeSec);
+  assert.ok(
+    pGf.sensitivityHints.some((h) => h.parameter === "draftFactor" && h.alternativeTested === "1.00 (solo)"),
+    "granfondo rideContext should emit solo comparison sensitivity hint",
+  );
+
+  // 4. Rolling 100 km route across training / granfondo / race contexts
+  const rolling100: Array<{ distanceKm: number; elevationM: number }> = [];
+  for (let i = 0; i <= 250; i++) {
+    const d = (i / 250) * 100;
+    const ele =
+      d < 20
+        ? 100 + d * 2
+        : d < 32
+          ? 140 + ((d - 20) / 12) * 600
+          : d < 42
+            ? 740 - ((d - 32) / 10) * 620 // -6.2% descent
+            : d < 65
+              ? 120
+              : d < 73
+                ? 120 + ((d - 65) / 8) * 560
+                : d < 82
+                  ? 680 - ((d - 73) / 9) * 580 // -6.4% descent
+                  : 100;
+    rolling100.push({ distanceKm: Math.round(d * 1000) / 1000, elevationM: Math.round(ele * 10) / 10 });
+  }
+
+  const gTrain = analyzeRouteGpx({
+    elevationProfile: rolling100,
+    athlete: { ftpWatts: 300, weightKg: 72 },
+    intent: "race",
+    rideContext: "training",
+  });
+  const gGf = analyzeRouteGpx({
+    elevationProfile: rolling100,
+    athlete: { ftpWatts: 300, weightKg: 72 },
+    intent: "race",
+    rideContext: "granfondo",
+  });
+  const gRace = analyzeRouteGpx({
+    elevationProfile: rolling100,
+    athlete: { ftpWatts: 300, weightKg: 72 },
+    intent: "race",
+    rideContext: "race",
+  });
+
+  assert.equal(gTrain.routeSummary.rideContext, "training");
+  assert.equal(gGf.routeSummary.rideContext, "granfondo");
+  assert.equal(gRace.routeSummary.rideContext, "race");
+  assert.ok(gRace.routeSummary.estimatedTotalTimeSec < gGf.routeSummary.estimatedTotalTimeSec);
+  assert.ok(gGf.routeSummary.estimatedTotalTimeSec < gTrain.routeSummary.estimatedTotalTimeSec);
+  const raceMeanW = (gRace.routeSummary.estimatedWorkKj * 1000) / gRace.routeSummary.estimatedTotalTimeSec;
+  const gfMeanW = (gGf.routeSummary.estimatedWorkKj * 1000) / gGf.routeSummary.estimatedTotalTimeSec;
+  const trainMeanW = (gTrain.routeSummary.estimatedWorkKj * 1000) / gTrain.routeSummary.estimatedTotalTimeSec;
+  assert.ok(raceMeanW > gfMeanW && gfMeanW > trainMeanW, `Expected mean W ordering race(${raceMeanW.toFixed(1)}) > gf(${gfMeanW.toFixed(1)}) > train(${trainMeanW.toFixed(1)})`);
+  const gTrainSameDraft = analyzeRouteGpx({
+    elevationProfile: rolling100,
+    athlete: { ftpWatts: 300, weightKg: 72 },
+    intent: "race",
+    rideContext: "training",
+    draftFactor: 0.75,
+  });
+  assert.ok(
+    gRace.routeSummary.estimatedWorkKj > gTrainSameDraft.routeSummary.estimatedWorkKj,
+    `At matched draftFactor=0.75, race work (${gRace.routeSummary.estimatedWorkKj} kJ) must exceed training (${gTrainSameDraft.routeSummary.estimatedWorkKj} kJ)`,
+  );
+  assert.ok(gRace.fuelingEstimate.intensityFactor >= gGf.fuelingEstimate.intensityFactor);
+
+  // Fueling scenario mapping across contexts & intents
+  assert.equal(gTrain.fuelingEstimate.scenario, "race");
+  assert.equal(gGf.fuelingEstimate.scenario, "gran_fondo");
+  assert.equal(gRace.fuelingEstimate.scenario, "race");
+  assert.equal(
+    analyzeRouteGpx({
+      elevationProfile: rolling100,
+      athlete: { ftpWatts: 300, weightKg: 72 },
+      intent: "comfort",
+      rideContext: "granfondo",
+    }).fuelingEstimate.scenario,
+    "endurance",
+  );
+  assert.equal(
+    analyzeRouteGpx({
+      elevationProfile: rolling100,
+      athlete: { ftpWatts: 300, weightKg: 72 },
+      intent: "comfort",
+      rideContext: "race",
+    }).fuelingEstimate.scenario,
+    "gran_fondo",
+  );
+
+  // 5. Steep -8% technical descent speed caps (training <=43, granfondo <=49, race <=52.5 km/h)
+  const steepDescent = [
+    { distanceKm: 0, elevationM: 1000 },
+    { distanceKm: 10, elevationM: 200 },
+  ];
+  const dTrain = analyzeRouteGpx({
+    elevationProfile: steepDescent,
+    athlete: { ftpWatts: 300, weightKg: 75 },
+    intent: "race",
+    rideContext: "training",
+  });
+  const dGf = analyzeRouteGpx({
+    elevationProfile: steepDescent,
+    athlete: { ftpWatts: 300, weightKg: 75 },
+    intent: "race",
+    rideContext: "granfondo",
+  });
+  const dRace = analyzeRouteGpx({
+    elevationProfile: steepDescent,
+    athlete: { ftpWatts: 300, weightKg: 75 },
+    intent: "race",
+    rideContext: "race",
+  });
+  assert.ok(dTrain.routeSummary.estimatedAvgSpeedKmh <= 43.1, `training steep descent too fast: ${dTrain.routeSummary.estimatedAvgSpeedKmh}`);
+  assert.ok(dGf.routeSummary.estimatedAvgSpeedKmh <= 49.1, `granfondo steep descent too fast: ${dGf.routeSummary.estimatedAvgSpeedKmh}`);
+  assert.ok(dRace.routeSummary.estimatedAvgSpeedKmh <= 52.6, `race steep descent too fast: ${dRace.routeSummary.estimatedAvgSpeedKmh}`);
+  assert.ok(dTrain.routeSummary.estimatedAvgSpeedKmh < dGf.routeSummary.estimatedAvgSpeedKmh);
+  assert.ok(dGf.routeSummary.estimatedAvgSpeedKmh < dRace.routeSummary.estimatedAvgSpeedKmh);
+
+  // 6. Cumulative durability drift on >2h flat ride reduces average power slightly vs <2h ride
+  const shortFlat = analyzeRouteGpx({
+    elevationProfile: [{ distanceKm: 0, elevationM: 50 }, { distanceKm: 40, elevationM: 50 }],
+    athlete: { ftpWatts: 250, weightKg: 72 },
+    intent: "tempo",
+    rideContext: "training",
+  });
+  const longFlat = analyzeRouteGpx({
+    elevationProfile: [{ distanceKm: 0, elevationM: 50 }, { distanceKm: 200, elevationM: 50 }],
+    athlete: { ftpWatts: 250, weightKg: 72 },
+    intent: "tempo",
+    rideContext: "training",
+  });
+  const shortMeanW = (shortFlat.routeSummary.estimatedWorkKj * 1000) / shortFlat.routeSummary.estimatedTotalTimeSec;
+  const longMeanW = (longFlat.routeSummary.estimatedWorkKj * 1000) / longFlat.routeSummary.estimatedTotalTimeSec;
+  assert.ok(longMeanW < shortMeanW, `Expected >2h durability drift (${longMeanW.toFixed(1)} W < ${shortMeanW.toFixed(1)} W)`);
+
+  // 7. Recreational cyclist sanity guardrails (220 W / 75 kg, 2.93 W/kg)
+  const recFlat = analyzeRouteGpx({
+    elevationProfile: [{ distanceKm: 0, elevationM: 50 }, { distanceKm: 80, elevationM: 50 }],
+    athlete: { ftpWatts: 220, weightKg: 75 },
+    intent: "comfort",
+    rideContext: "training",
+    choToleranceGPerH: 65,
+  });
+  assert.ok(recFlat.routeSummary.estimatedAvgSpeedKmh >= 24 && recFlat.routeSummary.estimatedAvgSpeedKmh <= 31);
+  assert.ok(recFlat.fuelingEstimate.intensityFactor >= 0.5 && recFlat.fuelingEstimate.intensityFactor <= 0.6);
+  assert.ok(recFlat.fuelingEstimate.fluidMlPerH <= recFlat.fuelingEstimate.eahSafetyCapMlPerH);
+
+  const recGf = analyzeRouteGpx({
+    elevationProfile: rolling100,
+    athlete: { ftpWatts: 220, weightKg: 75 },
+    intent: "tempo",
+    rideContext: "granfondo",
+    choToleranceGPerH: 65,
+  });
+  assert.ok(recGf.routeSummary.estimatedAvgSpeedKmh >= 22 && recGf.routeSummary.estimatedAvgSpeedKmh <= 32);
+  assert.ok(recGf.fuelingEstimate.intensityFactor >= 0.65 && recGf.fuelingEstimate.intensityFactor <= 0.85);
+  assert.ok(recGf.fuelingEstimate.fluidMlPerH <= recGf.fuelingEstimate.eahSafetyCapMlPerH);
+});
+

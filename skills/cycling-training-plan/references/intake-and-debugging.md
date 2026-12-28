@@ -36,3 +36,4 @@
 2. **Volume shortfall warning (`actualMinutes < targetMinutes`):** Explain how `maxSessionMinutesByDay` or limited `availableDays` constrained weekly load; offer either higher weekend/weekday caps or a lower target.
 3. **CTL ramp warning (`> +8.5/week`):** Automatic endurance step-down targets `<= +8.0/week`; flag remaining spikes honestly (especially after recovery weeks or with low initial CTL).
 4. **Unexpected workout substitution:** Check `adjustmentsApplied` for beginner caps, `TSB < -25` deloads, `returning_from_break` easy reintroduction, or `off_season_transition`.
+5. **Limiter handoff from `cycling-performance-analysis`:** Map diagnosed bottlenecks cleanly — sustained climb W/kg (`threshold_development` or `pyramidal`), punch/surges (`vo2max_block` or `race_specific`), 2 h+ durability/base (`granfondo_prep`, `base_building`, or `polarized`), or acute overload (`readinessState: "fatigued"`).

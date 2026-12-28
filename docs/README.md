@@ -1,6 +1,6 @@
 # Documentation Index
 
-Technical, scientific, and governance documentation for the stateless, Apache-2.0 **Vivaldi Cycling MCP** server (`https://mcp.vivaldi-cycling.app/physics/mcp`), its 3 Agent Skills, 10 JSON Schemas, OKF v0.3 knowledge bundle, and multi-platform plugin manifests.
+Technical, scientific, and governance documentation for the stateless, Apache-2.0 **Vivaldi Cycling MCP** server (`https://mcp.vivaldi-cycling.app/physics/mcp`), its 4 Agent Skills, 10 JSON Schemas, OKF v0.3 knowledge bundle, and multi-platform plugin manifests.
 
 ## Technical and Scientific Guides
 
@@ -8,9 +8,9 @@ Technical, scientific, and governance documentation for the stateless, Apache-2.
 | --- | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Engineers and contributors | Endpoints (`/physics/mcp`, `/training/mcp`, `/mcp`), request lifecycle, `src/` module map, runtime limits, and local validation. |
 | [FORMULAS_AND_FRAMEWORKS.md](FORMULAS_AND_FRAMEWORKS.md) | Engineers, coaches, and cyclists | Equations, power-share chart generated from `src/physics.ts`, equipment/surface presets, GPX smoothing, fueling/EAH cap, physiology modes, and training-plan math. |
-| [SCIENCE_AND_REFERENCES.md](SCIENCE_AND_REFERENCES.md) | Sports scientists and reviewers | Atmospheric, altitude, heat, W′, fueling, physiology, and periodization models, sensitivity tables, inquiry matrix, roadmap notes, and 40 verified references. |
+| [SCIENCE_AND_REFERENCES.md](SCIENCE_AND_REFERENCES.md) | Sports scientists and reviewers | Atmospheric, altitude, heat, W′, fueling, physiology, and periodization models, sensitivity tables, inquiry matrix, roadmap notes, and 43 verified references. |
 | [ADR-001-okf-and-standards.md](ADR-001-okf-and-standards.md) | Maintainers and integrators | OKF v0.3 decision, Agent Skills alignment, Phase 2 workout export formats, and TypeScript `5.9.3` hold policy. |
-| [../knowledge/index.md](../knowledge/index.md) | AI agents and reviewers | OKF v0.3 bundle (`okf_version: "0.3"`), 4 concept cards, verified citations, and 5 `Attested Computation` tool contracts. |
+| [../knowledge/index.md](../knowledge/index.md) | AI agents and reviewers | OKF v0.3 bundle (`okf_version: "0.3"`), 5 concept cards, verified citations, and 5 `Attested Computation` tool contracts. |
 
 ## Governance
 

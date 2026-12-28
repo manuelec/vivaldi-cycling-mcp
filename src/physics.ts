@@ -28,6 +28,7 @@ import {
   FTP_TO_CP_FACTOR,
   GRAVITY,
   PHYSICS_BOUNDS,
+  RIDE_CONTEXT_DEFAULT_DRAFT,
   ROAD_SURFACE_CRR,
   SAFETY_DISCLAIMERS,
   SOURCE_URLS,
@@ -41,6 +42,7 @@ import {
   type EquipmentInput,
   type PacingIntent,
   type ResolvedPhysics,
+  type RideContext,
   type RoadSurfaceKey,
   type SafetyDisclaimerPair,
   type SensitivityHint,
@@ -362,6 +364,7 @@ export function solveVelocityFromPower(params: VelocityParams): number {
 export function resolvePhysics(input: {
   environment?: EnvironmentInput;
   equipment?: EquipmentInput;
+  rideContext?: RideContext;
   draftFactor?: number;
   applyAltitudePhysiology?: boolean;
   applyHeatPenalty?: boolean;
@@ -505,20 +508,39 @@ export function resolvePhysics(input: {
     defaultsApplied.push(`equipment.drivetrainEff=${DEFAULT_DRIVETRAIN_EFF}`);
   }
 
-  let draftFactor: number = DRAFT_FACTOR.solo;
+  let rideContext: RideContext = "training";
+  if (input.rideContext !== undefined) {
+    if (
+      typeof input.rideContext !== "string" ||
+      !Object.hasOwn(RIDE_CONTEXT_DEFAULT_DRAFT, input.rideContext)
+    ) {
+      throw new RangeError(`Invalid rideContext '${String(input.rideContext)}'.`);
+    }
+    rideContext = input.rideContext as RideContext;
+  } else {
+    defaultsApplied.push("rideContext=training");
+  }
+
+  let draftFactor: number = RIDE_CONTEXT_DEFAULT_DRAFT[rideContext];
   if (input.draftFactor !== undefined && Number.isFinite(input.draftFactor)) {
     draftFactor = clamp(input.draftFactor, PHYSICS_BOUNDS.draftFactor.min, PHYSICS_BOUNDS.draftFactor.max);
   } else if (input.draftFactor !== undefined) {
     throw new RangeError("draftFactor must be a finite number.");
   } else {
-    defaultsApplied.push(`draftFactor=${DRAFT_FACTOR.solo} (solo)`);
+    const label =
+      rideContext === "training"
+        ? "solo"
+        : rideContext === "granfondo"
+          ? "granfondo pack default"
+          : "race front-group default";
+    defaultsApplied.push(`draftFactor=${draftFactor} (${label})`);
   }
 
   const applyAltitudePhysiology = input.applyAltitudePhysiology ?? true;
   const applyHeatPenalty = input.applyHeatPenalty ?? true;
 
   assumptionsUsed.push(
-    `Physics constants: g=${GRAVITY} m/s², exact sin/cos(atan(grade)), η=${drivetrainEff}, CdA=${cdaM2} m², Crr=${crr}, draft=${draftFactor}, equipment+water=${round2(bikeMassKg + gearMassKg + waterMassKg)} kg.`,
+    `Physics constants: g=${GRAVITY} m/s², exact sin/cos(atan(grade)), η=${drivetrainEff}, CdA=${cdaM2} m², Crr=${crr}, rideContext=${rideContext}, draft=${draftFactor}, equipment+water=${round2(bikeMassKg + gearMassKg + waterMassKg)} kg.`,
   );
   assumptionsUsed.push(
     `Physiological adjustments: altitude decrement ${applyAltitudePhysiology ? "enabled (non-acclimatized ~6.3%/1000 m above 300 m)" : "disabled"}, heat penalty ${applyHeatPenalty ? "enabled (0.5%/°C above 24°C heat index, max -15%)" : "disabled"}.`,
@@ -540,6 +562,7 @@ export function resolvePhysics(input: {
     gearMassKg,
     waterMassKg,
     drivetrainEff,
+    rideContext,
     draftFactor,
     applyAltitudePhysiology,
     applyHeatPenalty,
@@ -977,7 +1000,10 @@ export interface ClimbPacingOutputItem {
   avgGradientPct: number;
   category: string;
   startElevationM: number;
+  endElevationM: number;
   effectiveMidAltitudeM: number;
+  startKm?: number;
+  endKm?: number;
   effectiveCpW: number;
   altitudeFactor: number;
   heatFactor: number;
@@ -987,6 +1013,7 @@ export interface ClimbPacingOutputItem {
   recommendedTargetW: number;
   recommendedTimeSec: number;
   recommendedTimeLabel: string;
+  workKj: number;
   efforts: {
     comfort: EffortTargetResult;
     tempo: EffortTargetResult;
@@ -1005,6 +1032,7 @@ export interface OptimizeClimbPacingInput {
   climbs: ClimbInput[];
   athlete: AthleteInput;
   intent?: PacingIntent;
+  rideContext?: RideContext;
   environment?: EnvironmentInput;
   equipment?: EquipmentInput;
   draftFactor?: number;
@@ -1023,6 +1051,7 @@ export interface OptimizeClimbPacingOutput {
     wkg: number;
   };
   intent: PacingIntent;
+  rideContext: RideContext;
   totalTimeSec: number;
   totalTimeLabel: string;
   totalClimbTimeSec: number;
@@ -1097,6 +1126,16 @@ function formatSigned(value: number): string {
   return value >= 0 ? `+${value}` : String(value);
 }
 
+function describeDraftFactor(draftFactor: number): string {
+  const rounded = round2(draftFactor);
+  if (rounded >= 0.99) return "1.00 (solo)";
+  if (Math.abs(rounded - RIDE_CONTEXT_DEFAULT_DRAFT.granfondo) < 0.015) return `${rounded.toFixed(2)} (granfondo pack)`;
+  if (Math.abs(rounded - DRAFT_FACTOR.two_rider) < 0.015) return `${rounded.toFixed(2)} (two-rider / front group)`;
+  if (Math.abs(rounded - DRAFT_FACTOR.small_group) < 0.015) return `${rounded.toFixed(2)} (small group)`;
+  if (Math.abs(rounded - DRAFT_FACTOR.peloton) < 0.015) return `${rounded.toFixed(2)} (peloton)`;
+  return `${rounded.toFixed(2)} (group draft)`;
+}
+
 function computeSensitivityHints(
   climbs: Array<{
     lengthKm: number;
@@ -1147,7 +1186,7 @@ function computeSensitivityHints(
         timeDeltaSec: delta,
         timeDeltaPct: deltaPct,
         powerDeltaW: 0,
-        message: `Switching from default road bike (hoods) to pro aero road changes climb time by ${formatSigned(delta)}s (${formatSigned(deltaPct)}%).`,
+        message: `Climb-only delta: switching from default road bike (hoods) to pro aero road changes total climb time by ${formatSigned(delta)}s (${formatSigned(deltaPct)}%).`,
       });
     }
   }
@@ -1170,8 +1209,8 @@ function computeSensitivityHints(
         powerDeltaW: 0,
         message:
           delta >= 0
-            ? `Rough tarmac / chipseal increases climb time by +${delta}s (+${deltaPct}%).`
-            : `Rough tarmac / chipseal changes climb time by ${formatSigned(delta)}s (${formatSigned(deltaPct)}%).`,
+            ? `Climb-only delta: rough tarmac / chipseal increases total climb time by +${delta}s (+${deltaPct}%).`
+            : `Climb-only delta: rough tarmac / chipseal changes total climb time by ${formatSigned(delta)}s (${formatSigned(deltaPct)}%).`,
       });
     }
   }
@@ -1193,26 +1232,44 @@ function computeSensitivityHints(
       timeDeltaSec: delta,
       timeDeltaPct: deltaPct,
       powerDeltaW,
-      message: `At 32°C ambient (with heat penalty active), sustainable climb time shifts by ${formatSigned(delta)}s (${formatSigned(powerDeltaW)} W avg).`,
+      message: `Climb-only delta: at 32°C ambient (with heat penalty active), sustainable total climb time shifts by ${formatSigned(delta)}s (${formatSigned(powerDeltaW)} W avg).`,
     });
   }
 
-  if (rawDraft === undefined) {
-    const altTime = sumTime({ ...physics, draftFactor: DRAFT_FACTOR.small_group });
-    const delta = Math.round(altTime - baselineRecomputed);
+  if (physics.draftFactor >= 0.99) {
+    if (rawDraft === undefined) {
+      const altTime = sumTime({ ...physics, draftFactor: DRAFT_FACTOR.small_group });
+      const delta = Math.round(altTime - baselineRecomputed);
+      const deltaPct = round2((delta / baselineRecomputed) * 100);
+      if (Math.abs(delta) >= 3) {
+        hints.push({
+          parameter: "draftFactor",
+          defaultUsed: "1.00 (solo)",
+          alternativeTested: "0.65 (small group)",
+          timeDeltaSec: delta,
+          timeDeltaPct: deltaPct,
+          powerDeltaW: 0,
+          message:
+            delta <= 0
+              ? `Climb-only delta: drafting in a small group (0.65 vs 1.00 solo) saves ${Math.abs(delta)}s (${round2((Math.abs(delta) / baselineRecomputed) * 100)}%) on climbs (flat/valley savings are larger).`
+              : `Climb-only delta: drafting in a small group changes total climb time by ${formatSigned(delta)}s (${formatSigned(deltaPct)}%).`,
+        });
+      }
+    }
+  } else {
+    const soloTime = sumTime({ ...physics, draftFactor: DRAFT_FACTOR.solo });
+    const delta = Math.round(soloTime - baselineRecomputed);
     const deltaPct = round2((delta / baselineRecomputed) * 100);
-    if (Math.abs(delta) >= 3) {
+    if (Math.abs(delta) >= 1) {
+      const activeDesc = describeDraftFactor(physics.draftFactor);
       hints.push({
         parameter: "draftFactor",
-        defaultUsed: "1.00 (solo)",
-        alternativeTested: "0.65 (small group)",
+        defaultUsed: activeDesc,
+        alternativeTested: "1.00 (solo)",
         timeDeltaSec: delta,
         timeDeltaPct: deltaPct,
         powerDeltaW: 0,
-        message:
-          delta <= 0
-            ? `Drafting in a small group saves ${Math.abs(delta)}s (${round2((Math.abs(delta) / baselineRecomputed) * 100)}%) on aerodynamic drag.`
-            : `Drafting in a small group changes climb time by ${formatSigned(delta)}s (${formatSigned(deltaPct)}%).`,
+        message: `Climb-only delta: riding solo (1.00 vs ${activeDesc}) changes total climb time by ${formatSigned(delta)}s (${formatSigned(deltaPct)}%; flat/valley solo penalty is larger).`,
       });
     }
   }
@@ -1325,6 +1382,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
   const physics = resolvePhysics({
     environment: input.environment,
     equipment: input.equipment,
+    rideContext: input.rideContext,
     draftFactor: input.draftFactor,
     applyAltitudePhysiology: input.applyAltitudePhysiology,
     applyHeatPenalty: input.applyHeatPenalty,
@@ -1736,6 +1794,17 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
     const effectiveIntent: PacingIntent =
       intent === "max_effort" && !plan.efforts.max_effort ? "race" : intent;
 
+    const resolvedStartKm =
+      plan.climb.startKm !== undefined ? round2(plan.climb.startKm) : undefined;
+    const resolvedEndKm =
+      plan.climb.endKm !== undefined
+        ? round2(plan.climb.endKm)
+        : resolvedStartKm !== undefined
+          ? round2(resolvedStartKm + plan.climb.rawLengthKm)
+          : undefined;
+    const endElevationM = plan.climb.startElevationM + plan.climb.gainM;
+    const workKj = Math.round((selected.targetPowerW * selected.timeSeconds) / 1000);
+
     return {
       index: idx,
       name: plan.climb.name,
@@ -1744,7 +1813,10 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       avgGradientPct: plan.climb.avgGradientPct,
       category: plan.climb.category,
       startElevationM: plan.climb.startElevationM,
+      endElevationM,
       effectiveMidAltitudeM: plan.midAlt,
+      ...(resolvedStartKm !== undefined ? { startKm: resolvedStartKm } : {}),
+      ...(resolvedEndKm !== undefined ? { endKm: resolvedEndKm } : {}),
       effectiveCpW: plan.effectiveCp,
       altitudeFactor: plan.altFactor,
       heatFactor: plan.heatFactor,
@@ -1754,6 +1826,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       recommendedTargetW: selected.targetPowerW,
       recommendedTimeSec: selected.timeSeconds,
       recommendedTimeLabel: selected.timeLabel,
+      workKj,
       efforts: plan.efforts,
       raceReserve: {
         comfort: consRes.get(idx) ?? { wPrimeStartJ: athlete.wPrimeJ, wPrimeAfterJ: athlete.wPrimeJ, wPrimePctAfter: 100 },
@@ -1888,6 +1961,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       wkg: round2(athlete.wkg),
     },
     intent,
+    rideContext: physics.rideContext,
     totalTimeSec,
     totalTimeLabel: formatClimbTimeLabel(totalTimeSec),
     totalClimbTimeSec,
