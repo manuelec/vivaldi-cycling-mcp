@@ -25,8 +25,8 @@ Your numbers are processed in memory and discarded immediately after every reply
 
 ## What It Includes
 
-- **Climb & route pacing:** Realistic comfort, tempo, race, and max-effort watts and finish times adjusted for altitude, heat, air pressure, wind, road surface, bike setup, and solo vs granfondo vs race riding context.
-- **GPX route analysis:** Detects climbs from a GPX file (up to 2 MB) or compact elevation profile, flags suspicious router switchback cuts or elevation jitter, and passes total ride duration straight into fueling.
+- **Climb & route pacing:** Realistic comfort, tempo, race, and max-effort watts and finish times adjusted for altitude, heat, air pressure, wind, road surface, body-size-scaled bike aero, and `solo_training` / `group_granfondo` / `competitive_race` context.
+- **GPX route analysis:** Detects climbs from a GPX file (up to 2 MB) or compact elevation profile, flags suspicious router switchback cuts or elevation jitter (note: raw web-router GPX tracks often carry DEM jitter or shortcut artifacts compared to clean barometric `.fit` profiles — verify extreme walls against official altimetry), and passes total ride duration straight into fueling.
 - **Ride review & physiology:** Post-ride or `.fit` debriefs against the physics model, A/B ride comparisons, Coggan/Tanaka/Karvonen zones, Critical Power & `W′` curve fitting, FatMax/crossover, NP/TSS/`hrTSS`, and altitude power drop.
 - **Endurance fueling & hydration:** Hourly carbs (`none`, `1:0`, `2:1`, `1:0.8`), sweat-rate estimates, sodium range, split-dose caffeine guidance above `200 mg`, GI risk score, and hyponatremia (EAH) fluid caps.
 - **Realistic training plans:** 1–12 week structured cycling plans honoring weekday time caps, recovery weeks, `>= 48 h` recovery between hard days, and automatic deloads when fatigue runs high.
@@ -72,7 +72,7 @@ In Claude Code, install directly from this repository's marketplace manifest:
 ```mermaid
 flowchart LR
   Clients["AI Clients\nClaude · ChatGPT · Codex\nGemini CLI · Cursor · Antigravity"] --> Worker["Cloudflare Worker\nStreamable HTTP\nMCP 2026-07-28 + 2025-11-25"]
-  Skills["Agent Skills\nskills/*/SKILL.md\nrules/AGENTS.md"] -.-> Clients
+  Skills["Agent Skills\nskills/*/SKILL.md\nrules/vivaldi-cycling.md"] -.-> Clients
   Worker --> P["/physics/mcp (5 tools)\noptimize_climb_pacing\nanalyze_route_gpx\ncalculate_fueling_plan\ncalculate_cycling_physiology\ngenerate_training_plan"]
   Worker --> T["/training/mcp (1 tool)\ngenerate_training_plan"]
 ```
@@ -96,7 +96,7 @@ Generic `mcp.json` snippet:
 ```json
 {
   "mcpServers": {
-    "vivaldi-cycling": {
+    "physics": {
       "type": "streamable-http",
       "url": "https://mcp.vivaldi-cycling.app/physics/mcp"
     }
@@ -112,11 +112,13 @@ Every tool is deterministic, read-only, idempotent, and stateless (`readOnlyHint
 
 | Tool | Endpoint(s) | Main Inputs | Main Outputs | Notes |
 | --- | --- | --- | --- | --- |
-| `optimize_climb_pacing` | `/physics/mcp` | `athlete`, `climbs[]` (or `lengthKm`/`gainM`), `intent`, optional `rideContext` (`training`, `granfondo`, `race`), `totalDistanceKm`, `environment` (ambient `tempC`, `humidityPct`, QFE `barometricPressureHpa`, `windMs`, `windYawDeg`), `equipment`, `draftFactor`, altitude/heat toggles | Top-level `rideContext`, per-climb `efforts` (`comfort`, `tempo`, `race`, `max_effort`), `endElevationM`, `workKj`, optional `startKm`/`endKm`, `raceReserve`, `totalTimeSec`, `totalClimbTimeSec`, optional transit times (`estimatedTotalRouteTimeSec`), climb-only `sensitivityHints`, `defaultsApplied`, `assumptionsUsed` | Pass `estimatedTotalRouteTimeSec / 60` into `calculate_fueling_plan`. DP `max_effort` keeps a `2,000 J` W′ reserve floor. |
-| `analyze_route_gpx` | `/physics/mcp` | `athlete`, **either** `gpxXml` (`<= 2 MB` UTF-8) **or** `elevationProfile[]`, optional `climbPreset`, `intent`, `rideContext` (`training`, `granfondo`, `race`), `environment`, `equipment`, `draftFactor`, toggles, `choToleranceGPerH` | `routeSummary` (with `rideContext`), `climbs` (`startKm`, `endKm`, `endElevationM`, `workKj`), `routeQualityWarnings`, coupled `fuelingEstimate` (`scenario`, `intensityFactor`, `eahSafetyCapMlPerH`), merged defaults, assumptions, and climb-only sensitivity hints | `3 MB` HTTP envelope (`413`); `2 MB` GPX limit (`isError: true`). Blocks DTD/XXE/entities; ignores comments and CDATA. |
+| `optimize_climb_pacing` | `/physics/mcp` | `athlete`, `climbs[]` (or `lengthKm`/`gainM`), `intent`, optional `rideContext` (`solo_training`, `group_granfondo`, `competitive_race`), `totalDistanceKm`, `environment` (ambient `tempC`, `humidityPct`, QFE `barometricPressureHpa`, `windMs`, `windYawDeg`), `equipment`, `draftFactor`, altitude/heat toggles | Top-level `rideContext`, per-climb `efforts` (`comfort`, `tempo`, `race`, `max_effort`), `endElevationM`, `workKj`, optional `startKm`/`endKm`, `raceReserve`, `totalTimeSec`, `totalClimbTimeSec`, optional transit times (`estimatedTotalRouteTimeSec`), climb-only `sensitivityHints`, `defaultsApplied`, `assumptionsUsed` | Pass `estimatedTotalRouteTimeSec / 60` into `calculate_fueling_plan`. DP `max_effort` keeps a `2,000 J` W′ reserve floor. |
+| `analyze_route_gpx` | `/physics/mcp` | `athlete`, **either** `gpxXml` (`<= 2 MB` UTF-8) **or** `elevationProfile[]`, optional `climbPreset`, `intent`, `rideContext` (`solo_training`, `group_granfondo`, `competitive_race`), `environment`, `equipment`, `draftFactor`, toggles, `choToleranceGPerH` | `routeSummary` (with `rideContext`), `climbs` (`startKm`, `endKm`, `endElevationM`, `workKj`), `routeQualityWarnings`, coupled `fuelingEstimate` (`scenario`, `intensityFactor`, `eahSafetyCapMlPerH`), merged defaults, assumptions, and climb-only sensitivity hints | `3 MB` HTTP envelope (`413`); `2 MB` GPX limit (`isError: true`). Blocks DTD/XXE/entities; ignores comments and CDATA. |
 | `calculate_fueling_plan` | `/physics/mcp` | `durationMinutes` (`15-1440`), `weightKg` (`35-160`), `scenario` or `intensityFactor`, `choToleranceGPerH` (`30-120`), weather/altitude, sweat rate/sodium, caffeine options | `choGPerH`, `glucoseFructoseRatio` (`none`, `1:0`, `2:1`, `1:0.8`), `sweatRateLPerH`, `fluidMlPerH`, `eahSafetyCapMlPerH`, `sodiumMgPerH`, `caffeinePlan` (`null` if `"avoid"`), `giDistressRisk`, `scheduleBlocks[]` | Fluids capped at `min(950 mL/h, floor(0.85 × sweat rate))`. Default sweat sodium `900 mg/L` (`400-1,800 mg/L` range). Split-dose caffeine note above `200 mg`. |
 | `calculate_cycling_physiology` | `/physics/mcp` | `mode` (`zones`, `climb_vam`, `cp_wprime`, `substrate_fatmax`, `load_tss`, `altitude_adjustment`) + mode fields | Coggan/Tanaka/Karvonen zones, bidirectional climb time/watts + `heatFactor`, CP/W′ with `r2Power`/`seeWatts`, FatMax/crossover, NP/TSS/`hrTSS` (cap `700`), altitude scaling, `caveats[]` | `climb_vam` matches `optimize_climb_pacing` (`0 s` drift). Flags contradictory HR inputs, `r2Power < 0.7`, and extreme values. |
 | `generate_training_plan` | `/physics/mcp`, `/training/mcp` | `athlete` (`ftpWatts`, `weightKg`, optional `cpWatts`, CTL/ATL, profile, readiness), `goal` (`mesocycleType`, `numWeeks` `1..12`, `mode`), `schedule` (`availableDays[7]`, caps) | Block-exact workouts, weekly zone distribution, projected PMC, `summary.effectiveMesocycle`, `adjustmentsApplied`, 10-invariant `validation` | Honors weekday caps, `>= 48 h` HIT spacing, zero HIT in recovery weeks, `TSB < -25` deload, and EAH-safe hydration notes. |
+
+*(Note: `intent` sets effort intensity — `comfort` = steady endurance ~75–80% CP, `tempo`, `race`, `max_effort` — independently of `rideContext` pack/road dynamics `solo_training` / `group_granfondo` / `competitive_race`; e.g., a steady sportive uses `intent: "tempo"` + `rideContext: "group_granfondo"`.)*
 
 ### Worked Example (`optimize_climb_pacing`)
 
@@ -145,7 +147,7 @@ Key output fields from `optimizeClimbPacing()` in `src/physics.ts`:
 {
   "athleteSummary": { "ftpWatts": 280, "cpWatts": 295, "wPrimeJ": 20000, "weightKg": 70, "totalMassKg": 80.1, "wkg": 4 },
   "intent": "race",
-  "rideContext": "training",
+  "rideContext": "solo_training",
   "totalTimeSec": 6529,
   "totalTimeLabel": "1:48:49",
   "totalClimbTimeSec": 6529,
@@ -193,7 +195,7 @@ Key output fields from `optimizeClimbPacing()` in `src/physics.ts`:
 - `skills/cycling-training-plan/SKILL.md`: athlete intake, exact block fidelity, summary-first weekly schedules, shortfall warnings, and hydration alignment.
 - `skills/cycling-performance-analysis/SKILL.md`: post-ride/post-race review (spoken stats or `.fit`/`.gpx` telemetry vs physics model), A/B ride comparison, Coggan/HR zones, CP/W′ & durability, FatMax, NP/TSS/`hrTSS`, and limiter-to-training routing.
 - `knowledge/index.md`: Open Knowledge Format (**OKF v0.3**) bundle with 5 concept cards, verified citations, and 5 `type: Attested Computation` contracts (`process:vivaldi-mcp-ci`, `machine-confirmed`).
-- `rules/AGENTS.md`: 6-intent cyclist orchestrator, Base/Advanced Progressive Disclosure output contract, coaching voice, and safety boundaries. Maintainer rules live in `CONTRIBUTING.md` instead of a root `AGENTS.md` so plugin installs never leak repo-dev instructions into athlete chats.
+- `rules/vivaldi-cycling.md`: conditional (`trigger: model_decision`) 6-intent cyclist orchestrator, Base/Advanced Progressive Disclosure output contract, coaching voice, and safety boundaries — loads only in cycling conversations (zero idle token overhead elsewhere). Maintainer rules live in `CONTRIBUTING.md` instead of a root `AGENTS.md` so plugin installs never leak repo-dev instructions into athlete chats.
 
 ### How to Collaborate (Issues, Discussions & PRs)
 
@@ -209,7 +211,7 @@ If you spot a physics flaw, want to suggest a better equation, or run into an MC
 This project is released under the **Apache License 2.0** ([LICENSE](LICENSE)) so anyone can inspect the formulas, run their own server, and contribute improvements for free.
 
 - **Attribution is required (Apache-2.0 Section 4):** if you fork, redistribute, or build something with this code, please keep the copyright notice, `LICENSE`, and `NOTICE`. Click **"Cite this repository"** in GitHub's sidebar (powered by [CITATION.cff](CITATION.cff)) or use:
-  > Caddeo, M. (2026). *Vivaldi Cycling MCP* (Version 1.1.0) [Software]. https://github.com/manuelec/vivaldi-cycling-mcp
+  > Caddeo, M. (2026). *Vivaldi Cycling MCP* (Version 1.1.1) [Software]. https://github.com/manuelec/vivaldi-cycling-mcp
 - **Trademark (Apache-2.0 Section 6):** Apache-2.0 does not grant rights to use the **"Vivaldi Cycling"** name or logo to brand derivative products or imply official endorsement.
 - **Hosted service:** `vivaldi-cycling.app` and `mcp.vivaldi-cycling.app` are operated separately from this repository license. Questions about official branding or partnerships: `vivaldi.cycling@gmail.com`.
 

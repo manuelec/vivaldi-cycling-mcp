@@ -1,16 +1,14 @@
 ---
 name: endurance-fueling
 description: >-
-  Use this skill when a cyclist asks what to eat, drink, or how much sodium or
-  caffeine to take on a ride, race, or granfondo, including casual Italian or
-  English phrasing ("quanti gel e borracce mi porto?", "how many carbs per
-  hour?", "cramping/sweating in the heat", "caffeine timing", "stomach issues
-  with 90 g/h"). Calls calculate_fueling_plan with gut-tolerance checks, GI risk,
-  and hyponatremia (EAH) safety caps.
+  Use this skill when a cyclist asks what to eat or drink — carbs, fluids,
+  sodium, caffeine, GI/EAH safety — on a ride or race ("quanti gel e borracce?",
+  "carbs/h", "cramping"). Not for pacing (cycling-race-pacing) or ride reviews
+  (cycling-performance-analysis).
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Endurance Cycling Fueling and Hydration
@@ -41,7 +39,7 @@ Build deterministic nutrition and hydration plans via `calculate_fueling_plan`.
 - **`caffeineSensitivity: "avoid"` always returns `null` (`0 mg`):** Never add caffeine back manually.
 - **`totalDoseMg > 200 mg` requires split-dose caution:** Highlight the tool's split timing note aligned with the `200 mg` single-dose reference.
 - **Never jump untrained riders to `90–120 g/h` on race day:** Recommend gut training and report `giDistressRisk.drivers`.
-- **Cross-checking `analyze_route_gpx` fueling:** `analyze_route_gpx.fuelingEstimate` exposes exact `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` (coupled to `rideContext`: `"training"`, `"granfondo"`, or `"race"`). Pass those matching values into `calculate_fueling_plan` when expanding to full `scheduleBlocks[]` or auditing aggressive cool-weather race intake.
+- **Cross-checking `analyze_route_gpx` fueling:** `analyze_route_gpx.fuelingEstimate` exposes exact `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` (coupled to `rideContext`: `"solo_training"`, `"group_granfondo"`, or `"competitive_race"`). Pass those matching values into `calculate_fueling_plan` when expanding to full `scheduleBlocks[]`.
 
 ## Output Template (Base vs Advanced — Summary-First)
 

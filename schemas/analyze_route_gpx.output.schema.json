@@ -75,9 +75,9 @@
         "rideContext": {
           "type": "string",
           "enum": [
-            "training",
-            "granfondo",
-            "race"
+            "solo_training",
+            "group_granfondo",
+            "competitive_race"
           ]
         },
         "climbsDetected": {

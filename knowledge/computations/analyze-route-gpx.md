@@ -18,9 +18,9 @@ parameters:
   - { name: applyAltitudePhysiology, type: boolean, required: false }
   - { name: applyHeatPenalty, type: boolean, required: false }
   - { name: choToleranceGPerH, type: number, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-26T10:15:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-28T21:30:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-26T10:15:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-28T21:30:00Z" }
 sources:
   - id: skiba-2012
     resource: https://doi.org/10.1249/MSS.0b013e3182517a80
@@ -52,7 +52,7 @@ x-vivaldi-surface: /physics/mcp
 
 Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
 
-Provide **either** `gpxXml` (`<= 2 MB` UTF-8 inside a `3 MB` HTTP JSON-RPC envelope) **or** `elevationProfile` (`distanceKm`, `elevationM` items), never both. Optional `rideContext` (`training` default, `granfondo`, `race`) sets default drafting (`1.00`, `0.82`, `0.75`), continuous grade-binned non-climb power curves with gentle durability drift (`>2 h`), technical descent cornering/speed caps, and 4th-power terrain NP combined with surge VI in quadrature; an explicit `draftFactor` takes precedence over the context default. Returns `routeSummary` (including `rideContext`), `climbs` (each including `endElevationM`, `workKj`, `startKm`, and `endKm`), `routeQualityWarnings` (flagging switchback shortcuts and DEM elevation jitter), `fuelingEstimate` (exposing `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` for exact cross-tool parity with `calculate_fueling_plan`), `assumptionsUsed`, `defaultsApplied`, `sensitivityHints`, `safetyDisclaimer`, `privacyNote`, and `sourceUrl`. Climb pacing uses Skiba W' kinetics[^skiba-2012] and coupled fueling draws on Jeukendrup (2014).[^jeukendrup-2014]
+Provide **either** `gpxXml` (`<= 2 MB` UTF-8 inside a `3 MB` HTTP JSON-RPC envelope) **or** `elevationProfile` (`distanceKm`, `elevationM` items), never both. Optional `rideContext` (`solo_training` default, `group_granfondo`, `competitive_race`) sets default drafting (`1.00`, `0.82`, `0.75` with gradient-relaxed climb drafting from `3.0%` to `6.5%`), continuous grade-binned non-climb power curves with gentle durability drift (`>2 h`), technical descent cornering/speed caps, and 4th-power terrain NP combined with surge VI in quadrature; an explicit `draftFactor` takes precedence and stays unrelaxed, and preset `CdA` scales allometrically by `(weightKg / 70)^0.4` (`[0.85, 1.18]`) when `equipment.cdaM2` is omitted. Returns `routeSummary` (including `rideContext`), `climbs` (each including `endElevationM`, `workKj`, `startKm`, and `endKm`), `routeQualityWarnings` (flagging `>=1.0 km` climbs at `>=15.0%` as genuine extreme paved walls or router switchback cuts, plus DEM elevation jitter), `fuelingEstimate` (exposing `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` for exact cross-tool parity with `calculate_fueling_plan`), `assumptionsUsed`, `defaultsApplied`, `sensitivityHints`, `safetyDisclaimer`, `privacyNote`, and `sourceUrl`. Climb pacing uses Skiba W' kinetics[^skiba-2012] and coupled fueling draws on Jeukendrup (2014).[^jeukendrup-2014]
 
 See [Road Power and Atmosphere](../concepts/road-power-and-atmosphere.md) and [Fueling and EAH Safety](../concepts/fueling-and-eah-safety.md).
 

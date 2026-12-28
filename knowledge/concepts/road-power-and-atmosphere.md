@@ -1,12 +1,12 @@
 ---
 type: Reference
 title: "Road Power and Atmosphere"
-description: "Exact-trigonometry cycling force balance, humid ideal-gas air density at ambient altitude temperature, QFE station pressure, drafting, and Steadman heat proxy."
+description: "Exact-trigonometry cycling force balance, allometric CdA body-mass scaling, gradient-relaxed climb drafting, empirically calibrated rideContext heuristics, humid ideal-gas air density at ambient altitude temperature, QFE station pressure, and Steadman heat proxy."
 tags: [cycling, physics, aerodynamics, atmosphere, heat]
 status: draft
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-26T10:15:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-28T21:30:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-26T10:15:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-28T21:30:00Z" }
 sources:
   - id: alduchov-1996
     resource: https://doi.org/10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2
@@ -22,7 +22,9 @@ sources:
     title: "Ely et al. (2007) - Impact of weather on marathon-running performance (MSSE 39(3):487-493)"
 ---
 
-Vivaldi solves cycling velocity from pedal power using exact slope trigonometry ($\sin(\arctan g)$ and $\cos(\arctan g)$), $g_0 = 9.81\ \text{m/s}^2$, default drivetrain efficiency $\eta = 0.97$, and drafting multipliers applied exclusively to aerodynamic drag.
+Vivaldi solves cycling velocity from pedal power using exact slope trigonometry ($\sin(\arctan g)$ and $\cos(\arctan g)$), $g_0 = 9.81\ \text{m/s}^2$, default drivetrain efficiency $\eta = 0.97$, and aerodynamic drag scaling.
+
+When `equipment.cdaM2` is omitted and rider mass is supplied, preset `CdA` scales allometrically with body surface area via `baseCda * clamp((weightKg / 70)^0.4, 0.85, 1.18)` (reference `70 kg`, preserving `0 s` drift at `70 kg`; explicit `cdaM2` bypasses scaling 100%). Under implicit `rideContext` drafting (`solo_training = 1.00`, `group_granfondo = 0.82`, `competitive_race = 0.75`), climb aerodynamic drafting linearly relaxes to `1.00` (solo) between `3.0%` and `6.5%` grade, mirroring `-1%` to `-5%` descent draft relaxation; explicit `draftFactor` stays unrelaxed. The `group_granfondo` pack preset (`0.82`, `58 → 49 km/h` steep-descent cap) and 7-knot grade-binned non-climb power curves are **empirically calibrated heuristics (small N, pending broader multi-athlete validation)** rather than universal physical constants.
 
 Humid air density treats `tempC` strictly as ambient temperature **at ride altitude** (avoiding sea-level lapse double-cooling). Saturation vapor pressure uses the improved Magnus-Tetens equation[^alduchov-1996] converted to Pascals. Optional `barometricPressureHpa` expects **QFE** (actual station air pressure at ride altitude), not sea-level-reduced QNH; passing QNH at `2,000 m` inflates air density by roughly `27%`.
 

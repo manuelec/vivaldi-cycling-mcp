@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "vivaldi-cycling",
   "displayName": "Vivaldi Cycling",
-  "description": "Your AI cycling coach powered by real physics: pace climbs and GPX routes, review rides and .fit files, plan carbs and hydration, calculate power/HR zones, and build realistic weekly training plans — free, stateless, no login.",
-  "version": "1.1.0",
+  "description": "Real cycling physics in plain language: pace climbs & GPX routes, review rides/.fit files, plan carbs & hydration, find zones, and build weekly plans.",
+  "version": "1.1.1",
   "logo": "assets/icon.svg",
   "suggestedPrompts": [
     "How long will Passo dello Stelvio take at 260 W FTP and 72 kg, and what should I eat and drink on the way?",

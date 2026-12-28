@@ -47,9 +47,9 @@ parameters:
   - { name: avgHr, type: number, required: false }
   - { name: maxHr, type: number, required: false }
   - { name: acclimatized, type: boolean, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-26T10:15:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-28T21:30:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-26T10:15:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-28T21:30:00Z" }
 sources:
   - id: morton-1996
     resource: https://doi.org/10.1080/00140139608964484
@@ -90,9 +90,9 @@ x-vivaldi-surface: /physics/mcp
 
 Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
 
-The input schema is a 6-branch `oneOf` discriminated on `mode`: `zones` (Tanaka HRmax[^tanaka-2001], Coggan 7-zone power, LTHR, Karvonen), `climb_vam` (bidirectional solver with decoupled `waterMassKg` and optional `applyHeatPenalty`/`applyAltitudePhysiology`), `cp_wprime` (power-space 2P hyperbolic and bounded Morton 3P[^morton-1996]; omni-domain `OmPD` is roadmap-only and not implemented in v1.0), `substrate_fatmax` (Jeukendrup & Wallis stoichiometry,[^jeukendrup-wallis-2005] Chenevière SIN curve,[^cheneviere-2009] fed-state shift[^achten-2003]), `load_tss` (canonical 30-sample NP, `MAX_TSS = 700`), and `altitude_adjustment`.[^wehrlin-2006]
+The input schema is a 6-branch `oneOf` discriminated on `mode`: `zones` (Tanaka HRmax[^tanaka-2001], Coggan 7-zone power, LTHR, Karvonen), `climb_vam` (bidirectional solver with allometric body-mass `CdA` scaling `(weightKg / 70)^0.4` when `cdaM2` is omitted, decoupled `waterMassKg`, and optional `applyHeatPenalty`/`applyAltitudePhysiology`), `cp_wprime` (power-space 2P hyperbolic and bounded Morton 3P[^morton-1996]; omni-domain `OmPD` is roadmap-only and not implemented in v1.x), `substrate_fatmax` (Jeukendrup & Wallis stoichiometry,[^jeukendrup-wallis-2005] Chenevière SIN curve,[^cheneviere-2009] fed-state shift[^achten-2003]), `load_tss` (canonical 30-sample NP, `MAX_TSS = 700`), and `altitude_adjustment`.[^wehrlin-2006]
 
-See [W' Balance and Altitude](../concepts/w-prime-and-altitude.md) and [Periodization and PMC](../concepts/periodization-and-pmc.md).
+See [Physiology and Performance Analysis](../concepts/physiology-and-performance-analysis.md), [W' Balance and Altitude](../concepts/w-prime-and-altitude.md), and [Periodization and PMC](../concepts/periodization-and-pmc.md).
 
 [^morton-1996]: Morton (1996), DOI 10.1080/00140139608964484
 [^jeukendrup-wallis-2005]: Jeukendrup & Wallis (2005), DOI 10.1055/s-2004-830512

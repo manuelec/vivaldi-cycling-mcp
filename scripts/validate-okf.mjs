@@ -529,6 +529,7 @@ function checkLinks(relPath, body, knownPaths, errors) {
   for (const [, defTarget] of refDefs) {
     targets.push(defTarget);
   }
+  const resolvedInternal = new Set();
   for (const rawTarget of targets) {
     const res = resolveBundleRelativePath(relPath, rawTarget);
     if (res.external) continue;
@@ -538,7 +539,58 @@ function checkLinks(relPath, body, knownPaths, errors) {
     }
     if (!knownPaths.has(res.resolvedPosix)) {
       errors.push(`[OKF-LINK] ${relPath}: broken relative link '${rawTarget}' (resolved to '${res.resolvedPosix}')`);
+    } else {
+      resolvedInternal.add(res.resolvedPosix);
     }
+  }
+  return resolvedInternal;
+}
+
+function hasComputationHeadingWithFence(body) {
+  const lines = body.split(/\r?\n/);
+  let inComputationSection = false;
+  let openFence = null;
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    if (openFence !== null) {
+      const closeRe = new RegExp(`^${openFence[0]}{${openFence.length},}\\s*$`);
+      if (closeRe.test(trimmed)) {
+        return true;
+      }
+      continue;
+    }
+    const headingMatch = /^#{1,6}\s+(.+?)\s*$/.exec(trimmed);
+    if (headingMatch) {
+      if (inComputationSection) {
+        inComputationSection = false;
+      }
+      if (/^Computation\b/i.test(headingMatch[1])) {
+        inComputationSection = true;
+      }
+      continue;
+    }
+    if (inComputationSection) {
+      const fenceMatch = /^(```+|~~~+)/.exec(trimmed);
+      if (fenceMatch) {
+        openFence = fenceMatch[1][0].repeat(fenceMatch[1].length);
+      }
+    }
+  }
+  return false;
+}
+
+function validateInBundleResourcePath(relPath, fieldLabel, rawPath, knownPaths, errors) {
+  if (typeof rawPath !== "string" || !rawPath.trim()) {
+    errors.push(`[OKF-PATH] ${relPath}: '${fieldLabel}' must be a non-empty path inside knowledge/`);
+    return;
+  }
+  const resolved = resolveBundleRelativePath(relPath, rawPath);
+  if (resolved.external && /^https?:/i.test(rawPath)) {
+    errors.push(`[OKF-PATH] ${relPath}: '${fieldLabel}' points outside knowledge/ bundle (${rawPath})`);
+  } else if (resolved.external || resolved.escapes || !knownPaths.has(resolved.resolvedPosix)) {
+    errors.push(
+      `[OKF-PATH] ${relPath}: '${fieldLabel}' must resolve inside knowledge/ bundle (got '${rawPath}')`,
+    );
   }
 }
 
@@ -590,6 +642,8 @@ export function validateOkfFiles(filesMap) {
   let validatedConcepts = 0;
   let validatedComputations = 0;
   const humanActorsFound = [];
+  const linksByFile = new Map();
+  const cardPaths = [];
 
   if (!filesMap.has("index.md")) {
     errors.push("[OKF-INDEX] knowledge/index.md is required");
@@ -611,14 +665,14 @@ export function validateOkfFiles(filesMap) {
       } catch (err) {
         errors.push(`[OKF-INDEX] index.md: ${err instanceof Error ? err.message : String(err)}`);
       }
-      checkLinks("index.md", rootFm.body, knownPaths, errors);
+      linksByFile.set("index.md", checkLinks("index.md", rootFm.body, knownPaths, errors));
     }
   }
 
   if (filesMap.has("log.md")) {
     const logContent = filesMap.get("log.md");
     checkLogFile("log.md", logContent, errors);
-    checkLinks("log.md", splitFrontmatter(logContent).body, knownPaths, errors);
+    linksByFile.set("log.md", checkLinks("log.md", splitFrontmatter(logContent).body, knownPaths, errors));
   } else {
     errors.push("[OKF-LOG] log.md is required");
   }
@@ -637,9 +691,11 @@ export function validateOkfFiles(filesMap) {
       if (fm.hasFrontmatter) {
         errors.push(`[OKF-INDEX] ${relPath}: subdirectory index.md must NOT contain YAML frontmatter`);
       }
-      checkLinks(relPath, fm.body, knownPaths, errors);
+      linksByFile.set(relPath, checkLinks(relPath, fm.body, knownPaths, errors));
       continue;
     }
+
+    cardPaths.push(relPath);
 
     if (!fm.hasFrontmatter) {
       errors.push(`[OKF] ${relPath}: concept/computation markdown file must include YAML frontmatter with 'type'`);
@@ -700,11 +756,17 @@ export function validateOkfFiles(filesMap) {
     }
 
     if (meta.verified !== undefined) {
-      if (!Array.isArray(meta.verified)) {
-        errors.push(`[OKF] ${relPath}: 'verified' must be an array`);
+      // OKF v0.3 §5.2 & §11.2: accept either a list of { by, at } mappings OR a single bare { by, at } mapping.
+      const verEntries = Array.isArray(meta.verified)
+        ? meta.verified
+        : meta.verified && typeof meta.verified === "object"
+          ? [meta.verified]
+          : null;
+      if (!verEntries) {
+        errors.push(`[OKF] ${relPath}: 'verified' must be an object or array of objects with 'by' and 'at'`);
       } else {
-        for (let i = 0; i < meta.verified.length; i++) {
-          const entry = meta.verified[i];
+        for (let i = 0; i < verEntries.length; i++) {
+          const entry = verEntries[i];
           if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
             errors.push(`[OKF] ${relPath}: verified[${i}] must be an object with 'by' and 'at'`);
             continue;
@@ -755,27 +817,77 @@ export function validateOkfFiles(filesMap) {
           }
         }
       }
-      for (const pathField of ["executor", "attester"]) {
-        if (meta[pathField] === undefined) continue;
-        if (typeof meta[pathField] !== "string" || !meta[pathField].trim()) {
-          errors.push(`[OKF-PATH] ${relPath}: '${pathField}' must be a non-empty path inside knowledge/`);
-          continue;
+      // OKF v0.3 §10.2: executor { resource, receipt? } and attester { resource } must be mappings, not bare strings.
+      if (meta.executor !== undefined) {
+        if (!meta.executor || typeof meta.executor !== "object" || Array.isArray(meta.executor)) {
+          errors.push(`[OKF] ${relPath}: 'executor' must be a mapping object { resource, receipt? } per OKF v0.3 §10.2`);
+        } else {
+          validateInBundleResourcePath(relPath, "executor.resource", meta.executor.resource, knownPaths, errors);
+          if (meta.executor.receipt !== undefined) {
+            if (
+              !Array.isArray(meta.executor.receipt) ||
+              meta.executor.receipt.length === 0 ||
+              meta.executor.receipt.some((r) => typeof r !== "string" || !r.trim())
+            ) {
+              errors.push(`[OKF] ${relPath}: 'executor.receipt' must be a non-empty array of strings`);
+            }
+          }
         }
-        const resolved = resolveBundleRelativePath(relPath, meta[pathField]);
-        if (resolved.external && /^https?:/i.test(meta[pathField])) {
-          errors.push(`[OKF-PATH] ${relPath}: '${pathField}' points outside knowledge/ bundle (${meta[pathField]})`);
-        } else if (!resolved.external && (resolved.escapes || !knownPaths.has(resolved.resolvedPosix))) {
-          errors.push(
-            `[OKF-PATH] ${relPath}: '${pathField}' must resolve inside knowledge/ bundle (got '${meta[pathField]}')`,
-          );
+      }
+      if (meta.attester !== undefined) {
+        if (!meta.attester || typeof meta.attester !== "object" || Array.isArray(meta.attester)) {
+          errors.push(`[OKF] ${relPath}: 'attester' must be a mapping object { resource } per OKF v0.3 §10.2`);
+        } else {
+          validateInBundleResourcePath(relPath, "attester.resource", meta.attester.resource, knownPaths, errors);
         }
+      }
+      // OKF v0.3 §10.3: Attested Computation must supply either frontmatter 'computation' file path OR a '# Computation' fenced code block.
+      if (meta.computation !== undefined) {
+        validateInBundleResourcePath(relPath, "computation", meta.computation, knownPaths, errors);
+      } else if (!hasComputationHeadingWithFence(fm.body)) {
+        errors.push(
+          `[OKF] ${relPath}: Attested Computation requires either frontmatter 'computation' path or a '# Computation' fenced code block (OKF v0.3 §10.3)`,
+        );
       }
     } else {
       validatedConcepts++;
     }
 
     checkSourcesAndFootnotes(relPath, meta, fm.body, errors);
-    checkLinks(relPath, fm.body, knownPaths, errors);
+    linksByFile.set(relPath, checkLinks(relPath, fm.body, knownPaths, errors));
+  }
+
+  // Karpathy Wiki Lint: directory index completeness + zero peer-orphan cards in multi-card bundles
+  const cardSet = new Set(cardPaths);
+  const peerInboundCounts = new Map(cardPaths.map((p) => [p, 0]));
+  for (const cardPath of cardPaths) {
+    const dir = path.posix.dirname(cardPath);
+    if (dir !== ".") {
+      const dirIndex = `${dir}/index.md`;
+      if (knownPaths.has(dirIndex)) {
+        const indexLinks = linksByFile.get(dirIndex);
+        if (!indexLinks || !indexLinks.has(cardPath)) {
+          errors.push(`[OKF-LINT] ${cardPath}: missing index entry in ${dirIndex}`);
+        }
+      }
+    }
+    const outLinks = linksByFile.get(cardPath);
+    if (outLinks) {
+      for (const target of outLinks) {
+        if (target !== cardPath && cardSet.has(target)) {
+          peerInboundCounts.set(target, (peerInboundCounts.get(target) ?? 0) + 1);
+        }
+      }
+    }
+  }
+  if (cardPaths.length >= 2) {
+    for (const cardPath of cardPaths) {
+      if ((peerInboundCounts.get(cardPath) ?? 0) < 1) {
+        errors.push(
+          `[OKF-LINT] ${cardPath}: near-orphan card has 0 inbound links from peer concept/computation cards`,
+        );
+      }
+    }
   }
 
   return {

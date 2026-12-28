@@ -4,6 +4,25 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-28
+
+### Added
+- Automatic allometric body-size `CdA` scaling (`baseCda * clamp((weightKg / 70)^0.4, 0.85, 1.18)`, `ref = 70 kg`, `0 s` drift at `70 kg`, bypassed when explicit `cdaM2` is provided) shared across `optimize_climb_pacing`, `analyze_route_gpx`, `climb_vam`, and `pro_aero_road` sensitivity hints.
+- Gradient-relaxed climb drafting (`3.0% -> 6.5%` linear taper to `1.00` solo) under implicit `rideContext` drafting while honoring explicit `draftFactor` unrelaxed.
+- Factual parameter `description`s across all 12 `calculate_fueling_plan` inputs and all remaining `calculate_cycling_physiology` modes (`cp_wprime`, `substrate_fatmax`, `load_tss`, `altitude_adjustment`), plus clear `intent` vs `rideContext` disambiguation (`comfort` documented as steady endurance ~75–80% CP, not easy winter Z2 recovery).
+- OKF v0.3 §10.2 `executor`/`attester` object mapping checks, single-mapping `verified` support, `# Computation` checks, and Karpathy-style index/inbound-link orphan lint in `scripts/validate-okf.mjs`.
+
+### Changed
+- Renamed `rideContext` enum to collision-free `"solo_training" | "group_granfondo" | "competitive_race"` (default `"solo_training"`) to avoid overlapping `intent: "race"`, and explicitly documented `group_granfondo` and 7-knot grade curves as small-N empirical heuristics.
+- Migrated always-on `rules/AGENTS.md` to conditional `rules/vivaldi-cycling.md` (`trigger: model_decision`), trimmed all 4 `skills/*/SKILL.md` descriptions to `<= 280` chars (enforced `<= 320` chars in tests) for Antigravity context budgets, and trimmed `.antigravity-plugin/plugin.json` description to `150` chars.
+- Aligned MCP server key to `"physics"` across `mcp.json`, `mcp_config.json`, `.claude-plugin/plugin.json`, and `gemini-extension.json` (keeping full plugin tool names `<= 56` chars, well below the 64-char limit).
+- Clarified `routeQualityWarnings` (`>= 1.0 km @ >= 15.0%`) to note both genuine extreme paved walls (e.g., Sormano/Angliru-class) and GPX router switchback shortcuts, and linked `concepts/physiology-and-performance-analysis.md` from `computations/calculate-cycling-physiology.md`.
+
+### Fixed
+- Harmonized `optimize_climb_pacing` inter-climb transitions (`computeInterClimbTransition`) with `analyze_route_gpx` grade-binned power curves and descent speed caps so `comfort` and `race` produce distinct non-climb speeds.
+- Removed double-penalty distortion in `calculate_fueling_plan` `giDistressRisk` for tolerance-capped riders (`min(8, round(excess * 0.3))`), preserving monotonicity and exact §4.4 scenarios; noted that route-coupled CHO changes stem from removing artificial cool-weather modeled-IF suppression rather than real-intake validation.
+- MCP `2026-07-28` compliance: omitted `structuredContent` on `isError: true` responses (`outputSchema` compliance), decoded `=?base64?...?=` `Mcp-Name` sentinels, and rejected `id: null` or non-integer numeric `id` with `-32600`.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

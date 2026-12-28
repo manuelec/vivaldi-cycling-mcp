@@ -80,7 +80,7 @@ export interface McpToolDefinition {
 }
 
 export interface ToolExecutionResult {
-  structuredContent: Record<string, unknown>;
+  structuredContent?: Record<string, unknown>;
   content: Array<{ type: "text"; text: string }>;
   isError: boolean;
 }
@@ -150,13 +150,13 @@ const EQUIPMENT_SCHEMA = {
       type: "string",
       enum: Object.keys(BIKE_PROFILES),
       default: "standard_road_hoods",
-      description: "Bike aerodynamic and weight preset (default standard_road_hoods).",
+      description: "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted).",
     },
     cdaM2: {
       type: "number",
       minimum: PHYSICS_BOUNDS.cdaM2.min,
       maximum: PHYSICS_BOUNDS.cdaM2.max,
-      description: "Optional custom drag area CdA in m² (replaces bikeProfile CdA preset).",
+      description: "Optional custom drag area CdA in m² (replaces bikeProfile CdA preset and bypasses body-mass CdA scaling).",
     },
     roadSurface: {
       type: "string",
@@ -441,14 +441,15 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           type: "string",
           enum: [...PACING_INTENT_ENUM],
           default: "race",
-          description: "Selected pacing intent (default race).",
+          description:
+            "Effort intensity level on climbs and flats: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Independent of rideContext (default race).",
         },
         rideContext: {
           type: "string",
           enum: [...RIDE_CONTEXTS],
-          default: "training",
+          default: "solo_training",
           description:
-            "Riding context setting default aerodynamic drafting when draftFactor is omitted: training (default, solo 1.00), granfondo (mixed pack 0.82), or race (front group 0.75). An explicit draftFactor takes precedence over the context default.",
+            "Riding context setting default aerodynamic drafting (with gradient-relaxed climb drafting from 3.0% to 6.5%) when draftFactor is omitted: solo_training (default, solo 1.00), group_granfondo (mixed pack 0.82), or competitive_race (front group 0.75). Independent of intent; an explicit draftFactor takes precedence and is applied unrelaxed.",
         },
         environment: ENVIRONMENT_SCHEMA,
         equipment: EQUIPMENT_SCHEMA,
@@ -456,7 +457,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           type: "number",
           minimum: PHYSICS_BOUNDS.draftFactor.min,
           maximum: PHYSICS_BOUNDS.draftFactor.max,
-          description: `Optional explicit aerodynamic drafting multiplier (solo=${DRAFT_FACTOR.solo}, granfondo_pack=0.82, two_rider=${DRAFT_FACTOR.two_rider}, small_group=${DRAFT_FACTOR.small_group}, peloton=${DRAFT_FACTOR.peloton}). Omit to use the rideContext default.`,
+          description: `Optional explicit aerodynamic drafting multiplier (solo=${DRAFT_FACTOR.solo}, group_granfondo=0.82, competitive_race/two_rider=${DRAFT_FACTOR.two_rider}, small_group=${DRAFT_FACTOR.small_group}, peloton=${DRAFT_FACTOR.peloton}). Omit to use the rideContext default.`,
         },
         applyAltitudePhysiology: {
           type: "boolean",
@@ -586,14 +587,15 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           type: "string",
           enum: [...PACING_INTENT_ENUM],
           default: "race",
-          description: "Selected pacing intent (default race).",
+          description:
+            "Effort intensity level on climbs and flats: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Independent of rideContext (default race).",
         },
         rideContext: {
           type: "string",
           enum: [...RIDE_CONTEXTS],
-          default: "training",
+          default: "solo_training",
           description:
-            "Riding context governing default drafting, grade-binned non-climb power curve, technical descent cornering/speed caps, and surge variability index: training (default, solo open-road 1.00 draft), granfondo (sportive mixed-pack 0.82 draft), or race (closed-road front-group 0.75 draft). An explicit draftFactor takes precedence over the context default.",
+            "Riding context governing default drafting (with gradient-relaxed climb drafting from 3.0% to 6.5%), grade-binned non-climb power curve, technical descent cornering/speed caps, and surge variability index: solo_training (default, solo open-road 1.00 draft), group_granfondo (sportive mixed-pack 0.82 draft), or competitive_race (closed-road front-group 0.75 draft). Independent of intent; an explicit draftFactor takes precedence and is applied unrelaxed.",
         },
         climbPreset: {
           type: "string",
@@ -607,7 +609,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           type: "number",
           minimum: PHYSICS_BOUNDS.draftFactor.min,
           maximum: PHYSICS_BOUNDS.draftFactor.max,
-          description: "Optional explicit aerodynamic drafting multiplier (1.00 solo, 0.82 granfondo pack, 0.75 two-rider/front group, 0.65 small group, 0.55 peloton). Omit to use the rideContext default.",
+          description: "Optional explicit aerodynamic drafting multiplier (1.00 solo, 0.82 group_granfondo, 0.75 competitive_race/two-rider, 0.65 small group, 0.55 peloton). Omit to use the rideContext default.",
         },
         applyAltitudePhysiology: {
           type: "boolean",
@@ -739,18 +741,81 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       additionalProperties: false,
       required: ["durationMinutes", "weightKg"],
       properties: {
-        durationMinutes: { type: "number", minimum: 15, maximum: 1440 },
-        intensityFactor: { type: "number", minimum: 0.4, maximum: 1.2 },
-        scenario: { type: "string", enum: [...FUELING_SCENARIO_ENUM], default: "gran_fondo" },
-        weightKg: { type: "number", minimum: 35, maximum: 160 },
-        choToleranceGPerH: { type: "number", minimum: 30, maximum: 120 },
-        tempC: { type: "number", minimum: -15, maximum: 45, default: 18 },
-        humidityPct: { type: "number", minimum: 0, maximum: 100, default: 50 },
-        altitudeM: { type: "number", minimum: 0, maximum: 4500, default: 0 },
-        sweatRateLPerH: { type: "number", minimum: 0.25, maximum: 3.0 },
-        sweatSodiumMgPerL: { type: "number", minimum: 300, maximum: 2000, default: 900 },
-        includeCaffeine: { type: "boolean", default: false },
-        caffeineSensitivity: { type: "string", enum: [...CAFFEINE_SENSITIVITY_ENUM], default: "moderate" },
+        durationMinutes: {
+          type: "number",
+          minimum: 15,
+          maximum: 1440,
+          description: "Planned or actual ride duration in minutes (15 to 1440).",
+        },
+        intensityFactor: {
+          type: "number",
+          minimum: 0.4,
+          maximum: 1.2,
+          description: "Optional ride Intensity Factor (NP/FTP, 0.40 to 1.20); derived from scenario when omitted.",
+        },
+        scenario: {
+          type: "string",
+          enum: [...FUELING_SCENARIO_ENUM],
+          default: "gran_fondo",
+          description: "Riding intensity scenario setting default Intensity Factor and carbohydrate multiplier (default gran_fondo).",
+        },
+        weightKg: {
+          type: "number",
+          minimum: 35,
+          maximum: 160,
+          description: "Rider body mass in kilograms (35 to 160).",
+        },
+        choToleranceGPerH: {
+          type: "number",
+          minimum: 30,
+          maximum: 120,
+          description: "Optional declared gut carbohydrate tolerance ceiling in g/h (30 to 120, default 75).",
+        },
+        tempC: {
+          type: "number",
+          minimum: -15,
+          maximum: 45,
+          default: 18,
+          description: "Ambient air temperature in Celsius (-15 to 45, default 18).",
+        },
+        humidityPct: {
+          type: "number",
+          minimum: 0,
+          maximum: 100,
+          default: 50,
+          description: "Relative air humidity in percent (0 to 100, default 50).",
+        },
+        altitudeM: {
+          type: "number",
+          minimum: 0,
+          maximum: 4500,
+          default: 0,
+          description: "Representative ride altitude in meters above sea level (0 to 4500, default 0).",
+        },
+        sweatRateLPerH: {
+          type: "number",
+          minimum: 0.25,
+          maximum: 3.0,
+          description: "Optional measured sweat rate in L/h (0.25 to 3.0; modeled from mass, intensity, and weather when omitted).",
+        },
+        sweatSodiumMgPerL: {
+          type: "number",
+          minimum: 300,
+          maximum: 2000,
+          default: 900,
+          description: "Optional measured sweat sodium concentration in mg/L (300 to 2000, default 900; typical spread 400-1800 mg/L).",
+        },
+        includeCaffeine: {
+          type: "boolean",
+          default: false,
+          description: "Include optional ergogenic caffeine timing and dosing plan within EFSA safety ceilings (default false).",
+        },
+        caffeineSensitivity: {
+          type: "string",
+          enum: [...CAFFEINE_SENSITIVITY_ENUM],
+          default: "moderate",
+          description: "Individual caffeine tolerance tier (low, moderate, high, or avoid for strictly 0 mg / null; default moderate).",
+        },
       },
     },
     outputSchema: {
@@ -898,18 +963,29 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
               type: "array",
               minItems: 2,
               maxItems: 12,
+              description: "2 to 12 maximal time-trial efforts ({ durationSec, watts }) spanning short and long durations.",
               items: {
                 type: "object",
                 additionalProperties: false,
                 required: ["durationSec", "watts"],
                 properties: {
-                  durationSec: { type: "number", minimum: 1, maximum: 14400 },
-                  watts: { type: "number", minimum: 1, maximum: 2500 },
+                  durationSec: { type: "number", minimum: 1, maximum: 14400, description: "Effort duration in seconds (1 to 14400)." },
+                  watts: { type: "number", minimum: 1, maximum: 2500, description: "Mean maximal power for the effort in watts (1 to 2500)." },
                 },
               },
             },
-            model: { type: "string", enum: ["2p", "morton3p"], default: "2p" },
-            weightKg: { type: "number", minimum: 35, maximum: 160 },
+            model: {
+              type: "string",
+              enum: ["2p", "morton3p"],
+              default: "2p",
+              description: "Critical Power curve model: 2p (2-parameter hyperbolic for efforts >= 120 s, default) or morton3p (Morton 3-parameter including short sprints).",
+            },
+            weightKg: {
+              type: "number",
+              minimum: 35,
+              maximum: 160,
+              description: "Optional rider body mass in kilograms to compute W/kg metrics.",
+            },
           },
         },
         {
@@ -917,14 +993,14 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           required: ["mode", "weightKg"],
           properties: {
             mode: { const: "substrate_fatmax" },
-            weightKg: { type: "number", minimum: 35, maximum: 160 },
-            ftpWatts: { type: "number", minimum: 50, maximum: 700 },
-            vo2maxMlKgMin: { type: "number", minimum: 20, maximum: 100 },
-            hrMax: { type: "number", minimum: 100, maximum: 230 },
-            hrRest: { type: "number", minimum: 25, maximum: 120 },
-            profile: { type: "string", enum: [...PROFILE_ENUM], default: "trained" },
-            sex: { type: "string", enum: [...SEX_ENUM] },
-            fedState: { type: "string", enum: ["fasted", "fed"], default: "fasted" },
+            weightKg: { type: "number", minimum: 35, maximum: 160, description: "Rider body mass in kilograms (35 to 160)." },
+            ftpWatts: { type: "number", minimum: 50, maximum: 700, description: "Optional Functional Threshold Power in watts used to estimate VO2max when vo2maxMlKgMin is omitted." },
+            vo2maxMlKgMin: { type: "number", minimum: 20, maximum: 100, description: "Optional laboratory or estimated VO2max in mL/kg/min (20 to 100)." },
+            hrMax: { type: "number", minimum: 100, maximum: 230, description: "Optional maximum heart rate in bpm (100 to 230)." },
+            hrRest: { type: "number", minimum: 25, maximum: 120, description: "Optional resting heart rate in bpm (25 to 120)." },
+            profile: { type: "string", enum: [...PROFILE_ENUM], default: "trained", description: "Endurance training status tier governing peak fat oxidation scaling (low, active, trained default, very_trained)." },
+            sex: { type: "string", enum: [...SEX_ENUM], description: "Optional biological sex adjustment for stoichiometric fat oxidation scaling (male, female, other)." },
+            fedState: { type: "string", enum: ["fasted", "fed"], default: "fasted", description: "Pre-ride nutritional state (fasted default, or fed which shifts peak fat oxidation downward)." },
           },
         },
         {
@@ -932,19 +1008,20 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           required: ["mode", "movingTimeSec", "ftpWatts"],
           properties: {
             mode: { const: "load_tss" },
-            movingTimeSec: { type: "number", minimum: 1, maximum: 86400 },
-            ftpWatts: { type: "number", minimum: 50, maximum: 700 },
-            avgWatts: { type: "number", minimum: 0, maximum: 2000 },
+            movingTimeSec: { type: "number", minimum: 1, maximum: 86400, description: "Total moving ride duration in seconds (1 to 86400)." },
+            ftpWatts: { type: "number", minimum: 50, maximum: 700, description: "Functional Threshold Power in watts (50 to 700)." },
+            avgWatts: { type: "number", minimum: 0, maximum: 2000, description: "Optional average mechanical power in watts (used when 1 Hz wattsSamples are omitted)." },
             wattsSamples: {
               type: "array",
               maxItems: 50000,
+              description: "Optional 1 Hz power stream in watts (up to 50,000 samples) for canonical 30 s rolling Normalized Power and TSS.",
               items: { type: "number", minimum: 0, maximum: 3000 },
             },
-            avgHr: { type: "number", minimum: 30, maximum: 230 },
-            maxHr: { type: "number", minimum: 100, maximum: 230 },
-            hrRest: { type: "number", minimum: 25, maximum: 120 },
-            lthr: { type: "number", minimum: 80, maximum: 220 },
-            sex: { type: "string", enum: [...SEX_ENUM] },
+            avgHr: { type: "number", minimum: 30, maximum: 230, description: "Optional average ride heart rate in bpm for Banister TRIMPexp hrTSS calculation." },
+            maxHr: { type: "number", minimum: 100, maximum: 230, description: "Optional maximum heart rate in bpm for hrTSS reserve calculation." },
+            hrRest: { type: "number", minimum: 25, maximum: 120, description: "Optional resting heart rate in bpm for hrTSS reserve calculation." },
+            lthr: { type: "number", minimum: 80, maximum: 220, description: "Optional lactate threshold heart rate in bpm for hrTSS calibration." },
+            sex: { type: "string", enum: [...SEX_ENUM], description: "Optional biological sex parameter for Banister TRIMPexp exponential weighting (male, female, other)." },
           },
         },
         {
@@ -952,9 +1029,9 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           required: ["mode", "powerWatts", "altitudeM"],
           properties: {
             mode: { const: "altitude_adjustment" },
-            powerWatts: { type: "number", minimum: 1, maximum: 1000 },
-            altitudeM: { type: "number", minimum: 0, maximum: 4500 },
-            acclimatized: { type: "boolean", default: false },
+            powerWatts: { type: "number", minimum: 1, maximum: 1000, description: "Sea-level aerobic power (FTP or CP) in watts (1 to 1000)." },
+            altitudeM: { type: "number", minimum: 0, maximum: 4500, description: "Target ride altitude in meters above sea level (0 to 4500)." },
+            acclimatized: { type: "boolean", default: false, description: "Whether the rider has completed 2-3+ weeks of altitude acclimatization (default false)." },
           },
         },
       ],
@@ -1723,7 +1800,6 @@ function okResult(payload: Record<string, unknown>): ToolExecutionResult {
 
 function errorResult(message: string): ToolExecutionResult {
   return {
-    structuredContent: { error: message },
     content: [{ type: "text", text: JSON.stringify({ error: message }) }],
     isError: true,
   };

@@ -205,6 +205,51 @@ test("OKF validator rejects invalid bundles (negative unit tests)", () => {
         "concepts/item.md": `---\ntype: Concept\ntitle: "Sup"\nstatus: deprecated\nsuperseded_by: ./ghost.md\n---\nBody.\n`,
       },
     },
+    {
+      label: "bare string executor violates OKF v0.3 §10.2",
+      files: {
+        "index.md": baseIndex,
+        "log.md": `## 2026-12-28\nEntry.\n`,
+        "references/exec.mjs": `export default () => ({ ok: true });\n`,
+        "computations/op.md": `---\ntype: Attested Computation\ntitle: "Op"\nruntime: mcp-vivaldi-cycling\nexecutor: ../references/exec.mjs\nparameters:\n  - { name: x, type: number }\n---\n# Computation\n\n\`\`\`json\n{"x":1}\n\`\`\`\n`,
+      },
+    },
+    {
+      label: "bare string attester violates OKF v0.3 §10.2",
+      files: {
+        "index.md": baseIndex,
+        "log.md": `## 2026-12-28\nEntry.\n`,
+        "references/attest.mjs": `export default () => ({ ok: true });\n`,
+        "computations/op.md": `---\ntype: Attested Computation\ntitle: "Op"\nruntime: mcp-vivaldi-cycling\nattester: ../references/attest.mjs\nparameters:\n  - { name: x, type: number }\n---\n# Computation\n\n\`\`\`json\n{"x":1}\n\`\`\`\n`,
+      },
+    },
+    {
+      label: "Attested Computation missing # Computation fence violates OKF v0.3 §10.3",
+      files: {
+        "index.md": baseIndex,
+        "log.md": `## 2026-12-28\nEntry.\n`,
+        "computations/op.md": `---\ntype: Attested Computation\ntitle: "Op"\nruntime: mcp-vivaldi-cycling\nparameters:\n  - { name: x, type: number }\n---\nNo fenced computation block.\n`,
+      },
+    },
+    {
+      label: "card missing from subdirectory index.md violates Karpathy lint",
+      files: {
+        "index.md": baseIndex,
+        "log.md": `## 2026-12-28\nEntry.\n`,
+        "concepts/index.md": `# Concepts\n`,
+        "concepts/item.md": baseConcept,
+      },
+    },
+    {
+      label: "near-orphan card with 0 peer inbound links violates Karpathy lint",
+      files: {
+        "index.md": baseIndex,
+        "log.md": `## 2026-12-28\nEntry.\n`,
+        "concepts/index.md": `# Concepts\n* [A](a.md)\n* [B](b.md)\n`,
+        "concepts/a.md": `---\ntype: Concept\ntitle: "A"\n---\nSee [B](b.md).\n`,
+        "concepts/b.md": `---\ntype: Concept\ntitle: "B"\n---\nNo link back to A.\n`,
+      },
+    },
   ];
 
   for (const tc of cases) {
@@ -221,6 +266,27 @@ test("OKF validator rejects invalid bundles (negative unit tests)", () => {
     ]),
   );
   assert.equal(foldedRes.ok, true, `Expected folded scalar bundle to pass: ${JSON.stringify(foldedRes.errors)}`);
+
+  // Positive check: OKF v0.3 §5.2 bare verified mapping + §10.2 executor/attester objects + §10.3 # Computation + Karpathy cross-links
+  const okf03Res = validateOkfFiles(
+    new Map([
+      ["index.md", baseIndex],
+      ["log.md", `## 2026-12-28\nEntry.\n`],
+      ["references/exec.mjs", `export default () => ({ ok: true });\n`],
+      ["references/attest.mjs", `export default () => ({ ok: true });\n`],
+      ["concepts/index.md", `# Concepts\n* [A](a.md)\n`],
+      ["computations/index.md", `# Computations\n* [Op](op.md)\n`],
+      [
+        "concepts/a.md",
+        `---\ntype: Reference\ntitle: "A"\nstatus: draft\ngenerated: { by: "bot/1", at: "2026-12-28T12:00:00Z" }\nverified: { by: "process:ci", at: "2026-12-28T12:00:00Z" }\n---\nInvoke [Op](../computations/op.md).\n`,
+      ],
+      [
+        "computations/op.md",
+        `---\ntype: Attested Computation\ntitle: "Op"\nruntime: mcp-vivaldi-cycling\nexecutor: { resource: ../references/exec.mjs, receipt: ["sha256"] }\nattester: { resource: ../references/attest.mjs }\nparameters:\n  - { name: x, type: number }\n---\n# Computation\n\n\`\`\`json\n{"x":1}\n\`\`\`\n\nSee [A](../concepts/a.md).\n`,
+      ],
+    ]),
+  );
+  assert.equal(okf03Res.ok, true, `Expected OKF v0.3 §10.2/§5.2 bundle to pass: ${JSON.stringify(okf03Res.errors)}`);
 });
 
 test("all 5 OKF # Computation JSON blocks execute cleanly and satisfy outputSchema", () => {
@@ -311,7 +377,10 @@ test("all 4 AAIF Agent Skills (SKILL.md + references + eval_queries.json) are va
     assert.match(fm.name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     assert.ok(fm.name.length >= 1 && fm.name.length <= 64);
     assert.ok(fm.description.startsWith("Use this skill when"), `skills/${skill} description must be imperative`);
-    assert.ok(fm.description.length <= 1024);
+    assert.ok(
+      fm.description.length <= 320,
+      `skills/${skill} description (${fm.description.length} chars) exceeds 320-char context-budget ceiling`,
+    );
     assert.equal(fm.license, "Apache-2.0");
 
     // References must exist and stay 1 level deep
@@ -426,16 +495,21 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
   assert.ok(readme.includes(`"effectiveCpW": ${stelvio.climbs[0].effectiveCpW}`));
   assert.ok(readme.includes(`"airDensityKgM3": ${stelvio.climbs[0].airDensityKgM3}`));
   assert.ok(readme.includes(`"totalMassKg": ${stelvio.athleteSummary.totalMassKg}`));
+  assert.ok(readme.includes(`"rideContext": "solo_training"`));
 
-  // Root AGENTS.md absent (only rules/AGENTS.md exists) & ADR-001 OKF present / old OCF absent
+  // Root AGENTS.md and legacy always-on rules/AGENTS.md absent; conditional rules/vivaldi-cycling.md present
   assert.equal(fs.existsSync(path.join(APP_ROOT, "AGENTS.md")), false, "Root AGENTS.md must stay absent");
-  assert.equal(fs.existsSync(path.join(APP_ROOT, "rules/AGENTS.md")), true);
-  const rulesAgents = fs.readFileSync(path.join(APP_ROOT, "rules/AGENTS.md"), "utf8");
-  assert.match(rulesAgents, /Base Cyclist Mode/);
-  assert.match(rulesAgents, /Advanced \/ Data-Driven Mode/);
-  assert.match(rulesAgents, /Top-Tube Roadbook/);
-  assert.match(rulesAgents, /rideContext/);
-  assert.match(rulesAgents, /cycling-performance-analysis/);
+  assert.equal(fs.existsSync(path.join(APP_ROOT, "rules/AGENTS.md")), false, "Legacy always-on rules/AGENTS.md must stay absent");
+  assert.equal(fs.existsSync(path.join(APP_ROOT, "rules/vivaldi-cycling.md")), true);
+  const rulesText = fs.readFileSync(path.join(APP_ROOT, "rules/vivaldi-cycling.md"), "utf8");
+  assert.match(rulesText, /^---\r?\ntrigger:\s*model_decision\r?\ndescription:\s*"[^"]+"\r?\n---/);
+  assert.match(rulesText, /Base Cyclist Mode/);
+  assert.match(rulesText, /Advanced \/ Data-Driven Mode/);
+  assert.match(rulesText, /Top-Tube Roadbook/);
+  assert.match(rulesText, /solo_training/);
+  assert.match(rulesText, /group_granfondo/);
+  assert.match(rulesText, /competitive_race/);
+  assert.match(rulesText, /cycling-performance-analysis/);
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-okf-and-standards.md")), true);
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-standards-and-ocf.md")), false);
 

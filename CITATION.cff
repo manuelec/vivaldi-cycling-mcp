@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use Vivaldi Cycling MCP, its formulas, or its skills in software, research, or coaching tools, please cite it using the metadata below."
 title: "Vivaldi Cycling MCP"
-version: 1.1.0
+version: 1.1.1
 date-released: 2026-12-28
 type: software
 license: Apache-2.0

@@ -1,6 +1,6 @@
 # Sports Science and Modeling Reference
 
-- **Version:** `1.1.0`
+- **Version:** `1.1.1`
 - **Scope:** Deterministic cycling calculation modules under `src/` (`optimize_climb_pacing`, `analyze_route_gpx`, `calculate_fueling_plan`, `calculate_cycling_physiology`, `generate_training_plan`).
 - **Reproducibility:** Benchmark comparisons use exact trigonometry, humid-air density, and the equations documented below. Citations include DOIs or PMIDs verified against primary literature databases; books and classic pre-DOI papers omit DOIs.
 
@@ -124,7 +124,7 @@ Two known physiological caveats apply:
 - Skiba et al. (2015) linked $W'$ recovery half-time to intramuscular carnosine content ($r^2 = 0.55$), producing substantial inter-individual variation.
 - Bartram et al. (2018) found that the standard Skiba time constant underpredicts $W'$ recovery speed in elite cyclists (roughly `-112 s` bias on $\tau_{W'}$), making default recovery estimates conservative for high-performance riders.
 
-Between consecutive climbs, `optimize_climb_pacing` solves net-grade transitions with full physics (`0.70 × effectiveCp` on flat/rolling valleys; `0.25 × effectiveCp` on descending gaps, smoothed without a step discontinuity at `-2%`). On GPX routes, `analyze_route_gpx` solves non-climb segments using `rideContext`-calibrated (`training` / `granfondo` / `race`) continuous grade-binned power curves, gentle `> 2 h` durability drift, descent draft relaxation, cornering drag approximations, tapered steep-descent speed caps, and 4th-power terrain NP combined in quadrature with surge VI.
+Between consecutive climbs, `optimize_climb_pacing` and `analyze_route_gpx` share `rideContext`-calibrated (`solo_training` / `group_granfondo` / `competitive_race`) continuous grade-binned non-climb power curves, gentle `> 2 h` durability drift, descent draft relaxation (`-1%` to `-5%`), cornering drag approximations, tapered steep-descent speed caps, and (on GPX routes) 4th-power terrain NP combined in quadrature with surge VI. When `equipment.cdaM2` is omitted, preset `CdA` scales allometrically by `clamp((weightKg / 70)^0.4, 0.85, 1.18)` (`ref = 70 kg`), and implicit `rideContext` climb drafting relaxes linearly to `1.00` solo across `3.0%–6.5%` grade (explicit `draftFactor` stays unrelaxed). The `group_granfondo` preset and 7-knot grade curves are empirically calibrated heuristics (small N, pending broader multi-athlete validation).
 
 ---
 

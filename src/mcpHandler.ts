@@ -32,6 +32,32 @@ import { clipDiagnosticSample } from "./security.ts";
 const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
+const BASE64_SENTINEL_RE = /^=\?base64\?(.*)\?=$/;
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * Decodes an MCP 2026-07-28 `=?base64?...?=` encoded header value (e.g. `Mcp-Name`)
+ * before comparing it against the JSON-RPC body. Returns `{ ok: false }` on malformed base64/UTF-8.
+ */
+export function decodeMcpNameHeader(
+  raw: string | null,
+): { ok: true; value: string | null } | { ok: false } {
+  if (raw === null) return { ok: true, value: null };
+  const match = BASE64_SENTINEL_RE.exec(raw);
+  if (!match) return { ok: true, value: raw };
+  const b64 = match[1];
+  if (!b64 || !/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 !== 0) {
+    return { ok: false };
+  }
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { ok: true, value: UTF8_DECODER.decode(bytes) };
+  } catch {
+    return { ok: false };
+  }
+}
 
 function getSurfaceMetadata(surface: McpSurface): { name: string; instructions: string } {
   if (surface === "physics") {
@@ -140,25 +166,25 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
   const hasId = Object.prototype.hasOwnProperty.call(body, "id") && body.id !== undefined;
   if (
     hasId &&
-    body.id !== null &&
     typeof body.id !== "string" &&
-    (typeof body.id !== "number" || !Number.isFinite(body.id))
+    (typeof body.id !== "number" || !Number.isSafeInteger(body.id))
   ) {
     return {
       status: 400,
       body: rpcError(
         null,
         -32600,
-        "Invalid Request: JSON-RPC 'id' must be a string, finite number, or null.",
+        "Invalid Request: JSON-RPC 'id' must be a string or integer (null and non-integer numbers are not allowed).",
       ),
       meta: { tool: null, era: "unknown", method, isError: true },
     };
   }
-  const id: string | number | null = hasId ? (body.id as string | number | null) : null;
+  const id: string | number | null = hasId ? (body.id as string | number) : null;
   const isNotification = !hasId;
   const headerVersion = headers.get("mcp-protocol-version")?.trim() || null;
   const headerMethod = headers.get("mcp-method")?.trim() || null;
   const headerName = headers.get("mcp-name")?.trim() || null;
+  const decodedHeaderName = decodeMcpNameHeader(headerName);
 
   // Reject clearly unsupported protocol version headers with -32022
   if (headerVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(headerVersion)) {
@@ -207,14 +233,21 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
       };
     }
     if (headerName) {
+      if (!decodedHeaderName.ok) {
+        return {
+          status: 400,
+          body: rpcError(null, -32020, "HeaderMismatch: malformed base64-encoded 'Mcp-Name' header."),
+          meta: { tool: null, era, method, isError: true },
+        };
+      }
       const notifName = typeof params.name === "string" ? params.name : null;
-      if (notifName !== headerName) {
+      if (notifName !== decodedHeaderName.value) {
         return {
           status: 400,
           body: rpcError(
             null,
             -32020,
-            `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(headerName)}') must match notification name ('${clipDiagnosticSample(notifName ?? "")}').`,
+            `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(decodedHeaderName.value ?? "")}') must match notification name ('${clipDiagnosticSample(notifName ?? "")}').`,
           ),
           meta: { tool: null, era, method, isError: true },
         };
@@ -492,13 +525,20 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           meta: { tool: null, era: "2026-07-28", method, isError: true },
         };
       }
-      if (!headerName || headerName !== toolName) {
+      if (!decodedHeaderName.ok) {
+        return {
+          status: 400,
+          body: rpcError(id, -32020, "HeaderMismatch: malformed base64-encoded 'Mcp-Name' header."),
+          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+        };
+      }
+      if (!decodedHeaderName.value || decodedHeaderName.value !== toolName) {
         return {
           status: 400,
           body: rpcError(
             id,
             -32020,
-            `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(headerName ?? "")}') must match tool name ('${clipDiagnosticSample(toolName)}').`,
+            `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(decodedHeaderName.value ?? "")}') must match tool name ('${clipDiagnosticSample(toolName)}').`,
           ),
           meta: { tool: toolName, era: "2026-07-28", method, isError: true },
         };
@@ -521,7 +561,9 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           status: 200,
           body: rpcResult(id, {
             resultType: "complete",
-            structuredContent: res.structuredContent,
+            ...(res.structuredContent !== undefined
+              ? { structuredContent: res.structuredContent }
+              : {}),
             content: res.content,
             isError: res.isError,
             _meta: serverMeta,
@@ -628,7 +670,9 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
       return {
         status: 200,
         body: rpcResult(id, {
-          structuredContent: res.structuredContent,
+          ...(res.structuredContent !== undefined
+            ? { structuredContent: res.structuredContent }
+            : {}),
           content: res.content,
           isError: res.isError,
         }),

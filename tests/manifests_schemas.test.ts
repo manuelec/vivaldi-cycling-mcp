@@ -26,7 +26,7 @@ const REQUIRED_MANIFESTS = [
   "README.md",
   "PRIVACY.md",
   "assets/icon.svg",
-  "rules/AGENTS.md",
+  "rules/vivaldi-cycling.md",
   "skills/cycling-performance-analysis/SKILL.md",
   "skills/cycling-race-pacing/SKILL.md",
   "skills/cycling-training-plan/SKILL.md",
@@ -238,6 +238,14 @@ test("all multi-platform manifests, legal files, icon, rules, and skills exist a
     agPrefixLen + longestToolLen <= 60,
     `Expected Antigravity full tool name <= 60 chars (headroom under 64), got ${agPrefixLen + longestToolLen}`,
   );
+  const rootMcp = readJson("mcp.json") as { mcpServers: Record<string, { url?: string }> };
+  const rootServerKeys = Object.keys(rootMcp.mcpServers);
+  assert.deepEqual(rootServerKeys, ["physics"], "mcp.json must use concise 'physics' server key");
+  const rootPrefixLen = `mcp_${String(agPlugin.name)}_${rootServerKeys[0]}_`.length;
+  assert.ok(
+    rootPrefixLen + longestToolLen <= 60,
+    `Expected mcp.json full tool name <= 60 chars (headroom under 64), got ${rootPrefixLen + longestToolLen}`,
+  );
   assert.ok(fs.existsSync(path.join(APP_ROOT, "CITATION.cff")));
 
   // Validate all other JSON manifests parse cleanly
@@ -336,25 +344,25 @@ test("live runtime outputs of all 5 tools (including caffeine avoid/high, all 6 
       },
     },
     {
-      label: "analyze_route_gpx granfondo context",
+      label: "analyze_route_gpx group_granfondo context",
       tool: "analyze_route_gpx",
       args: {
         gpxXml: makeSyntheticGpx(200, 500),
         athlete: { ftpWatts: 260, weightKg: 72 },
         intent: "tempo",
-        rideContext: "granfondo",
+        rideContext: "group_granfondo",
         climbPreset: "more_climbs",
       },
     },
     {
-      label: "optimize_climb_pacing race context",
+      label: "optimize_climb_pacing competitive_race context",
       tool: "optimize_climb_pacing",
       args: {
         lengthKm: 10,
         gainM: 650,
         athlete: { ftpWatts: 280, weightKg: 72 },
         intent: "race",
-        rideContext: "race",
+        rideContext: "competitive_race",
       },
     },
     {
@@ -476,5 +484,15 @@ test("live runtime outputs of all 5 tools (including caffeine avoid/high, all 6 
     includeCaffeine: true,
     caffeineSensitivity: "avoid",
   });
+  assert.ok(avoidRes.structuredContent);
   assert.equal(avoidRes.structuredContent.caffeinePlan, null);
+
+  // Domain errors (isError: true) omit structuredContent to stay compliant with outputSchema
+  const gpxErrRes = executeToolCall("analyze_route_gpx", {
+    gpxXml: "<gpx><trk></trk></gpx>",
+    athlete: { ftpWatts: 260, weightKg: 70 },
+  });
+  assert.equal(gpxErrRes.isError, true);
+  assert.equal("structuredContent" in gpxErrRes, false);
+  assert.equal(gpxErrRes.structuredContent, undefined);
 });

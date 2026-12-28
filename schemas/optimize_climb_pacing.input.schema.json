@@ -128,17 +128,17 @@
         "max_effort"
       ],
       "default": "race",
-      "description": "Selected pacing intent (default race)."
+      "description": "Effort intensity level on climbs and flats: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Independent of rideContext (default race)."
     },
     "rideContext": {
       "type": "string",
       "enum": [
-        "training",
-        "granfondo",
-        "race"
+        "solo_training",
+        "group_granfondo",
+        "competitive_race"
       ],
-      "default": "training",
-      "description": "Riding context setting default aerodynamic drafting when draftFactor is omitted: training (default, solo 1.00), granfondo (mixed pack 0.82), or race (front group 0.75). An explicit draftFactor takes precedence over the context default."
+      "default": "solo_training",
+      "description": "Riding context setting default aerodynamic drafting (with gradient-relaxed climb drafting from 3.0% to 6.5%) when draftFactor is omitted: solo_training (default, solo 1.00), group_granfondo (mixed pack 0.82), or competitive_race (front group 0.75). Independent of intent; an explicit draftFactor takes precedence and is applied unrelaxed."
     },
     "environment": {
       "type": "object",
@@ -201,13 +201,13 @@
             "gravel_upright"
           ],
           "default": "standard_road_hoods",
-          "description": "Bike aerodynamic and weight preset (default standard_road_hoods)."
+          "description": "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted)."
         },
         "cdaM2": {
           "type": "number",
           "minimum": 0.18,
           "maximum": 0.55,
-          "description": "Optional custom drag area CdA in m² (replaces bikeProfile CdA preset)."
+          "description": "Optional custom drag area CdA in m² (replaces bikeProfile CdA preset and bypasses body-mass CdA scaling)."
         },
         "roadSurface": {
           "type": "string",
@@ -263,7 +263,7 @@
       "type": "number",
       "minimum": 0.4,
       "maximum": 1,
-      "description": "Optional explicit aerodynamic drafting multiplier (solo=1, granfondo_pack=0.82, two_rider=0.75, small_group=0.65, peloton=0.55). Omit to use the rideContext default."
+      "description": "Optional explicit aerodynamic drafting multiplier (solo=1, group_granfondo=0.82, competitive_race/two_rider=0.75, small_group=0.65, peloton=0.55). Omit to use the rideContext default."
     },
     "applyAltitudePhysiology": {
       "type": "boolean",

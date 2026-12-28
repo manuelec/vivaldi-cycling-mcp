@@ -358,12 +358,103 @@ export function solveVelocityFromPower(params: VelocityParams): number {
 }
 
 // ============================================================================
+// SHARED GRADE-BINNED NON-CLIMB POWER, DESCENT PHYSICS & ALLOMETRIC SCALING
+// ============================================================================
+
+export const GRADE_KNOTS = [-7, -5, -3, -1.5, 0, 2, 4.5] as const;
+
+export const NON_CLIMB_POWER_CURVES: Record<RideContext, Record<PacingIntent, readonly number[]>> = {
+  solo_training: {
+    comfort: [0.09, 0.10, 0.22, 0.36, 0.50, 0.61, 0.74],
+    tempo: [0.10, 0.12, 0.26, 0.44, 0.60, 0.70, 0.83],
+    race: [0.12, 0.16, 0.32, 0.52, 0.68, 0.78, 0.90],
+    max_effort: [0.14, 0.18, 0.36, 0.56, 0.74, 0.84, 0.96],
+  },
+  group_granfondo: {
+    comfort: [0.12, 0.14, 0.26, 0.42, 0.53, 0.63, 0.75],
+    tempo: [0.15, 0.18, 0.32, 0.50, 0.63, 0.73, 0.84],
+    race: [0.20, 0.26, 0.42, 0.58, 0.69, 0.79, 0.90],
+    max_effort: [0.24, 0.30, 0.46, 0.63, 0.75, 0.85, 0.95],
+  },
+  competitive_race: {
+    comfort: [0.15, 0.18, 0.32, 0.46, 0.55, 0.65, 0.76],
+    tempo: [0.22, 0.26, 0.40, 0.56, 0.65, 0.75, 0.86],
+    race: [0.34, 0.42, 0.56, 0.68, 0.71, 0.82, 0.93],
+    max_effort: [0.38, 0.46, 0.60, 0.72, 0.77, 0.88, 0.98],
+  },
+};
+
+export const DESCENT_PHYSICS_BY_CONTEXT: Record<
+  RideContext,
+  { cornerDragPerPct: number; maxCapKmh: number; steepCapKmh: number }
+> = {
+  solo_training: { cornerDragPerPct: 0.16, maxCapKmh: 52, steepCapKmh: 43 },
+  group_granfondo: { cornerDragPerPct: 0.09, maxCapKmh: 58, steepCapKmh: 49 },
+  competitive_race: { cornerDragPerPct: 0.06, maxCapKmh: 62, steepCapKmh: 52.5 },
+};
+
+export const SURGE_VI_BASE: Record<RideContext, Record<PacingIntent, number>> = {
+  solo_training: { comfort: 1.02, tempo: 1.03, race: 1.04, max_effort: 1.05 },
+  group_granfondo: { comfort: 1.03, tempo: 1.05, race: 1.07, max_effort: 1.08 },
+  competitive_race: { comfort: 1.04, tempo: 1.06, race: 1.09, max_effort: 1.10 },
+};
+
+export function interpolateGradePowerFactor(
+  gradePct: number,
+  rideContext: RideContext,
+  intent: PacingIntent,
+): number {
+  const curve = NON_CLIMB_POWER_CURVES[rideContext][intent];
+  if (gradePct <= GRADE_KNOTS[0]) return curve[0];
+  const last = GRADE_KNOTS.length - 1;
+  if (gradePct >= GRADE_KNOTS[last]) return curve[last];
+  for (let i = 0; i < last; i++) {
+    const g0 = GRADE_KNOTS[i];
+    const g1 = GRADE_KNOTS[i + 1];
+    if (gradePct <= g1) {
+      const t = (gradePct - g0) / (g1 - g0);
+      return curve[i] + t * (curve[i + 1] - curve[i]);
+    }
+  }
+  return curve[last];
+}
+
+/**
+ * Allometric frontal-area CdA scale relative to a 70 kg reference cyclist:
+ * clamp((weightKg / 70)^0.4, 0.85, 1.18). Exact 1.000 at 70 kg.
+ */
+export function computeAllometricCdaScale(riderWeightKg: number | undefined): number {
+  if (riderWeightKg === undefined || !Number.isFinite(riderWeightKg) || riderWeightKg <= 0) {
+    return 1.0;
+  }
+  return clamp(Math.pow(riderWeightKg / 70, 0.4), 0.85, 1.18);
+}
+
+/**
+ * Gradient-relaxed climb drafting for implicit rideContext defaults:
+ * tapers linearly from draftFactor at <= 3.0% up to 1.00 (solo) at >= 6.5%.
+ * Explicit caller draftFactor is kept unrelaxed.
+ */
+export function computeClimbEffectiveDraftFactor(
+  gradePct: number,
+  draftFactor: number,
+  implicitFromRideContext: boolean,
+): number {
+  if (!implicitFromRideContext || draftFactor >= 0.99 || gradePct <= 3.0) {
+    return draftFactor;
+  }
+  const relax = clamp((gradePct - 3.0) / 3.5, 0, 1);
+  return draftFactor + relax * (1.0 - draftFactor);
+}
+
+// ============================================================================
 // PARAMETER RESOLUTION & TRANSPARENCY
 // ============================================================================
 
 export function resolvePhysics(input: {
   environment?: EnvironmentInput;
   equipment?: EquipmentInput;
+  riderWeightKg?: number;
   rideContext?: RideContext;
   draftFactor?: number;
   applyAltitudePhysiology?: boolean;
@@ -444,15 +535,34 @@ export function resolvePhysics(input: {
       throw new RangeError(`Invalid equipment.bikeProfile '${String(eq.bikeProfile)}'.`);
     }
     bikeProfile = eq.bikeProfile as BikeProfileKey;
-  } else if (eq.cdaM2 === undefined) {
-    defaultsApplied.push(`equipment.bikeProfile=standard_road_hoods (CdA=${BIKE_PROFILES.standard_road_hoods.cdaM2} m²)`);
   }
 
-  let cdaM2: number = BIKE_PROFILES[bikeProfile].cdaM2;
+  const baseProfileCda: number = BIKE_PROFILES[bikeProfile].cdaM2;
+  let cdaWeightScale = 1.0;
+  let cdaM2: number = baseProfileCda;
   if (eq.cdaM2 !== undefined && Number.isFinite(eq.cdaM2)) {
     cdaM2 = clamp(eq.cdaM2, PHYSICS_BOUNDS.cdaM2.min, PHYSICS_BOUNDS.cdaM2.max);
   } else if (eq.cdaM2 !== undefined) {
     throw new RangeError("equipment.cdaM2 must be a finite number.");
+  } else if (
+    input.riderWeightKg !== undefined &&
+    Number.isFinite(input.riderWeightKg) &&
+    input.riderWeightKg > 0
+  ) {
+    cdaWeightScale = computeAllometricCdaScale(input.riderWeightKg);
+    cdaM2 = round3(baseProfileCda * cdaWeightScale);
+  }
+
+  if (eq.bikeProfile === undefined && eq.cdaM2 === undefined) {
+    if (Math.abs(cdaWeightScale - 1.0) > 0.0005 && input.riderWeightKg !== undefined) {
+      defaultsApplied.push(
+        `equipment.bikeProfile=standard_road_hoods (CdA=${cdaM2} m² allometric ×${round3(cdaWeightScale)} for ${round1(input.riderWeightKg)} kg)`,
+      );
+    } else {
+      defaultsApplied.push(
+        `equipment.bikeProfile=standard_road_hoods (CdA=${BIKE_PROFILES.standard_road_hoods.cdaM2} m²)`,
+      );
+    }
   }
 
   let roadSurface: RoadSurfaceKey = "standard_road_tarmac";
@@ -508,7 +618,7 @@ export function resolvePhysics(input: {
     defaultsApplied.push(`equipment.drivetrainEff=${DEFAULT_DRIVETRAIN_EFF}`);
   }
 
-  let rideContext: RideContext = "training";
+  let rideContext: RideContext = "solo_training";
   if (input.rideContext !== undefined) {
     if (
       typeof input.rideContext !== "string" ||
@@ -518,9 +628,10 @@ export function resolvePhysics(input: {
     }
     rideContext = input.rideContext as RideContext;
   } else {
-    defaultsApplied.push("rideContext=training");
+    defaultsApplied.push("rideContext=solo_training");
   }
 
+  const draftFactorImplicit = input.draftFactor === undefined;
   let draftFactor: number = RIDE_CONTEXT_DEFAULT_DRAFT[rideContext];
   if (input.draftFactor !== undefined && Number.isFinite(input.draftFactor)) {
     draftFactor = clamp(input.draftFactor, PHYSICS_BOUNDS.draftFactor.min, PHYSICS_BOUNDS.draftFactor.max);
@@ -528,20 +639,29 @@ export function resolvePhysics(input: {
     throw new RangeError("draftFactor must be a finite number.");
   } else {
     const label =
-      rideContext === "training"
+      rideContext === "solo_training"
         ? "solo"
-        : rideContext === "granfondo"
-          ? "granfondo pack default"
-          : "race front-group default";
+        : rideContext === "group_granfondo"
+          ? "group_granfondo pack default"
+          : "competitive_race front-group default";
     defaultsApplied.push(`draftFactor=${draftFactor} (${label})`);
   }
 
   const applyAltitudePhysiology = input.applyAltitudePhysiology ?? true;
   const applyHeatPenalty = input.applyHeatPenalty ?? true;
 
+  const cdaNote =
+    eq.cdaM2 === undefined && Math.abs(cdaWeightScale - 1.0) > 0.0005 && input.riderWeightKg !== undefined
+      ? ` (allometric ×${round3(cdaWeightScale)} from ${baseProfileCda} m² at ${round1(input.riderWeightKg)} kg, ref 70 kg)`
+      : "";
   assumptionsUsed.push(
-    `Physics constants: g=${GRAVITY} m/s², exact sin/cos(atan(grade)), η=${drivetrainEff}, CdA=${cdaM2} m², Crr=${crr}, rideContext=${rideContext}, draft=${draftFactor}, equipment+water=${round2(bikeMassKg + gearMassKg + waterMassKg)} kg.`,
+    `Physics constants: g=${GRAVITY} m/s², exact sin/cos(atan(grade)), η=${drivetrainEff}, CdA=${cdaM2} m²${cdaNote}, Crr=${crr}, rideContext=${rideContext}, draft=${draftFactor}, equipment+water=${round2(bikeMassKg + gearMassKg + waterMassKg)} kg.`,
   );
+  if (draftFactorImplicit && draftFactor < 0.99) {
+    assumptionsUsed.push(
+      `Implicit rideContext climb drafting (${draftFactor}) relaxes linearly from 3.0% grade to 1.00 (solo) at >=6.5% grade; pass explicit draftFactor to keep drafting constant across all gradients.`,
+    );
+  }
   assumptionsUsed.push(
     `Physiological adjustments: altitude decrement ${applyAltitudePhysiology ? "enabled (non-acclimatized ~6.3%/1000 m above 300 m)" : "disabled"}, heat penalty ${applyHeatPenalty ? "enabled (0.5%/°C above 24°C heat index, max -15%)" : "disabled"}.`,
   );
@@ -556,6 +676,7 @@ export function resolvePhysics(input: {
     windYawDeg,
     bikeProfile,
     cdaM2,
+    cdaWeightScale,
     roadSurface,
     crr,
     bikeMassKg,
@@ -564,6 +685,7 @@ export function resolvePhysics(input: {
     drivetrainEff,
     rideContext,
     draftFactor,
+    draftFactorImplicit,
     applyAltitudePhysiology,
     applyHeatPenalty,
     defaultsApplied,
@@ -687,6 +809,7 @@ export interface DpParams {
   barometricPressureHpa: number | null;
   drivetrainEff: number;
   draftFactor: number;
+  draftFactorImplicit?: boolean;
   /** Explicit altitude override applied uniformly to every segment in DP. */
   altitudeOverrideM: number | null;
   safetyMarginJ?: number;
@@ -767,6 +890,11 @@ export function dpOptimizePartial(
   const velLookupBySeg: Array<Map<number, number>> = [];
   for (let s = 0; s < S; s++) {
     const block = blocks[s];
+    const blockDraft = computeClimbEffectiveDraftFactor(
+      block.gradePct,
+      p.draftFactor,
+      p.draftFactorImplicit ?? false,
+    );
     const lookup = new Map<number, number>();
     for (const pw of allPowers) {
       const v = solveVelocityFromPower({
@@ -781,7 +909,7 @@ export function dpOptimizePartial(
         drivetrainEff: p.drivetrainEff,
         humidityPct: p.humidityPct,
         barometricPressureHpa: p.barometricPressureHpa,
-        draftFactor: p.draftFactor,
+        draftFactor: blockDraft,
       });
       const secPerKm = 1000 / v;
       if (Number.isFinite(secPerKm) && secPerKm < 1e6) {
@@ -909,6 +1037,11 @@ export function computeClimbTimeAtConstantPower(
   );
   const blockDistM = lengthM / blocks;
   const baseElev = climb.startElevationM ?? 0;
+  const effectiveDraft = computeClimbEffectiveDraftFactor(
+    climb.avgGradientPct,
+    physics.draftFactor,
+    physics.draftFactorImplicit,
+  );
 
   let totalSec = 0;
   for (let i = 0; i < blocks; i++) {
@@ -926,7 +1059,7 @@ export function computeClimbTimeAtConstantPower(
       drivetrainEff: physics.drivetrainEff,
       humidityPct: physics.humidityPct,
       barometricPressureHpa: physics.barometricPressureHpa,
-      draftFactor: physics.draftFactor,
+      draftFactor: effectiveDraft,
     });
     totalSec += blockDistM / v;
   }
@@ -1129,7 +1262,7 @@ function formatSigned(value: number): string {
 function describeDraftFactor(draftFactor: number): string {
   const rounded = round2(draftFactor);
   if (rounded >= 0.99) return "1.00 (solo)";
-  if (Math.abs(rounded - RIDE_CONTEXT_DEFAULT_DRAFT.granfondo) < 0.015) return `${rounded.toFixed(2)} (granfondo pack)`;
+  if (Math.abs(rounded - RIDE_CONTEXT_DEFAULT_DRAFT.group_granfondo) < 0.015) return `${rounded.toFixed(2)} (granfondo pack)`;
   if (Math.abs(rounded - DRAFT_FACTOR.two_rider) < 0.015) return `${rounded.toFixed(2)} (two-rider / front group)`;
   if (Math.abs(rounded - DRAFT_FACTOR.small_group) < 0.015) return `${rounded.toFixed(2)} (small group)`;
   if (Math.abs(rounded - DRAFT_FACTOR.peloton) < 0.015) return `${rounded.toFixed(2)} (peloton)`;
@@ -1172,8 +1305,9 @@ function computeSensitivityHints(
 
   if (!rawEq?.bikeProfile && rawEq?.cdaM2 === undefined) {
     const aeroMass = totalMassKg - physics.bikeMassKg + BIKE_PROFILES.pro_aero_road.bikeMassKg;
+    const aeroCda = round3(BIKE_PROFILES.pro_aero_road.cdaM2 * physics.cdaWeightScale);
     const altTime = sumTime(
-      { ...physics, bikeProfile: "pro_aero_road", cdaM2: BIKE_PROFILES.pro_aero_road.cdaM2, bikeMassKg: BIKE_PROFILES.pro_aero_road.bikeMassKg },
+      { ...physics, bikeProfile: "pro_aero_road", cdaM2: aeroCda, bikeMassKg: BIKE_PROFILES.pro_aero_road.bikeMassKg },
       aeroMass,
     );
     const delta = Math.round(altTime - baselineRecomputed);
@@ -1181,8 +1315,8 @@ function computeSensitivityHints(
     if (Math.abs(delta) >= 5) {
       hints.push({
         parameter: "bikeProfile",
-        defaultUsed: "standard_road_hoods (CdA 0.32, 8.0 kg)",
-        alternativeTested: "pro_aero_road (CdA 0.26, 6.8 kg)",
+        defaultUsed: `standard_road_hoods (CdA ${physics.cdaM2}, 8.0 kg)`,
+        alternativeTested: `pro_aero_road (CdA ${aeroCda}, 6.8 kg)`,
         timeDeltaSec: delta,
         timeDeltaPct: deltaPct,
         powerDeltaW: 0,
@@ -1238,7 +1372,11 @@ function computeSensitivityHints(
 
   if (physics.draftFactor >= 0.99) {
     if (rawDraft === undefined) {
-      const altTime = sumTime({ ...physics, draftFactor: DRAFT_FACTOR.small_group });
+      const altTime = sumTime({
+        ...physics,
+        draftFactor: DRAFT_FACTOR.small_group,
+        draftFactorImplicit: false,
+      });
       const delta = Math.round(altTime - baselineRecomputed);
       const deltaPct = round2((delta / baselineRecomputed) * 100);
       if (Math.abs(delta) >= 3) {
@@ -1332,24 +1470,27 @@ function computeInterClimbTransition(params: {
   nextStartElevM: number;
   effectiveCp: number;
   totalMassKg: number;
+  intent: PacingIntent;
   physics: ResolvedPhysics;
 }): { powerW: number; durationSec: number } {
   const gradePct =
     params.gapKm > 0.1
       ? clamp(((params.nextStartElevM - params.prevEndElevM) / (params.gapKm * 1000)) * 100, -8, 2)
       : 0;
-  // Smooth power taper across 0%..-2% into descent coasting/light pedaling (continuous across -2.0%).
-  const powerFactor =
-    gradePct >= 0
-      ? 0.7
-      : gradePct <= -2
-        ? 0.25
-        : 0.25 + ((gradePct + 2) / 2) * (0.7 - 0.25);
-  const powerW = Math.round(params.effectiveCp * powerFactor);
+  const rideContext = params.physics.rideContext;
+  const descCfg = DESCENT_PHYSICS_BY_CONTEXT[rideContext];
+  const powerFactor = interpolateGradePowerFactor(gradePct, rideContext, params.intent);
+  const powerW = Math.max(1, Math.round(params.effectiveCp * powerFactor));
   const midAlt =
     params.physics.altitudeM ?? Math.max(0, 0.5 * (params.prevEndElevM + params.nextStartElevM));
+  const descRelax = gradePct < -1 ? clamp((-gradePct - 1) / 4, 0, 1) : 0;
+  const segDraft = params.physics.draftFactor + descRelax * (1.0 - params.physics.draftFactor);
+  const segCda =
+    gradePct < -2
+      ? params.physics.cdaM2 * (1 + descCfg.cornerDragPerPct * Math.min(10, -gradePct - 2))
+      : params.physics.cdaM2;
   const vMs = solveVelocityFromPower({
-    cdaM2: params.physics.cdaM2,
+    cdaM2: segCda,
     crr: params.physics.crr,
     windMs: params.physics.effectiveHeadwindMs,
     gradePct,
@@ -1360,10 +1501,14 @@ function computeInterClimbTransition(params: {
     drivetrainEff: params.physics.drivetrainEff,
     humidityPct: params.physics.humidityPct,
     barometricPressureHpa: params.physics.barometricPressureHpa,
-    draftFactor: params.physics.draftFactor,
+    draftFactor: segDraft,
   });
-  const maxCorneringKmh = 62;
-  const speedKmh = Math.max(12, Math.min(vMs * 3.6, maxCorneringKmh));
+  let descentCapKmh = descCfg.maxCapKmh;
+  if (gradePct < -4) {
+    const steepFrac = clamp((-gradePct - 4) / 3.5, 0, 1);
+    descentCapKmh = descCfg.maxCapKmh - steepFrac * (descCfg.maxCapKmh - descCfg.steepCapKmh);
+  }
+  const speedKmh = Math.max(12, Math.min(vMs * 3.6, descentCapKmh));
   return {
     powerW,
     durationSec: (params.gapKm / speedKmh) * 3600,
@@ -1382,6 +1527,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
   const physics = resolvePhysics({
     environment: input.environment,
     equipment: input.equipment,
+    riderWeightKg: athlete.weightKg,
     rideContext: input.rideContext,
     draftFactor: input.draftFactor,
     applyAltitudePhysiology: input.applyAltitudePhysiology,
@@ -1483,6 +1629,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
           nextStartElevM: climb.rawStartElevationM,
           effectiveCp,
           totalMassKg,
+          intent,
           physics,
         });
         wBalHeuristic.update(tr.powerW, effectiveCp, tr.durationSec, true);
@@ -1496,6 +1643,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
         nextStartElevM: climb.rawStartElevationM,
         effectiveCp,
         totalMassKg,
+        intent,
         physics,
       });
       wBalHeuristic.update(tr.powerW, effectiveCp, tr.durationSec, true);
@@ -1562,6 +1710,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
           nextStartElevM: climb.rawStartElevationM,
           effectiveCp,
           totalMassKg,
+          intent: "max_effort",
           physics,
         });
         wBalMaxEffort.update(tr.powerW, effectiveCp, tr.durationSec, true);
@@ -1575,6 +1724,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
         nextStartElevM: climb.rawStartElevationM,
         effectiveCp,
         totalMassKg,
+        intent: "max_effort",
         physics,
       });
       wBalMaxEffort.update(tr.powerW, effectiveCp, tr.durationSec, true);
@@ -1597,6 +1747,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       barometricPressureHpa: physics.barometricPressureHpa,
       drivetrainEff: physics.drivetrainEff,
       draftFactor: physics.draftFactor,
+      draftFactorImplicit: physics.draftFactorImplicit,
       altitudeOverrideM: physics.altitudeM,
       minWPrimeJ: DP_MIN_WPRIME_J,
       currentWPrimeJ: wPrimeStartMax,
@@ -1718,6 +1869,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
   const simulateReserves = (
     wattsMap: Map<number, number>,
     durMap: Map<number, number>,
+    simIntent: PacingIntent,
     exactUsedMap?: Map<number, number>,
   ) => {
     const wBal = new WPrimeBalance(athlete.wPrimeJ);
@@ -1735,6 +1887,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
             nextStartElevM: c.rawStartElevationM,
             effectiveCp: plan.effectiveCp,
             totalMassKg,
+            intent: simIntent,
             physics,
           });
           wBal.update(tr.powerW, plan.effectiveCp, tr.durationSec, true);
@@ -1748,6 +1901,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
           nextStartElevM: c.rawStartElevationM,
           effectiveCp: plan.effectiveCp,
           totalMassKg,
+          intent: simIntent,
           physics,
         });
         wBal.update(tr.powerW, plan.effectiveCp, tr.durationSec, true);
@@ -1776,10 +1930,10 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
     maxWattsFilled.set(plan.climb.index, maxW.get(plan.climb.index) ?? raceW.get(plan.climb.index) ?? plan.effectiveCp);
   }
 
-  const consRes = simulateReserves(comfortW, comfortDur);
-  const tempoRes = simulateReserves(tempoW, tempoDur);
-  const raceRes = simulateReserves(raceW, raceDur);
-  const maxRes = simulateReserves(maxWattsFilled, maxDur, maxExactUsedJ);
+  const consRes = simulateReserves(comfortW, comfortDur, "comfort");
+  const tempoRes = simulateReserves(tempoW, tempoDur, "tempo");
+  const raceRes = simulateReserves(raceW, raceDur, "race");
+  const maxRes = simulateReserves(maxWattsFilled, maxDur, "max_effort", maxExactUsedJ);
 
   const climbsOut: ClimbPacingOutputItem[] = climbPlans.map((plan) => {
     const idx = plan.climb.index;
@@ -1879,6 +2033,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
               nextStartElevM: c.rawStartElevationM,
               effectiveCp: plan.effectiveCp,
               totalMassKg,
+              intent,
               physics,
             }).durationSec;
           }
@@ -1893,6 +2048,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
             nextStartElevM: prevEndElev ?? meanBaseElevM,
             effectiveCp: meanEffCp,
             totalMassKg,
+            intent,
             physics,
           }).durationSec;
         }
@@ -1903,6 +2059,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
             nextStartElevM: meanBaseElevM,
             effectiveCp: meanEffCp,
             totalMassKg,
+            intent,
             physics,
           }).durationSec;
         }
@@ -1913,6 +2070,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
           nextStartElevM: meanBaseElevM,
           effectiveCp: meanEffCp,
           totalMassKg,
+          intent,
           physics,
         }).durationSec;
       }
@@ -1926,8 +2084,9 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
         estimatedTotalRouteTimeSec,
         estimatedTotalRouteTimeLabel,
       };
+      const descCfg = DESCENT_PHYSICS_BY_CONTEXT[physics.rideContext];
       physics.assumptionsUsed.push(
-        `totalTimeSec reports climb-only time (${formatClimbTimeLabel(totalClimbTimeSec)}). Remaining non-climb distance (${estimatedNonClimbDistanceKm} km) estimated using conservative flat/transition physics (70% effective CP, smooth descent taper to 25% CP capped at 62 km/h) giving estimatedTotalRouteTimeSec=${estimatedTotalRouteTimeSec} (${estimatedTotalRouteTimeLabel}).`,
+        `totalTimeSec reports climb-only time (${formatClimbTimeLabel(totalClimbTimeSec)}). Remaining non-climb distance (${estimatedNonClimbDistanceKm} km) estimated using rideContext='${physics.rideContext}' / intent='${intent}' grade-binned transition physics (tapered descent cap ${descCfg.maxCapKmh}->${descCfg.steepCapKmh} km/h) giving estimatedTotalRouteTimeSec=${estimatedTotalRouteTimeSec} (${estimatedTotalRouteTimeLabel}).`,
       );
     } else if (input.totalDistanceKm < sumClimbDistKm - 0.5) {
       physics.assumptionsUsed.push(

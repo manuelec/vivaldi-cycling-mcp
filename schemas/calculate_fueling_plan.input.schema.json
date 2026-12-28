@@ -10,12 +10,14 @@
     "durationMinutes": {
       "type": "number",
       "minimum": 15,
-      "maximum": 1440
+      "maximum": 1440,
+      "description": "Planned or actual ride duration in minutes (15 to 1440)."
     },
     "intensityFactor": {
       "type": "number",
       "minimum": 0.4,
-      "maximum": 1.2
+      "maximum": 1.2,
+      "description": "Optional ride Intensity Factor (NP/FTP, 0.40 to 1.20); derived from scenario when omitted."
     },
     "scenario": {
       "type": "string",
@@ -26,50 +28,59 @@
         "gran_fondo",
         "race"
       ],
-      "default": "gran_fondo"
+      "default": "gran_fondo",
+      "description": "Riding intensity scenario setting default Intensity Factor and carbohydrate multiplier (default gran_fondo)."
     },
     "weightKg": {
       "type": "number",
       "minimum": 35,
-      "maximum": 160
+      "maximum": 160,
+      "description": "Rider body mass in kilograms (35 to 160)."
     },
     "choToleranceGPerH": {
       "type": "number",
       "minimum": 30,
-      "maximum": 120
+      "maximum": 120,
+      "description": "Optional declared gut carbohydrate tolerance ceiling in g/h (30 to 120, default 75)."
     },
     "tempC": {
       "type": "number",
       "minimum": -15,
       "maximum": 45,
-      "default": 18
+      "default": 18,
+      "description": "Ambient air temperature in Celsius (-15 to 45, default 18)."
     },
     "humidityPct": {
       "type": "number",
       "minimum": 0,
       "maximum": 100,
-      "default": 50
+      "default": 50,
+      "description": "Relative air humidity in percent (0 to 100, default 50)."
     },
     "altitudeM": {
       "type": "number",
       "minimum": 0,
       "maximum": 4500,
-      "default": 0
+      "default": 0,
+      "description": "Representative ride altitude in meters above sea level (0 to 4500, default 0)."
     },
     "sweatRateLPerH": {
       "type": "number",
       "minimum": 0.25,
-      "maximum": 3
+      "maximum": 3,
+      "description": "Optional measured sweat rate in L/h (0.25 to 3.0; modeled from mass, intensity, and weather when omitted)."
     },
     "sweatSodiumMgPerL": {
       "type": "number",
       "minimum": 300,
       "maximum": 2000,
-      "default": 900
+      "default": 900,
+      "description": "Optional measured sweat sodium concentration in mg/L (300 to 2000, default 900; typical spread 400-1800 mg/L)."
     },
     "includeCaffeine": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "Include optional ergogenic caffeine timing and dosing plan within EFSA safety ceilings (default false)."
     },
     "caffeineSensitivity": {
       "type": "string",
@@ -79,7 +90,8 @@
         "high",
         "avoid"
       ],
-      "default": "moderate"
+      "default": "moderate",
+      "description": "Individual caffeine tolerance tier (low, moderate, high, or avoid for strictly 0 mg / null; default moderate)."
     }
   }
 }

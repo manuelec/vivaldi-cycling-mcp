@@ -64,7 +64,7 @@ test("DR-1: Cloudflare Worker entrypoint, verification routes, /health, icon, an
     catalog?: unknown;
   };
   assert.equal(health.status, "ok");
-  assert.equal(health.version, "1.1.0");
+  assert.equal(health.version, "1.1.1");
   assert.equal(health.version, SERVER_VERSION);
   assert.equal(health.primaryLaunchEndpoint, "/physics/mcp");
   assert.deepEqual(health.endpoints, {

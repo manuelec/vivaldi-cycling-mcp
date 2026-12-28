@@ -330,6 +330,7 @@ function calcClimbVam(input: Extract<PhysiologyInput, { mode: "climb_vam" }>): P
       crr: input.crr,
       drivetrainEff: input.drivetrainEff,
     },
+    riderWeightKg: input.weightKg,
     draftFactor: input.draftFactor,
     applyAltitudePhysiology: input.applyAltitudePhysiology ?? true,
     applyHeatPenalty: input.applyHeatPenalty ?? true,

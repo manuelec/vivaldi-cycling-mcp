@@ -237,6 +237,7 @@
           "type": "array",
           "minItems": 2,
           "maxItems": 12,
+          "description": "2 to 12 maximal time-trial efforts ({ durationSec, watts }) spanning short and long durations.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -248,12 +249,14 @@
               "durationSec": {
                 "type": "number",
                 "minimum": 1,
-                "maximum": 14400
+                "maximum": 14400,
+                "description": "Effort duration in seconds (1 to 14400)."
               },
               "watts": {
                 "type": "number",
                 "minimum": 1,
-                "maximum": 2500
+                "maximum": 2500,
+                "description": "Mean maximal power for the effort in watts (1 to 2500)."
               }
             }
           }
@@ -264,12 +267,14 @@
             "2p",
             "morton3p"
           ],
-          "default": "2p"
+          "default": "2p",
+          "description": "Critical Power curve model: 2p (2-parameter hyperbolic for efforts >= 120 s, default) or morton3p (Morton 3-parameter including short sprints)."
         },
         "weightKg": {
           "type": "number",
           "minimum": 35,
-          "maximum": 160
+          "maximum": 160,
+          "description": "Optional rider body mass in kilograms to compute W/kg metrics."
         }
       }
     },
@@ -286,27 +291,32 @@
         "weightKg": {
           "type": "number",
           "minimum": 35,
-          "maximum": 160
+          "maximum": 160,
+          "description": "Rider body mass in kilograms (35 to 160)."
         },
         "ftpWatts": {
           "type": "number",
           "minimum": 50,
-          "maximum": 700
+          "maximum": 700,
+          "description": "Optional Functional Threshold Power in watts used to estimate VO2max when vo2maxMlKgMin is omitted."
         },
         "vo2maxMlKgMin": {
           "type": "number",
           "minimum": 20,
-          "maximum": 100
+          "maximum": 100,
+          "description": "Optional laboratory or estimated VO2max in mL/kg/min (20 to 100)."
         },
         "hrMax": {
           "type": "number",
           "minimum": 100,
-          "maximum": 230
+          "maximum": 230,
+          "description": "Optional maximum heart rate in bpm (100 to 230)."
         },
         "hrRest": {
           "type": "number",
           "minimum": 25,
-          "maximum": 120
+          "maximum": 120,
+          "description": "Optional resting heart rate in bpm (25 to 120)."
         },
         "profile": {
           "type": "string",
@@ -316,7 +326,8 @@
             "trained",
             "very_trained"
           ],
-          "default": "trained"
+          "default": "trained",
+          "description": "Endurance training status tier governing peak fat oxidation scaling (low, active, trained default, very_trained)."
         },
         "sex": {
           "type": "string",
@@ -324,7 +335,8 @@
             "male",
             "female",
             "other"
-          ]
+          ],
+          "description": "Optional biological sex adjustment for stoichiometric fat oxidation scaling (male, female, other)."
         },
         "fedState": {
           "type": "string",
@@ -332,7 +344,8 @@
             "fasted",
             "fed"
           ],
-          "default": "fasted"
+          "default": "fasted",
+          "description": "Pre-ride nutritional state (fasted default, or fed which shifts peak fat oxidation downward)."
         }
       }
     },
@@ -350,21 +363,25 @@
         "movingTimeSec": {
           "type": "number",
           "minimum": 1,
-          "maximum": 86400
+          "maximum": 86400,
+          "description": "Total moving ride duration in seconds (1 to 86400)."
         },
         "ftpWatts": {
           "type": "number",
           "minimum": 50,
-          "maximum": 700
+          "maximum": 700,
+          "description": "Functional Threshold Power in watts (50 to 700)."
         },
         "avgWatts": {
           "type": "number",
           "minimum": 0,
-          "maximum": 2000
+          "maximum": 2000,
+          "description": "Optional average mechanical power in watts (used when 1 Hz wattsSamples are omitted)."
         },
         "wattsSamples": {
           "type": "array",
           "maxItems": 50000,
+          "description": "Optional 1 Hz power stream in watts (up to 50,000 samples) for canonical 30 s rolling Normalized Power and TSS.",
           "items": {
             "type": "number",
             "minimum": 0,
@@ -374,22 +391,26 @@
         "avgHr": {
           "type": "number",
           "minimum": 30,
-          "maximum": 230
+          "maximum": 230,
+          "description": "Optional average ride heart rate in bpm for Banister TRIMPexp hrTSS calculation."
         },
         "maxHr": {
           "type": "number",
           "minimum": 100,
-          "maximum": 230
+          "maximum": 230,
+          "description": "Optional maximum heart rate in bpm for hrTSS reserve calculation."
         },
         "hrRest": {
           "type": "number",
           "minimum": 25,
-          "maximum": 120
+          "maximum": 120,
+          "description": "Optional resting heart rate in bpm for hrTSS reserve calculation."
         },
         "lthr": {
           "type": "number",
           "minimum": 80,
-          "maximum": 220
+          "maximum": 220,
+          "description": "Optional lactate threshold heart rate in bpm for hrTSS calibration."
         },
         "sex": {
           "type": "string",
@@ -397,7 +418,8 @@
             "male",
             "female",
             "other"
-          ]
+          ],
+          "description": "Optional biological sex parameter for Banister TRIMPexp exponential weighting (male, female, other)."
         }
       }
     },
@@ -415,16 +437,19 @@
         "powerWatts": {
           "type": "number",
           "minimum": 1,
-          "maximum": 1000
+          "maximum": 1000,
+          "description": "Sea-level aerobic power (FTP or CP) in watts (1 to 1000)."
         },
         "altitudeM": {
           "type": "number",
           "minimum": 0,
-          "maximum": 4500
+          "maximum": 4500,
+          "description": "Target ride altitude in meters above sea level (0 to 4500)."
         },
         "acclimatized": {
           "type": "boolean",
-          "default": false
+          "default": false,
+          "description": "Whether the rider has completed 2-3+ weeks of altitude acclimatization (default false)."
         }
       }
     }

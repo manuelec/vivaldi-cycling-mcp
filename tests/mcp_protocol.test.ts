@@ -44,7 +44,7 @@ test("MCP 2026-07-28 server/discover, deterministic tools/list, dual tools/call,
   assert.equal(discover.result.resultType, "complete");
   assert.equal(discover.result.cacheScope, "public");
   assert.equal(typeof discover.result.ttlMs, "number");
-  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.0");
+  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.1");
   assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, SERVER_VERSION);
   assert.deepEqual(discover.result.supportedVersions, [MCP_PROTOCOL_MODERN, MCP_PROTOCOL_LEGACY]);
 
@@ -208,12 +208,12 @@ test("MCP 2026-07-28 error codes (-32020, -32022, -32600, -32602), legacy discov
   assert.equal(badNotif.status, 400);
   assert.equal(((await badNotif.json()) as { error: { code: number } }).error.code, -32020);
 
-  // L7: invalid JSON-RPC id types (boolean, object, array) -> 400 / -32600
-  for (const badId of [true, false, {}, []]) {
+  // L7 + v1.1.1: invalid JSON-RPC id types (null, non-integer float, boolean, object, array) -> 400 / -32600
+  for (const badId of [null, 1.5, -0.25, true, false, {}, []]) {
     const res = await handleRequest(
       makePost({ jsonrpc: "2.0", id: badId, method: "tools/list" }),
     );
-    assert.equal(res.status, 400);
+    assert.equal(res.status, 400, `id=${JSON.stringify(badId)} must return 400`);
     assert.equal(((await res.json()) as { error: { code: number } }).error.code, -32600);
   }
 
@@ -294,7 +294,7 @@ test("MCP 2025-11-25 legacy era omits resultType, ttlMs, and cacheScope", async 
     result: { protocolVersion: string; serverInfo: { version: string } };
   };
   assert.equal(init.result.protocolVersion, MCP_PROTOCOL_LEGACY);
-  assert.equal(init.result.serverInfo.version, "1.1.0");
+  assert.equal(init.result.serverInfo.version, "1.1.1");
   assert.equal("resultType" in init.result, false);
 
   const notifRes = await handleRequest(
@@ -612,5 +612,126 @@ test("HTTP HEAD returns 200 with identical headers and Content-Length on /icons/
   );
   assert.equal(calHead.status, 404, "HEAD on removed calendar route must return 404");
   assert.equal((await calHead.arrayBuffer()).byteLength, 0);
+});
+
+test("v1.1.1 MCP 2026-07-28 compliance: isError omits structuredContent, Mcp-Name base64 sentinel decoding, and RL_GPX pre-parse", async () => {
+  const badGpxArgs = { gpxXml: "<gpx><trk></trk></gpx>", athlete: { ftpWatts: 260, weightKg: 70 } };
+
+  // 1. isError: true omits structuredContent in both 2026-07-28 and 2025-11-25
+  const errModern = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 201,
+        method: "tools/call",
+        params: { name: "analyze_route_gpx", arguments: badGpxArgs, _meta: MODERN_META },
+      },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "analyze_route_gpx",
+      },
+    ),
+  );
+  assert.equal(errModern.status, 200);
+  const errModernJson = (await errModern.json()) as { result: Record<string, unknown> };
+  assert.equal(errModernJson.result.isError, true);
+  assert.equal("structuredContent" in errModernJson.result, false);
+
+  const errLegacy = await handleRequest(
+    makePost({
+      jsonrpc: "2.0",
+      id: 202,
+      method: "tools/call",
+      params: { name: "analyze_route_gpx", arguments: badGpxArgs },
+    }),
+  );
+  assert.equal(errLegacy.status, 200);
+  const errLegacyJson = (await errLegacy.json()) as { result: Record<string, unknown> };
+  assert.equal(errLegacyJson.result.isError, true);
+  assert.equal("structuredContent" in errLegacyJson.result, false);
+
+  // 2. Valid =?base64?...?= sentinel on Mcp-Name succeeds for calculate_fueling_plan
+  const b64Fuel = `=?base64?${Buffer.from("calculate_fueling_plan", "utf8").toString("base64")}?=`;
+  const b64Ok = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 203,
+        method: "tools/call",
+        params: {
+          name: "calculate_fueling_plan",
+          arguments: { durationMinutes: 120, weightKg: 70 },
+          _meta: MODERN_META,
+        },
+      },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": b64Fuel,
+      },
+    ),
+  );
+  assert.equal(b64Ok.status, 200);
+  assert.equal(((await b64Ok.json()) as { result: { isError: boolean } }).result.isError, false);
+
+  // 3. Valid base64 Mcp-Name for analyze_route_gpx still hits RL_GPX pre-parse
+  const b64Gpx = `=?base64?${Buffer.from("analyze_route_gpx", "utf8").toString("base64")}?=`;
+  let gpxBucketHit = false;
+  const b64Rl = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 204,
+        method: "tools/call",
+        params: { name: "analyze_route_gpx", arguments: badGpxArgs, _meta: MODERN_META },
+      },
+      {
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": b64Gpx,
+        "cf-connecting-ip": "198.51.100.88",
+      },
+    ),
+    {
+      RL_GPX: {
+        async limit() {
+          gpxBucketHit = true;
+          return { success: false };
+        },
+      },
+    },
+  );
+  assert.equal(gpxBucketHit, true, "Base64-encoded Mcp-Name for analyze_route_gpx must hit RL_GPX pre-parse");
+  assert.equal(b64Rl.status, 429);
+
+  // 4. Malformed base64 / invalid UTF-8 / mismatched base64 Mcp-Name -> 400 / -32020
+  for (const badHeader of [
+    "=?base64?!!!invalid!!!?=",
+    "=?base64?/w==?=",
+    `=?base64?${Buffer.from("optimize_climb_pacing", "utf8").toString("base64")}?=`,
+  ]) {
+    const res = await handleRequest(
+      makePost(
+        {
+          jsonrpc: "2.0",
+          id: 205,
+          method: "tools/call",
+          params: {
+            name: "calculate_fueling_plan",
+            arguments: { durationMinutes: 120, weightKg: 70 },
+            _meta: MODERN_META,
+          },
+        },
+        {
+          "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+          "Mcp-Method": "tools/call",
+          "Mcp-Name": badHeader,
+        },
+      ),
+    );
+    assert.equal(res.status, 400, `Expected 400 for Mcp-Name=${badHeader}`);
+    assert.equal(((await res.json()) as { error: { code: number } }).error.code, -32020);
+  }
 });
 

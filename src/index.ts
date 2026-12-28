@@ -26,7 +26,7 @@ import {
   SOURCE_URLS,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "./types.ts";
-import { handleMcpJsonRpc } from "./mcpHandler.ts";
+import { decodeMcpNameHeader, handleMcpJsonRpc } from "./mcpHandler.ts";
 import type { McpSurface } from "./tools.ts";
 import {
   buildSecurityHeaders,
@@ -422,7 +422,9 @@ export async function handleRequest(
     const ipHash = await hashClientIp(extractClientIp(request), Date.now(), env.RATE_LIMIT_SALT);
     const headerVersion = request.headers.get("mcp-protocol-version")?.trim() ?? "";
     const headerMethod = request.headers.get("mcp-method")?.trim() ?? "";
-    const headerToolName = request.headers.get("mcp-name")?.trim() ?? "";
+    const rawHeaderToolName = request.headers.get("mcp-name")?.trim() || null;
+    const decodedToolName = decodeMcpNameHeader(rawHeaderToolName);
+    const headerToolName = decodedToolName.ok ? (decodedToolName.value ?? "") : "";
     const preDetectedGpx =
       headerVersion === MCP_PROTOCOL_MODERN &&
       headerMethod === "tools/call" &&

@@ -20,7 +20,7 @@ This ADR covers the standalone, deterministic 5-tool engine in `manuelec/vivaldi
 
 Because OKF requires zero SDK, zero schema registry, and zero runtime backend, it integrates cleanly with a zero-dependency Cloudflare Worker repository:
 
-- **Coexistence (§3.2):** Non-reserved Markdown files without frontmatter or `type` (`README.md`, `CONTRIBUTING.md`, `docs/*.md`, `rules/AGENTS.md`, `SKILL.md`) are skipped gracefully by OKF consumers. Isolating the bundle at `knowledge/` keeps bundle-root path resolution (`/`-prefixed paths) clean.
+- **Coexistence (§3.2):** Non-reserved Markdown files without frontmatter or `type` (`README.md`, `CONTRIBUTING.md`, `docs/*.md`, `rules/vivaldi-cycling.md`, `SKILL.md`) are skipped gracefully by OKF consumers. Isolating the bundle at `knowledge/` keeps bundle-root path resolution (`/`-prefixed paths) clean. Note: plugin coaching guidelines live in conditional `rules/vivaldi-cycling.md` (`trigger: model_decision`) rather than always-on `rules/AGENTS.md` so non-cycling chats pay zero idle context overhead (root `AGENTS.md` remains absent).
 - **Root and reserved files (§3.1, §8, §9):** Only `knowledge/index.md` carries bundle frontmatter (`okf_version: "0.3"`, `title`, `description`, `license: Apache-2.0`). Subdirectory `index.md` files and `knowledge/log.md` (`## YYYY-MM-DD`, newest first) carry no frontmatter.
 - **v0.3 relative paths (§6, §13.1):** Paths without a leading `/` resolve relative to the file's own directory (matching GitHub Markdown); leading `/` resolves from `knowledge/`.
 - **Honest trust and provenance (§5.1-§5.3, §7):** Peer-reviewed citations live in `sources[]` linked via `[^id]` footnotes (no body `# Citations` list). Only `verified[].at >= generated.at` counts toward the trust tier. Unreviewed agent-generated cards stay `status: draft` until human sign-off. Automated checks record `process:vivaldi-mcp-ci` (`machine-confirmed`); `human:` review events are never added until a human owner explicitly reviews and approves them.
@@ -46,6 +46,7 @@ To keep `src/` zero-dependency and lightweight inside Cloudflare Workers, Phase 
 - **ZWO (Zwift Workout XML):** Plain UTF-8 XML (`<Warmup>`, `<Cooldown>`, `<SteadyState>`, `<IntervalsT>`, `<Ramp>`) targeting FTP fractions and cadence across Zwift, MyWhoosh, and Intervals.icu.
 - **MRC / ERG:** Plain-text tabular trainer course files (`[COURSE HEADER]` / `[COURSE DATA]` in decimal minutes and percent FTP or watts).
 - **Intervals.icu plain-text syntax:** Human- and LLM-readable structured interval notation (`- 10m 80% 90rpm`, `Ramp 60-80%`).
+- **Antigravity MCP Apps (`v1.2` interactive UI roadmap):** Optional `io.modelcontextprotocol/ui` + `com.google.antigravity/ui` `aux_pane` Top-Tube Roadbook widget and dedicated `.gpx` viewer, while preserving full plain-text/Markdown fallback across every MCP client.
 - **OKF receipt attester (optional Phase 2):** Bundle deterministic receipt-verification scripts under `knowledge/references/attesters/` returning `{ ok, reason }` so `Attested Computation` entries can graduate from contract-only to runtime-attested.
 
 **Deferred formats (outside v1.0):**

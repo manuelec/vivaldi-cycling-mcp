@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Official Vivaldi Cycling public stateless cycling physics, performance analysis, fueling, and periodized training plan plugins.",
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "plugins": [
     {
       "name": "vivaldi-cycling",
       "source": "./",
       "description": "Real cycling physics and coaching math in plain language: pace climbs and GPX routes, review rides and .fit files, plan carbs and hydration safely, calculate zones, and build realistic weekly training plans.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "Apache-2.0",
       "homepage": "https://vivaldi-cycling.app",
       "repository": "https://github.com/manuelec/vivaldi-cycling-mcp",

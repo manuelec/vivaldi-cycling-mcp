@@ -1,16 +1,14 @@
 ---
 name: cycling-training-plan
 description: >-
-  Use this skill when a cyclist asks for a weekly or multi-week training plan,
-  block periodization, taper, maintenance block, or comeback schedule after a
-  break, including casual Italian or English requests ("fammi una scheda di
-  allenamento", "how do I train for a granfondo in 8 weeks?", "ho solo 6 ore a
-  settimana", "rientro dopo una pausa", "taper before my race"). Calls
-  generate_training_plan.
+  Use this skill when a cyclist asks for a 1–12 week training plan, block
+  periodization, taper, or comeback schedule ("fammi una scheda", "6 ore a
+  settimana"). Not for ride pacing (cycling-race-pacing) or zones/ride reviews
+  (cycling-performance-analysis).
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Cycling Training Plan Workflow

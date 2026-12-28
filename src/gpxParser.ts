@@ -46,11 +46,14 @@ import {
   calculateAltitudePowerFactor,
   calculateHeatPowerFactor,
   classifyClimb,
+  DESCENT_PHYSICS_BY_CONTEXT,
   formatClimbTimeLabel,
   getAthleteParams,
+  interpolateGradePowerFactor,
   optimizeClimbPacing,
   resolvePhysics,
   solveVelocityFromPower,
+  SURGE_VI_BASE,
   type ClimbPacingOutputItem,
 } from "./physics.ts";
 import {
@@ -1403,72 +1406,14 @@ export interface AnalyzeRouteGpxOutput {
   sourceUrl: string;
 }
 
-const GRADE_KNOTS = [-7, -5, -3, -1.5, 0, 2, 4.5] as const;
-
-const NON_CLIMB_POWER_CURVES: Record<RideContext, Record<PacingIntent, readonly number[]>> = {
-  training: {
-    comfort: [0.09, 0.10, 0.22, 0.36, 0.50, 0.61, 0.74],
-    tempo: [0.10, 0.12, 0.26, 0.44, 0.60, 0.70, 0.83],
-    race: [0.12, 0.16, 0.32, 0.52, 0.68, 0.78, 0.90],
-    max_effort: [0.14, 0.18, 0.36, 0.56, 0.74, 0.84, 0.96],
-  },
-  granfondo: {
-    comfort: [0.12, 0.14, 0.26, 0.42, 0.53, 0.63, 0.75],
-    tempo: [0.15, 0.18, 0.32, 0.50, 0.63, 0.73, 0.84],
-    race: [0.20, 0.26, 0.42, 0.58, 0.69, 0.79, 0.90],
-    max_effort: [0.24, 0.30, 0.46, 0.63, 0.75, 0.85, 0.95],
-  },
-  race: {
-    comfort: [0.15, 0.18, 0.32, 0.46, 0.55, 0.65, 0.76],
-    tempo: [0.22, 0.26, 0.40, 0.56, 0.65, 0.75, 0.86],
-    race: [0.34, 0.42, 0.56, 0.68, 0.71, 0.82, 0.93],
-    max_effort: [0.38, 0.46, 0.60, 0.72, 0.77, 0.88, 0.98],
-  },
-};
-
-const DESCENT_PHYSICS_BY_CONTEXT: Record<
-  RideContext,
-  { cornerDragPerPct: number; maxCapKmh: number; steepCapKmh: number }
-> = {
-  training: { cornerDragPerPct: 0.16, maxCapKmh: 52, steepCapKmh: 43 },
-  granfondo: { cornerDragPerPct: 0.09, maxCapKmh: 58, steepCapKmh: 49 },
-  race: { cornerDragPerPct: 0.06, maxCapKmh: 62, steepCapKmh: 52.5 },
-};
-
-const SURGE_VI_BASE: Record<RideContext, Record<PacingIntent, number>> = {
-  training: { comfort: 1.02, tempo: 1.03, race: 1.04, max_effort: 1.05 },
-  granfondo: { comfort: 1.03, tempo: 1.05, race: 1.07, max_effort: 1.08 },
-  race: { comfort: 1.04, tempo: 1.06, race: 1.09, max_effort: 1.10 },
-};
-
-function interpolateGradePowerFactor(
-  gradePct: number,
-  rideContext: RideContext,
-  intent: PacingIntent,
-): number {
-  const curve = NON_CLIMB_POWER_CURVES[rideContext][intent];
-  if (gradePct <= GRADE_KNOTS[0]) return curve[0];
-  const last = GRADE_KNOTS.length - 1;
-  if (gradePct >= GRADE_KNOTS[last]) return curve[last];
-  for (let i = 0; i < last; i++) {
-    const g0 = GRADE_KNOTS[i];
-    const g1 = GRADE_KNOTS[i + 1];
-    if (gradePct <= g1) {
-      const t = (gradePct - g0) / (g1 - g0);
-      return curve[i] + t * (curve[i + 1] - curve[i]);
-    }
-  }
-  return curve[last];
-}
-
 function mapRideContextToFuelingScenario(
   rideContext: RideContext,
   intent: PacingIntent,
 ): FuelingScenario {
-  if (rideContext === "granfondo") {
+  if (rideContext === "group_granfondo") {
     return intent === "comfort" ? "endurance" : "gran_fondo";
   }
-  if (rideContext === "race") {
+  if (rideContext === "competitive_race") {
     return intent === "comfort" ? "gran_fondo" : "race";
   }
   return intent === "comfort" ? "endurance" : intent === "tempo" ? "tempo" : "race";
@@ -1513,9 +1458,11 @@ function computeRouteSegmentsPhysics(params: {
   defaultsApplied: string[];
 } {
   const { smoothedProfile, rawClimbs, climbsPaced, athlete, intent } = params;
+  const ath = getAthleteParams(athlete);
   const resolved = resolvePhysics({
     environment: params.environment,
     equipment: params.equipment,
+    riderWeightKg: ath.weightKg,
     rideContext: params.rideContext,
     draftFactor: params.draftFactor,
     applyAltitudePhysiology: params.applyAltitudePhysiology,
@@ -1523,7 +1470,6 @@ function computeRouteSegmentsPhysics(params: {
   });
   const rideContext = resolved.rideContext;
   const descCfg = DESCENT_PHYSICS_BY_CONTEXT[rideContext];
-  const ath = getAthleteParams(athlete);
   const totalMassKg = ath.weightKg + resolved.bikeMassKg + resolved.gearMassKg + resolved.waterMassKg;
   const totalDistanceM = smoothedProfile.length > 0 ? smoothedProfile[smoothedProfile.length - 1][0] : 0;
 
@@ -1694,7 +1640,7 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
           ? `, km ${c.startKm}-${c.endKm}`
           : "";
       routeQualityWarnings.push(
-        `Climb ${i + 1} (${c.lengthKm} km @ ${grad}% avg gradient${kmRange}) exceeds 15.0% over >=1.0 km — verify the GPX track for possible router switchback shortcuts or elevation spikes.`,
+        `Climb ${i + 1} (${c.lengthKm} km @ ${grad}% avg gradient${kmRange}) exceeds 15.0% over >=1.0 km — this may be a genuine extreme paved wall (e.g., Sormano/Angliru-class) or a GPX router switchback shortcut; verify against the official route profile.`,
       );
     }
   }
