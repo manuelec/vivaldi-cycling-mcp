@@ -1,42 +1,35 @@
 # Vivaldi Cycling MCP
 
-I built this server to give cyclists and AI coaches honest, repeatable math instead of guessed watts and generic fueling advice. Connect it to Claude, ChatGPT, Codex, Cursor, or Antigravity to plan climb pacing, analyze a GPX route, estimate hourly fueling, run physiology calculators, or build a periodized training plan.
+Honest, repeatable cycling math instead of guessed watts and generic fueling advice. Connect it to Claude, ChatGPT, Codex, Cursor, or Antigravity to pace climbs, analyze GPX routes, plan hourly nutrition, calculate training zones, or build a periodized training plan.
 
-There is no login, no API key, no database, and no user tracking. Every request runs in memory on Cloudflare Workers with zero runtime dependencies in pure TypeScript, and your inputs are discarded the moment the response leaves the server.
+**Apache-2.0** · **No login, no API key, no database, no tracking** · **MCP 2026-07-28 + 2025-11-25** · **Node.js >= 22.18**
 
-![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
-![MCP Spec: 2026-07-28 + 2025-11-25](https://img.shields.io/badge/MCP-2026--07--28%20%7C%202025--11--25-0f766e.svg)
-![Node.js >= 22.18](https://img.shields.io/badge/node-%3E%3D22.18-339933.svg)
+Every request runs statelessly in memory on Cloudflare Workers with zero runtime dependencies. Your numbers are discarded the moment the response leaves the server.
 
 > **Scope note:** This repository contains only the deterministic cycling physics, GPX, fueling, physiology, and training-plan engine. Any race calendar lives in a separate project.
 
-## Architecture
+## What You Can Ask Right Away
 
-```mermaid
-flowchart LR
-  Clients["AI Clients\nClaude · ChatGPT · Codex\nGemini CLI · Cursor · Antigravity"] --> Worker["Cloudflare Worker\nStreamable HTTP\nMCP 2026-07-28 + 2025-11-25"]
-  Skills["Agent Skills\nskills/*/SKILL.md\nrules/AGENTS.md"] -.-> Clients
-  Worker --> P["/physics/mcp (5 tools)\noptimize_climb_pacing\nanalyze_route_gpx\ncalculate_fueling_plan\ncalculate_cycling_physiology\ngenerate_training_plan"]
-  Worker --> T["/training/mcp (1 tool)\ngenerate_training_plan"]
-```
+- *"Pace a 14 km climb gaining 980 m starting at 1,100 m. 260 W FTP, 72 kg, endurance bike on rough chipseal, 24 °C, 3 m/s headwind."*
+- *"Plan carbs, fluids, sodium, and caffeine for a 5-hour granfondo at 0.78 IF for a 68 kg rider in 28 °C heat, 70% humidity, 75 g/h gut tolerance."*
+- *"Build a 4-week polarized cycling plan for 260 W FTP, 72 kg, 8 h/week across 5 days with 75-minute weekday caps."*
 
-`/mcp` defaults to `physics` (configurable via `MCP_DEFAULT_SURFACE`).
+## What It Includes
 
-## Quickstart
+- **Climb pacing:** realistic comfort, tempo, race, and max-effort watts and finish times adjusted for altitude, heat, air pressure, wind, road surface, bike profile, and drafting.
+- **GPX route analysis:** detects climbs from a GPX file (up to 2 MB) or compact elevation profile, estimates full-route pacing, and hands total duration straight into fueling.
+- **Endurance fueling:** hourly carbs (`none`, `1:0`, `2:1`, `1:0.8`), sweat rate, sodium range, split-dose caffeine above `200 mg`, GI risk, and hyponatremia (EAH) fluid caps.
+- **Physiology calculators:** Coggan/Tanaka/Karvonen zones, bidirectional climb VAM/watts, 2-parameter and 3-parameter CP/W′, FatMax/crossover, NP/TSS/`hrTSS`, and altitude power scaling.
+- **Training plans:** 1–12 week structured plans respecting weekday caps, recovery weeks, `>= 48 h` spacing between hard days, and automatic fatigue deloads when `TSB < -25`.
 
-### Run and Test Locally
+## Safety and Scope Limits
 
-Requires **Node.js 22.18.0 or newer**.
+- **Not medical advice:** Weight, FTP, heart rate, age, and sweat rate are user-supplied performance inputs, processed statelessly and discarded. Outputs are educational sports-science estimates, not medical diagnosis, cardiac clearance, or clinical prescriptions.
+- **Hydration safety:** Drinking too much plain water can cause exercise-associated hyponatremia (EAH). Fluid targets are capped at `min(950 mL/h, 85% sweat rate)`; drink to thirst and test your sweat rate in training.
+- **Stop and get medical help** for chest pain, dizziness, fainting, confusion, vomiting, fever, or unusual swelling.
+- **Not modeled in v1.0:** Solar radiation, deep-wheel yaw polars, corner braking inertia, individual hypoxia/heat genetics, live weather APIs, accounts, or third-party activity platforms.
 
-```bash
-git clone https://github.com/manuelec/vivaldi-cycling-mcp.git
-cd vivaldi-cycling-mcp
-npm ci
-npm run validate      # typecheck + check:portable + validate:okf + tests
-npm run check:bundle  # Wrangler dry-run bundle check (< 1 MB)
-```
-
-### Connect Your AI Client
+## Connect Your AI Client
 
 Connect over Streamable HTTP with **No authentication**:
 
@@ -59,6 +52,34 @@ In Claude Code, install directly from this repository's marketplace manifest:
 | **Google Antigravity** | `.antigravity-plugin/plugin.json` and `mcp_config.json` |
 | **Gemini CLI** | `gemini-extension.json` |
 
+---
+
+## For Developers & Contributors
+
+### Architecture
+
+```mermaid
+flowchart LR
+  Clients["AI Clients\nClaude · ChatGPT · Codex\nGemini CLI · Cursor · Antigravity"] --> Worker["Cloudflare Worker\nStreamable HTTP\nMCP 2026-07-28 + 2025-11-25"]
+  Skills["Agent Skills\nskills/*/SKILL.md\nrules/AGENTS.md"] -.-> Clients
+  Worker --> P["/physics/mcp (5 tools)\noptimize_climb_pacing\nanalyze_route_gpx\ncalculate_fueling_plan\ncalculate_cycling_physiology\ngenerate_training_plan"]
+  Worker --> T["/training/mcp (1 tool)\ngenerate_training_plan"]
+```
+
+`/mcp` defaults to `physics` (configurable via `MCP_DEFAULT_SURFACE`).
+
+### Run and Test Locally
+
+Requires **Node.js 22.18.0 or newer**.
+
+```bash
+git clone https://github.com/manuelec/vivaldi-cycling-mcp.git
+cd vivaldi-cycling-mcp
+npm ci
+npm run validate      # typecheck + check:portable + validate:okf + tests
+npm run check:bundle  # Wrangler dry-run bundle check (< 1 MB)
+```
+
 Generic `mcp.json` snippet:
 
 ```json
@@ -74,7 +95,7 @@ Generic `mcp.json` snippet:
 
 *(For VS Code `.vscode/mcp.json`, use `"servers"` with `"type": "http"`. MCP Registry metadata is in `server.json` under `io.github.manuelec/vivaldi-cycling-mcp`.)*
 
-## What the 5 Tools Do
+### Tool Reference (5 Deterministic Tools)
 
 Every tool is deterministic, read-only, idempotent, and stateless (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`). Closed objects declare `additionalProperties: false` (JSON Schema Draft 2020-12): bad arguments or unknown keys return HTTP `400` (`-32602`), while domain/GPX runtime limits return HTTP `200` with `isError: true`.
 
@@ -86,7 +107,7 @@ Every tool is deterministic, read-only, idempotent, and stateless (`readOnlyHint
 | `calculate_cycling_physiology` | `/physics/mcp` | `mode` (`zones`, `climb_vam`, `cp_wprime`, `substrate_fatmax`, `load_tss`, `altitude_adjustment`) + mode fields | Coggan/Tanaka/Karvonen zones, bidirectional climb time/watts + `heatFactor`, CP/W′ with `r2Power`/`seeWatts`, FatMax/crossover, NP/TSS/`hrTSS` (cap `700`), altitude scaling, `caveats[]` | `climb_vam` matches `optimize_climb_pacing` (`0 s` drift). Flags contradictory HR inputs, `r2Power < 0.7`, and extreme values. |
 | `generate_training_plan` | `/physics/mcp`, `/training/mcp` | `athlete` (`ftpWatts`, `weightKg`, optional `cpWatts`, CTL/ATL, profile, readiness), `goal` (`mesocycleType`, `numWeeks` `1..12`, `mode`), `schedule` (`availableDays[7]`, caps) | Block-exact workouts, weekly zone distribution, projected PMC, `summary.effectiveMesocycle`, `adjustmentsApplied`, 10-invariant `validation` | Honors weekday caps, `>= 48 h` HIT spacing, zero HIT in recovery weeks, `TSB < -25` deload, and EAH-safe hydration notes. |
 
-## Worked Example (`optimize_climb_pacing`)
+### Worked Example (`optimize_climb_pacing`)
 
 Passo dello Stelvio from Prato (`24.3 km`, `1,808 m` gain, `950 m` start, `280 W` FTP, `70 kg`, `16 °C` ambient at altitude, `55%` RH, `race_road_drops`, `race` intent):
 
@@ -151,13 +172,7 @@ Key output fields from `optimizeClimbPacing()` in `src/physics.ts`:
 }
 ```
 
-Things you can ask your AI assistant once connected:
-
-- *"Pace a 14 km climb gaining 980 m starting at 1,100 m. 260 W FTP, 72 kg, endurance bike on rough chipseal, 24 °C, 3 m/s headwind."*
-- *"Plan carbs, fluids, sodium, and caffeine for a 5-hour granfondo at 0.78 IF for a 68 kg rider in 28 °C heat, 70% humidity, 75 g/h gut tolerance."*
-- *"Build a 4-week polarized cycling plan for 260 W FTP, 72 kg, 8 h/week across 5 days with 75-minute weekday caps."*
-
-## Skills and Knowledge Bundle
+### Skills and Knowledge Bundle
 
 - `skills/cycling-race-pacing/SKILL.md`: metric conversions, weather/altitude/surface clarification, error recovery, and fueling handoff.
 - `skills/endurance-fueling/SKILL.md`: gut tolerance, `400-1,800 mg/L` sodium range, split-dose caffeine guidance, and EAH safety.
@@ -165,14 +180,7 @@ Things you can ask your AI assistant once connected:
 - `knowledge/index.md`: Open Knowledge Format (**OKF v0.3**) bundle with 4 concept cards, verified citations, and 5 `type: Attested Computation` contracts (`process:vivaldi-mcp-ci`, `machine-confirmed`).
 - `rules/AGENTS.md`: athlete-facing coaching voice and safety boundaries. Maintainer rules live in `CONTRIBUTING.md` instead of a root `AGENTS.md` so plugin installs never leak repo-dev instructions into athlete chats.
 
-## Safety and Scope Limits
-
-- **Not medical advice:** Weight, FTP, heart rate, age, and sweat rate are user-supplied performance inputs, processed statelessly and discarded. Outputs are educational sports-science estimates, not medical diagnosis, cardiac clearance, or clinical prescriptions.
-- **Hydration safety:** Drinking too much plain water can cause exercise-associated hyponatremia (EAH). Fluid targets are capped at `min(950 mL/h, 85% sweat rate)`; drink to thirst and test your sweat rate in training.
-- **Stop and get medical help** for chest pain, dizziness, fainting, confusion, vomiting, fever, or unusual swelling.
-- **Not modeled in v1.0:** Solar radiation, deep-wheel yaw polars, corner braking inertia, individual hypoxia/heat genetics, live weather APIs, accounts, or third-party activity platforms.
-
-## How to Collaborate (Issues, Discussions & PRs)
+### How to Collaborate (Issues, Discussions & PRs)
 
 If you spot a physics flaw, want to suggest a better equation, or run into an MCP client quirk, I would genuinely love to hear about it:
 
@@ -181,7 +189,7 @@ If you spot a physics flaw, want to suggest a better equation, or run into an MC
 - **Security issues:** use GitHub Private Vulnerability Reporting in the Security tab, or email `vivaldi.cycling@gmail.com` (never post security flaws in public issues).
 - **Pull requests:** keep changes small and focused on one thing, include tests, and make sure `npm run validate` and `npm run check:bundle` pass. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR. Automated or untested bulk PRs will be closed without merge.
 
-## How to Cite, Reuse & Trademark
+### How to Cite, Reuse & Trademark
 
 This project is released under the **Apache License 2.0** ([LICENSE](LICENSE)) so anyone can inspect the formulas, run their own server, and contribute improvements for free.
 
@@ -190,7 +198,7 @@ This project is released under the **Apache License 2.0** ([LICENSE](LICENSE)) s
 - **Trademark (Apache-2.0 Section 6):** Apache-2.0 does not grant rights to use the **"Vivaldi Cycling"** name or logo to brand derivative products or imply official endorsement.
 - **Hosted service:** `vivaldi-cycling.app` and `mcp.vivaldi-cycling.app` are operated separately from this repository license. Questions about official branding or partnerships: `vivaldi.cycling@gmail.com`.
 
-## Docs & Standards
+### Docs & Standards
 
 - [docs/README.md](docs/README.md): Full index
 - [knowledge/index.md](knowledge/index.md): OKF v0.3 bundle & `Attested Computation` contracts
