@@ -8,7 +8,7 @@
 
 ## 1. Core Physical Constants and Design Choices
 
-| Constant / Choice | Canonical v1.0 Value | Rationale |
+| Constant / Choice | Canonical Value | Rationale |
 | --- | --- | --- |
 | Gravity ($g_0$) | `9.81 m/s²` | Standard terrestrial gravitational acceleration |
 | Drivetrain efficiency ($\eta$) | `0.97` default (`0.98` waxed, `0.955` wet/gravel) | Typical clean road chain loss (~3%) |
@@ -41,9 +41,9 @@ Exact trigonometry removes this systematic bias on steep climbs (e.g., Mortirolo
 
 For system mass $m = m_{\text{rider}} + m_{\text{bike}} + m_{\text{gear}} + m_{\text{water}}$ (kg), road gradient $g = \text{gradePct} / 100$, slope angle $\theta = \arctan(g)$, ground speed $v$ (m/s), effective headwind $w = v_{\text{wind}} \cos(\psi)$ (m/s, positive = headwind), and relative air speed $v_a = v + w$:
 
-$$
-P_{\text{mech}}(v) = \frac{v}{\eta}\left[\frac{1}{2}\,\rho\,C_d A\,d_{\text{draft}}\,\operatorname{sgn}(v_a)\,v_a^2 + m\,g_0\,C_{rr}\cos\theta + m\,g_0\sin\theta\right]
-$$
+```math
+P_{\text{mech}}(v) = \frac{v}{\eta}\left[\frac{1}{2} \rho C_d A d_{\text{draft}} \text{sgn}(v_a) v_a^2 + m g_0 C_{rr} \cos\theta + m g_0 \sin\theta\right]
+```
 
 - **Drafting ($d_{\text{draft}}$):** Multiplies aerodynamic drag only (`solo = 1.00`, `two_rider = 0.75`, `small_group = 0.65`, `peloton = 0.55`).
 - **Yaw projection:** Scalar headwind component uses $\cos(\psi)$ (`0°` = pure headwind, `180°` = pure tailwind). Negative drag ("sailing effect") on deep-section wheels at `10-20°` yaw is not modeled without a wheel/rider polar curve.
@@ -55,21 +55,21 @@ $$
 
 1. **Barometric pressure $P(h)$:** User-supplied `barometricPressureHpa` represents **QFE** (actual station air pressure at ride altitude, bounded `[550, 1060] hPa`), not sea-level-reduced QNH. Passing QNH at `2,000 m` overstates air density by roughly `+27%`. When omitted, pressure is computed via the ISA tropospheric hypsometric formula ($P_0 = 1013.25\ \text{hPa}$, $L = 0.0065\ \text{K/m}$, $T_0 = 288.15\ \text{K}$, $g_{\text{ISA}} = 9.80665\ \text{m/s}^2$, $M = 0.0289644\ \text{kg/mol}$, $R = 8.3144598\ \text{J/(mol}\cdot\text{K)}$):
 
-$$
-P(h) = P_0 \left(1 - \frac{L \cdot h}{T_0}\right)^{\frac{g_{\text{ISA}}\,M}{R\,L}}
-$$
+```math
+P(h) = P_0 \left(1 - \frac{L \cdot h}{T_0}\right)^{\frac{g_{\text{ISA}} M}{R L}}
+```
 
 2. **Saturation vapor pressure $e_s(T)$:** Improved Magnus-Tetens equation (Alduchov & Eskridge 1996):
 
-$$
-P_{\text{sat,Pa}} = 610.94 \exp\!\left(\frac{17.625\,T}{T + 243.04}\right), \qquad p_v = \min\!\left(0.5\,P_{\text{Pa}},\; \frac{\text{RH}}{100}\,P_{\text{sat,Pa}}\right)
-$$
+```math
+P_{\text{sat,Pa}} = 610.94 \exp\left(\frac{17.625 T}{T + 243.04}\right), \qquad p_v = \min\left(0.5 P_{\text{Pa}}, \frac{\text{RH}}{100} P_{\text{sat,Pa}}\right)
+```
 
 3. **Moist ideal-gas density:** With $R_d = 287.058\ \text{J/(kg}\cdot\text{K)}$ and $R_v = 461.495\ \text{J/(kg}\cdot\text{K)}$:
 
-$$
-\rho = \frac{\max(100,\; P_{\text{Pa}} - p_v)}{R_d\,(T + 273.15)} + \frac{p_v}{R_v\,(T + 273.15)}
-$$
+```math
+\rho = \frac{\max(100, P_{\text{Pa}} - p_v)}{R_d (T + 273.15)} + \frac{p_v}{R_v (T + 273.15)}
+```
 
 Selected reference values (ambient $T$ at altitude):
 
@@ -111,14 +111,14 @@ Heat strain degrades cycling time-trial power in unacclimatized athletes, while 
 
 Because cycling convective cooling differs sharply between flat speeds (`30-40 km/h`) and steep climbs (`10-14 km/h`), and solar load, clothing, and acclimatization vary widely, `src/physics.ts` applies a transparent shade apparent-temperature proxy (Steadman 1984) rather than claiming a universal slope:
 
-- For $T_C \ge 20^\circ\text{C}$: $\text{HI}_{\text{app}} = \max(T_C,\; T_C + 0.33\,e_{\text{hPa}} - 4.0)$ (else $T_C$).
-- Retention factor: $f_{\text{heat}} = \max\bigl(0.85,\; 1 - \max(0, \text{HI}_{\text{app}} - 24) \times 0.005\bigr)$ (for example, `32 °C / 85% RH` gives $\text{HI}_{\text{app}} = 41.32^\circ\text{C}$ and $f_{\text{heat}} = 0.9134$).
+- For $T_C \ge 20^\circ\text{C}$: $\text{HI}_{\text{app}} = \max(T_C, T_C + 0.33 e_{\text{hPa}} - 4.0)$ (else $T_C$).
+- Retention factor: $f_{\text{heat}} = \max\bigl(0.85, 1 - \max(0, \text{HI}_{\text{app}} - 24) \times 0.005\bigr)$ (for example, `32 °C / 85% RH` gives $\text{HI}_{\text{app}} = 41.32^\circ\text{C}$ and $f_{\text{heat}} = 0.9134$).
 
 `optimize_climb_pacing`, `analyze_route_gpx`, and `calculate_cycling_physiology` (`mode: "climb_vam"`) expose `applyHeatPenalty` (default `true`) and note that solar radiation is not modeled.
 
 ### 2.5 $W'$ Balance and Inter-Climb Transitions
 
-`WPrimeBalance` uses the piecewise ODE form of Skiba et al. (2012): linear depletion above `CP` (zero simultaneous recovery while $P \ge \text{CP}$) and exponential reconstitution below `CP` with $\tau_{W'} = 546\,\exp(-0.01\,(\text{CP} - P)) + 316\ \text{s}$.
+`WPrimeBalance` uses the piecewise ODE form of Skiba et al. (2012): linear depletion above `CP` (zero simultaneous recovery while $P \ge \text{CP}$) and exponential reconstitution below `CP` with $\tau_{W'} = 546 \exp(-0.01(\text{CP} - P)) + 316\ \text{s}$.
 
 Two known physiological caveats apply:
 - Skiba et al. (2015) linked $W'$ recovery half-time to intramuscular carnosine content ($r^2 = 0.55$), producing substantial inter-individual variation.
@@ -188,7 +188,7 @@ Baseline inputs for comparison: `72 kg` rider, fixed test `CP = 247 W` (note: un
 | **Drafting (aero only)** | | | | |
 | `0.75` / `0.65` / `0.55` | `-46.4` / `-65.4` / `-84.6 s` | `-15.1` / `-21.3` / `-27.6 s` | `-186.8` / `-272.6` / `-367.1 s` | `-1.8` / `-2.5` / `-3.3 s` |
 
-*(Heat sensitivity rows above illustrate a conservative WBGT-style upper envelope; the v1.0 runtime server uses the Steadman apparent-temperature proxy defined in Section 2.4, capped at `-15%`.)*
+*(Heat sensitivity rows above illustrate a conservative WBGT-style upper envelope; the runtime server uses the Steadman apparent-temperature proxy defined in Section 2.4, capped at `-15%`.)*
 
 ### 3.3 Parameter Inquiry Priority Matrix
 
@@ -212,7 +212,7 @@ Baseline inputs for comparison: `72 kg` rider, fixed test `CP = 247 W` (note: un
 
 ### 4.1 Exogenous Carbohydrate Targets and Transporter Ratios
 
-Carbohydrate targets scale with `durationMinutes`, `intensityFactor` (or `scenario`), `altitudeM` (`+4% / 1,000 m` above `1,500 m`, capped `+10%`), and a mild body-mass heuristic `(weightKg / 70)^0.2` (note: Jeukendrup 2014 reports exogenous CHO oxidation is largely transporter-limited rather than mass-proportional). Targets are strictly clamped to declared `choToleranceGPerH` (`30-120 g/h`; default `75 g/h`).
+Carbohydrate targets scale with `durationMinutes`, `intensityFactor`, `scenario` (`SCENARIO_CHO_MULT`: `recovery = 0.55`, `endurance = 0.68`, `tempo = 1.00`, `gran_fondo = 1.08`, `race = 1.12`), `altitudeM` (`+4% / 1,000 m` above `1,500 m`, capped `+10%`), and a mild body-mass heuristic `(weightKg / 70)^0.2` (note: Jeukendrup 2014 reports exogenous CHO oxidation is largely transporter-limited rather than mass-proportional). Targets are strictly clamped to declared `choToleranceGPerH` (`30-120 g/h`; default ceiling `75 g/h`, never a mandatory training target).
 
 - `< 45 min` and `IF < 0.70`: `0 g/h` (`"none"`, water only / optional mouth rinse).
 - `<= 60 min`: `30 g/h` (`40 g/h` when `IF >= 0.85`).
@@ -289,9 +289,9 @@ Measured `sweatRateLPerH` should be preferred whenever available. When optional 
 - **Key workout structure:** `vo2_ronnestad_65` models 3 sets of `13 × (30s @ 118-122% / 15s @ 48%)` with `4 min` Z1 inter-set recoveries; `ana_60` splits sprint work into 2 sets of `6 × 30s` with inter-set recovery.
 - **Shortfall transparency:** Emits explicit warnings when `maxSessionMinutesByDay` caps prevent achieving target weekly hours or TSS.
 
-### 5.3 Roadmap (Not Implemented in v1.0)
+### 5.3 Roadmap (Not Implemented in v1.1.3)
 
-The following models are evaluated literature extensions and are **not** included in v1.0 `src/physiology.ts`:
+The following models are evaluated literature extensions and are **not** included in v1.1.3 `src/physiology.ts`:
 
 - **Omni-domain power-duration model (`OmPD`):** Puchowicz et al. (2020) sprint-to-endurance extension.
 - **Collapsed-$W'$ automated detector (`isWPrimeCollapsed`):** Flagging implausibly low fitted $W'$ (`< 150 J/kg` or `< 12 kJ`) from non-maximal short efforts.
@@ -302,7 +302,7 @@ The following models are evaluated literature extensions and are **not** include
 ## 6. Limitations and Non-Medical Scope
 
 - Outputs are deterministic educational estimates, not laboratory testing, medical advice, diagnosis, or individualized clinical nutrition.
-- Solar radiation, wheel yaw polars, per-turn braking dynamics / transient acceleration inertia, and individual sweat/hypoxia/heat genetics are outside the v1.0 equations.
+- Solar radiation, wheel yaw polars, per-turn braking dynamics / transient acceleration inertia, and individual sweat/hypoxia/heat genetics are outside the current equations.
 - Always test pacing, carbohydrates, sodium, and caffeine in training prior to competition. Stop exercising and seek medical care for chest pain, fainting, dizziness, confusion, vomiting, fever, or unusual swelling.
 
 ---

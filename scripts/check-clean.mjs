@@ -199,6 +199,55 @@ function checkDescriptionsInNode(node, label, jsonPath, errors) {
   }
 }
 
+const DISALLOWED_MATHJAX_RE = new RegExp(
+  "\\\\(?:" +
+    ["operatorname", "DeclareMathOperator", "newcommand", "renewcommand", "gdef", "edef", "require", "bbox", "style", "class", "htmlId", "cssId", "href", "url"].join("|") +
+    ")\\b|\\\\(?:def|let)\\\\",
+);
+
+function checkMarkdownMath(fp, text, errors) {
+  const rel = path.relative(ROOT, fp);
+  const lines = text.split(/\r?\n/);
+  let inCodeFence = false;
+  let inMathFence = false;
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    const fenceMatch = ln.match(/^```(\S*)/);
+    if (fenceMatch) {
+      if (inMathFence) {
+        inMathFence = false;
+      } else if (inCodeFence) {
+        inCodeFence = false;
+      } else if (fenceMatch[1] === "math") {
+        inMathFence = true;
+      } else {
+        inCodeFence = true;
+      }
+      continue;
+    }
+    if (inCodeFence) continue;
+    if (inMathFence) {
+      if (DISALLOWED_MATHJAX_RE.test(ln)) {
+        errors.push(`[Rule M] ${rel}:${i + 1}: disallowed GitHub MathJax macro in math block`);
+      }
+      continue;
+    }
+    if (ln.trim() === "$$") {
+      errors.push(`[Rule M] ${rel}:${i + 1}: use fenced \`\`\`math blocks instead of $$ (CommonMark strips escapes)`);
+      continue;
+    }
+    if (DISALLOWED_MATHJAX_RE.test(ln)) {
+      errors.push(`[Rule M] ${rel}:${i + 1}: disallowed GitHub MathJax macro`);
+    }
+    const stripped = ln.replace(/`[^`]*`/g, "").replace(/\\\$/g, "");
+    for (const m of stripped.matchAll(/\$([^$]+)\$/g)) {
+      if (/\\[!,;:]/.test(m[1])) {
+        errors.push(`[Rule M] ${rel}:${i + 1}: CommonMark-vulnerable escape (\\!, \\,, \\;, \\:) inside inline math`);
+      }
+    }
+  }
+}
+
 function checkMarkdownLinks(fp, text, errors) {
   const rel = path.relative(ROOT, fp);
   const lines = text.split(/\r?\n/);
@@ -253,6 +302,7 @@ async function main() {
     }
     if (fp.endsWith(".md")) {
       checkMarkdownLinks(fp, text, errors);
+      checkMarkdownMath(fp, text, errors);
     }
   }
 

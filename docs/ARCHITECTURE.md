@@ -12,7 +12,7 @@ Vivaldi Cycling MCP is a stateless Cloudflare Worker exposing 5 deterministic cy
 
 ```mermaid
 flowchart LR
-  Client["AI Client\n(Claude, ChatGPT, Codex,\nAntigravity, Cursor, Gemini CLI)"] --> Worker["Cloudflare Worker\nsrc/index.ts"]
+  Client["AI Client\n(Claude, ChatGPT, Codex,\nAntigravity, Grok Build, Gemini CLI)"] --> Worker["Cloudflare Worker\nsrc/index.ts"]
   Worker --> Sec["src/security.ts\nOrigin · Pre-parse Rate Limit\n3 MB HTTP Cap · no-store"]
   Sec --> Rpc["src/mcpHandler.ts\n2026-07-28 & 2025-11-25 JSON-RPC"]
   Rpc --> P["/physics/mcp (5 tools)\noptimize_climb_pacing\nanalyze_route_gpx\ncalculate_fueling_plan\ncalculate_cycling_physiology\ngenerate_training_plan"]

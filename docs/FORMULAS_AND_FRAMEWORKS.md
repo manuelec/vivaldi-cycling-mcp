@@ -10,25 +10,25 @@ At flat speeds around 37 km/h, aerodynamic drag accounts for nearly 90% of resis
 
 **Exact equations:**
 
-$$
-\theta = \arctan\!\left(\frac{g}{100}\right)
-$$
+```math
+\theta = \arctan\left(\frac{g}{100}\right)
+```
 
-$$
-P_{\text{pedal}} = \frac{\left(m g_0 \sin\theta + m g_0 C_{rr} \cos\theta + \tfrac{1}{2}\,\rho\,C_d A\,d_{\text{draft}}\,\operatorname{sgn}(v_{\text{air}})\,v_{\text{air}}^2\right)\,v}{\eta_{\text{drive}}}
-$$
+```math
+P_{\text{pedal}} = \frac{\left(m g_0 \sin\theta + m g_0 C_{rr} \cos\theta + \frac{1}{2} \rho C_d A d_{\text{draft}} \text{sgn}(v_{\text{air}}) v_{\text{air}}^2\right) v}{\eta_{\text{drive}}}
+```
 
 where $m = m_{\text{rider}} + m_{\text{bike}} + m_{\text{gear}} + m_{\text{water}}$, $g_0 = 9.81\ \text{m/s}^2$, $v_{\text{air}} = v + v_{\text{wind}}\cos(\psi)$, and $\eta_{\text{drive}} = 0.97$ by default.
 
 **Humid barometric air density** (ambient temperature $T$ in °C measured at ride altitude $h$, avoiding double lapse-rate cooling):
 
-$$
-P_{\text{sat,Pa}} = 610.94 \exp\!\left(\frac{17.625\,T}{T + 243.04}\right), \qquad p_v = \min\!\left(0.5\,P_{\text{Pa}},\; \frac{\text{RH}}{100}\,P_{\text{sat,Pa}}\right), \qquad p_d = \max(100,\; P_{\text{Pa}} - p_v)
-$$
+```math
+P_{\text{sat,Pa}} = 610.94 \exp\left(\frac{17.625 T}{T + 243.04}\right), \qquad p_v = \min\left(0.5 P_{\text{Pa}}, \frac{\text{RH}}{100} P_{\text{sat,Pa}}\right), \qquad p_d = \max(100, P_{\text{Pa}} - p_v)
+```
 
-$$
-\rho = \frac{p_d}{287.058\,(T + 273.15)} + \frac{p_v}{461.495\,(T + 273.15)}
-$$
+```math
+\rho = \frac{p_d}{287.058 (T + 273.15)} + \frac{p_v}{461.495 (T + 273.15)}
+```
 
 When `barometricPressureHpa` is supplied, it represents **QFE** (actual station air pressure at ride altitude, `550-1060 hPa`), not sea-level-reduced QNH. Otherwise $P_{\text{Pa}}$ is computed from the ISA tropospheric hypsometric formula.
 
@@ -80,12 +80,12 @@ Corresponding steady speeds: `37.7`, `29.0`, `21.8`, `16.7`, `13.2`, `10.9`, `9.
 
 $W'$ (Joules) represents finite work capacity above Critical Power (`CP`). Exceeding `CP` depletes $W'$; riding below `CP` reconstitutes it exponentially with a recovery time constant $\tau_{W'}$ that shortens at lower recovery power.
 
-- When $P > \text{CP}$: $\Delta W' = -(P - \text{CP})\,\Delta t$.
+- When $P > \text{CP}$: $\Delta W' = -(P - \text{CP})\Delta t$.
 - When $P < \text{CP}$ (Skiba et al. 2012/2015):
 
-$$
-\tau_{W'} = 546\,\exp\!\bigl(-0.01\,(\text{CP} - P)\bigr) + 316, \qquad W'(t+\Delta t) = W'_0 - \bigl(W'_0 - W'(t)\bigr)\,\exp\!\left(-\frac{\Delta t}{\tau_{W'}}\right)
-$$
+```math
+\tau_{W'} = 546 \exp\bigl(-0.01 (\text{CP} - P)\bigr) + 316, \qquad W'(t + \Delta t) = W'_0 - \bigl(W'_0 - W'(t)\bigr) \exp\left(-\frac{\Delta t}{\tau_{W'}}\right)
+```
 
 `WPrimeBalance.update()` ignores non-finite or non-positive durations so bad samples never propagate `NaN`.
 
@@ -137,11 +137,15 @@ SGLT1 glucose absorption saturates near `60 g/h`; adding fructose activates GLUT
 | `51 - 80` | `"2:1"` | Dual-transporter onset (absorption margin below ~60 g/h) |
 | `81 - 120` | `"1:0.8"` | High-oxidation blend (prior gut training recommended) |
 
+**Periodized carbohydrate multipliers (`SCENARIO_CHO_MULT`):** `recovery: 0.55`, `endurance: 0.68`, `tempo: 1.00`, `gran_fondo: 1.08`, and `race: 1.12`. `choToleranceGPerH` (`30-120 g/h`, default `75 g/h`) acts strictly as an upper gut-tolerance ceiling, never a mandatory training target.
+
+**Metabolic-heat sweat model:** When optional `avgPowerWatts` (`40-1200 W`) is provided without explicit `sweatRateLPerH` (and automatically inside `analyze_route_gpx`), sweat loss scales with metabolic heat production at `~22.5%` gross efficiency (`674 Wh/L` latent heat) modulated by temperature, humidity, and altitude respiratory loss; omitting `avgPowerWatts` keeps the empirical mass/intensity/climate model.
+
 **EAH fluid safety ceiling:**
 
-$$
-V_{\text{fluid,max}} = \min\!\bigl(950\ \text{mL/h},\ \lfloor 0.85 \times V_{\text{sweat}} \rfloor\bigr)
-$$
+```math
+V_{\text{fluid,max}} = \min\bigl(950\ \text{mL/h},\ \lfloor 0.85 \times V_{\text{sweat}} \rfloor\bigr)
+```
 
 Sweat-rate humidity and fluid-replacement transitions ramp smoothly across `18-22 °C` and `20-28 °C`, and sodium replacement ramps across `22-30 °C` (`55-68%` for `< 180 min`, `68%` for `>= 180 min`). Sodium uses a `400-1,800 mg/L` population sweat range (`900 mg/L` default) and never exceeds sweat sodium loss for low-sweat athletes. Optional caffeine guidance flags split dosing above the `200 mg` EFSA single-dose reference; `caffeineSensitivity: "avoid"` always returns `null`.
 
@@ -161,15 +165,15 @@ Sweat-rate humidity and fluid-replacement transitions ramp smoothly across `18-2
 
 Every workout's duration, Intensity Factor (IF), and TSS are derived directly from its structured interval blocks:
 
-$$
-\text{IF} = \left(\frac{\sum_i d_i (p_i / 100)^4}{\sum_i d_i}\right)^{1/4}, \qquad \text{TSS} = \text{round}\!\left(\text{IF}^2 \cdot \frac{D_{\text{min}}}{60} \cdot 100\right)
-$$
+```math
+\text{IF} = \left(\frac{\sum_i d_i (p_i / 100)^4}{\sum_i d_i}\right)^{1/4}, \qquad \text{TSS} = \text{round}\left(\text{IF}^2 \cdot \frac{D_{\text{min}}}{60} \cdot 100\right)
+```
 
 Daily Banister/Coggan Performance Management Chart (PMC) projection ($\tau_{\text{CTL}} = 42\text{ d}$, $\tau_{\text{ATL}} = 7\text{ d}$):
 
-$$
+```math
 \text{CTL}_d = \text{CTL}_{d-1} + \frac{\text{TSS}_d - \text{CTL}_{d-1}}{42}, \qquad \text{ATL}_d = \text{ATL}_{d-1} + \frac{\text{TSS}_d - \text{ATL}_{d-1}}{7}, \qquad \text{TSB}_d = \text{CTL}_d - \text{ATL}_d
-$$
+```
 
 - **Phase-calibrated `hours` mode TSS/h:** `base: 48`, `recovery: 43`, `easy: 42`, `threshold: 60`, `vo2max: 62`.
 - **Load & readiness guardrails:** Automatic deload week at `TSB < -25`, 2-week easy reintroduction for `returning_from_break`, easy-only weeks for `off_season_transition`, hard weekday duration caps (with shortfall warnings when caps prevent meeting targets), `>= 48 h` cross-week HIT spacing, zero HIT in recovery weeks, automatic endurance volume step-down targeting `CTL` ramp `<= +8.0/week` (validation warning above `+8.5/week`), and a 10-invariant `validation` object on every response.

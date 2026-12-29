@@ -28,7 +28,7 @@ sources:
     title: "Bassett et al. (1999) - Comparing cycling world hour records, 1967-1996 (MSSE 31(11):1665-1676)"
 ---
 
-Above Critical Power (`CP`), finite work capacity $W'$ (Joules) depletes linearly as $(P - \text{CP})\Delta t$. Below `CP`, `WPrimeBalance` applies exponential reconstitution using the Skiba recovery time constant $\tau = 546\,e^{-0.01\,(\text{CP} - P)} + 316\ \text{s}$.[^skiba-2012] Non-finite or non-positive durations are ignored to prevent `NaN` propagation.
+Above Critical Power (`CP`), finite work capacity $W'$ (Joules) depletes linearly as $(P - \text{CP})\Delta t$. Below `CP`, `WPrimeBalance` applies exponential reconstitution using the Skiba recovery time constant $\tau = 546 e^{-0.01(\text{CP} - P)} + 316\ \text{s}$.[^skiba-2012] Non-finite or non-positive durations are ignored to prevent `NaN` propagation.
 
 Recovery speed varies substantially across athletes due to intramuscular factors such as carnosine content.[^skiba-2015] Standard Skiba kinetics can also underpredict recovery rate in elite cyclists, making default predictions conservative for high-performance riders.[^bartram-2018]
 

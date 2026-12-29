@@ -20,7 +20,7 @@ Your numbers are processed in memory and discarded immediately after every reply
 ## How It Adapts to You
 
 - **Simple first, never overwhelming:** By default you get a crisp 3–4 line headline answer, one compact summary table, plain-language assumptions, and 2–3 follow-up choices so you pull extra detail only when you want it.
-- **Pro depth on demand:** Drop in a `.fit` or `.gpx` file — or mention technical numbers like `W′`, `CP`, `NP`, `TSS`, or `g/h` — to unlock split-by-split diagnostics, deltas, and printable **Top-Tube Roadbook** cards automatically.
+- **Pro depth on demand:** Drop in a `.fit` or `.gpx` file — or mention technical numbers like `W′`, `CP`, `NP`, `TSS`, or `g/h` — to get split-by-split diagnostics, deltas, and printable **Top-Tube Roadbook** cards automatically.
 - **Works alongside your own ride data:** Works with your own ride numbers, `.fit`/`.gpx` exports (e.g., from Garmin, Wahoo, Hammerhead, or intervals.icu), or personal ride summaries already loaded in your own AI client through your own connected services (such as the official Strava MCP connector for your personal subscriber data). Vivaldi Cycling MCP is an independent, stateless cycling physics calculator — it makes zero external API calls, stores zero rider data, and is not affiliated with, endorsed by, or sponsored by Strava, Garmin, Wahoo, Hammerhead, or intervals.icu.
 - **Built for road & gravel:** Pacing and speed presets cover road and gravel surfaces. Technical singletrack MTB/XCO sits outside road/gravel speed presets, though post-ride physiology (`load_tss`, `cp_wprime`, `zones`), fueling, and training plans still work great for MTB riders.
 
@@ -75,7 +75,7 @@ Built by **Manuele Caddeo** — a competitive amateur road cyclist and software 
 
 ```mermaid
 flowchart LR
-  Clients["AI Clients\nClaude · ChatGPT · Codex\nGemini CLI · Cursor · Antigravity"] --> Worker["Cloudflare Worker\nStreamable HTTP\nMCP 2026-07-28 + 2025-11-25"]
+  Clients["AI Clients\nClaude · ChatGPT · Codex\nGemini CLI · Grok Build · Antigravity"] --> Worker["Cloudflare Worker\nStreamable HTTP\nMCP 2026-07-28 + 2025-11-25"]
   Skills["Agent Skills\nskills/*/SKILL.md\nrules/vivaldi-cycling.md"] -.-> Clients
   Worker --> P["/physics/mcp (5 tools)\noptimize_climb_pacing\nanalyze_route_gpx\ncalculate_fueling_plan\ncalculate_cycling_physiology\ngenerate_training_plan"]
   Worker --> T["/training/mcp (1 tool)\ngenerate_training_plan"]
