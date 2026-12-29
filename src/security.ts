@@ -330,6 +330,238 @@ export function buildTelemetryRecord(input: {
 }
 
 // ============================================================================
+// WORKERS ANALYTICS ENGINE (ZERO-PII STRUCTURED TELEMETRY)
+// ============================================================================
+
+export interface AnalyticsEngineDataPoint {
+  blobs?: string[];
+  doubles?: number[];
+  indexes?: string[];
+}
+
+export interface AnalyticsEngineDatasetLike {
+  writeDataPoint(event?: AnalyticsEngineDataPoint): void;
+}
+
+export type TelemetrySurface = "physics" | "training" | "mcp_alias";
+export type TelemetryEra = "2026-07-28" | "2025-11-25" | "unknown";
+export type TelemetryClientFamily =
+  | "claude_web"
+  | "claude_code"
+  | "antigravity"
+  | "chatgpt"
+  | "grok"
+  | "vscode"
+  | "glama"
+  | "bot_crawler"
+  | "node_cli"
+  | "other";
+
+export type TelemetryErrorCategory =
+  | "ok"
+  | "origin_forbidden"
+  | "method_not_allowed"
+  | "unsupported_media_type"
+  | "payload_too_large"
+  | "rate_limited_edge"
+  | "rate_limited_local"
+  | "parse_error"
+  | "header_mismatch"
+  | "unsupported_protocol"
+  | "invalid_request"
+  | "method_not_found"
+  | "invalid_params_unknown_key"
+  | "invalid_params_range"
+  | "invalid_params_type_or_missing"
+  | "invalid_params_xor"
+  | "tool_is_error_gpx_security"
+  | "tool_is_error_gpx_size"
+  | "tool_is_error_domain"
+  | "internal_error";
+
+const ALLOWED_TELEMETRY_METHODS = new Set<string>([
+  "server/discover",
+  "initialize",
+  "tools/list",
+  "tools/call",
+  "ping",
+  "notifications/initialized",
+  "notifications/cancelled",
+  "http_preflight",
+  "http_reject",
+]);
+
+const ALLOWED_TELEMETRY_TOOLS = new Set<string>([
+  "optimize_climb_pacing",
+  "analyze_route_gpx",
+  "calculate_fueling_plan",
+  "calculate_cycling_physiology",
+  "generate_training_plan",
+  "protocol",
+  "unknown_tool",
+]);
+
+const ALLOWED_TELEMETRY_MODES = new Set<string>([
+  "zones",
+  "climb_vam",
+  "cp_wprime",
+  "substrate_fatmax",
+  "load_tss",
+  "altitude_adjustment",
+]);
+
+const SAFE_PARAM_KEY_RE = /^[A-Za-z0-9_.\[\]]{1,40}$/;
+
+/**
+ * Classifies a User-Agent header into a coarse non-identifying client bucket.
+ * Never returns or echoes raw User-Agent strings.
+ */
+export function classifyClientFamily(userAgent: string | null | undefined): TelemetryClientFamily {
+  const ua = (userAgent ?? "").trim().toLowerCase();
+  if (!ua) return "other";
+  if (ua.includes("claude-code") || ua.includes("claude code")) return "claude_code";
+  if (ua.includes("claude-user") || ua.includes("claude")) return "claude_web";
+  if (ua.includes("antigravity")) return "antigravity";
+  if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";
+  if (ua.includes("grok") || ua.includes("xai")) return "grok";
+  if (ua.includes("vscode") || ua.includes("visual studio code") || ua.includes("copilot")) return "vscode";
+  if (ua.includes("glama")) return "glama";
+  if (
+    ua.includes("bot") ||
+    ua.includes("crawler") ||
+    ua.includes("spider") ||
+    ua.includes("prober") ||
+    ua.includes("scanner") ||
+    ua.includes("sentinel") ||
+    ua.includes("mcpbeat") ||
+    ua.includes("histor/")
+  ) {
+    return "bot_crawler";
+  }
+  if (
+    ua.includes("node") ||
+    ua.includes("undici") ||
+    ua.includes("curl") ||
+    ua.includes("python") ||
+    ua.includes("httpx") ||
+    ua.includes("go-http") ||
+    ua.includes("deno") ||
+    ua.includes("bun")
+  ) {
+    return "node_cli";
+  }
+  return "other";
+}
+
+/**
+ * Returns only the hostname of an explicitly allowlisted Origin, "disallowed_origin",
+ * or "none". Never emits non-allowlisted or user-supplied private hostnames.
+ */
+export function sanitizeOriginHost(
+  rawOrigin: string | null | undefined,
+  allowedOrigins: ReadonlySet<string>,
+): string {
+  if (!rawOrigin || !rawOrigin.trim()) return "none";
+  const normalized = rawOrigin.trim().toLowerCase();
+  if (!allowedOrigins.has(normalized)) return "disallowed_origin";
+  try {
+    const host = new URL(normalized).hostname.toLowerCase();
+    return host || "disallowed_origin";
+  } catch {
+    return "disallowed_origin";
+  }
+}
+
+/**
+ * Sanitizes parameter key names ONLY (never parameter values): accepts at most 5 unique keys
+ * matching /^[A-Za-z0-9_.\[\]]{1,40}$/ and joins them with commas.
+ */
+export function sanitizeParamKeys(keys?: readonly string[] | null): string {
+  if (!Array.isArray(keys) || keys.length === 0) return "";
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const rawKey of keys) {
+    if (typeof rawKey !== "string") continue;
+    const trimmed = rawKey.trim();
+    if (!SAFE_PARAM_KEY_RE.test(trimmed)) continue;
+    if (seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= 5) break;
+  }
+  return out.join(",");
+}
+
+export interface AnalyticsTelemetryInput {
+  surface: TelemetrySurface;
+  mcpEra: TelemetryEra;
+  rpcMethod: string | null;
+  tool: string | null;
+  toolMode?: string | null;
+  errorCategory: TelemetryErrorCategory;
+  invalidParamKeys?: readonly string[] | null;
+  byteLength: number;
+  rawOrigin: string | null;
+  allowedOrigins: ReadonlySet<string>;
+  userAgent: string | null;
+  serverVersion: string;
+  httpStatus: number;
+  rpcErrorCode: number;
+  isError: boolean;
+  durationMs: number;
+}
+
+/**
+ * Builds a strictly zero-PII Cloudflare Workers Analytics Engine data point.
+ * Never includes IPs, raw headers, raw User-Agent, request bodies, GPX XML, weights, FTP/watts,
+ * parameter values, or non-allowlisted origins/methods/tools.
+ */
+export function buildAnalyticsDataPoint(input: AnalyticsTelemetryInput): AnalyticsEngineDataPoint {
+  const safeMethod =
+    input.rpcMethod && ALLOWED_TELEMETRY_METHODS.has(input.rpcMethod)
+      ? input.rpcMethod
+      : input.rpcMethod
+        ? "other_method"
+        : "http_reject";
+  const safeTool =
+    !input.tool
+      ? "protocol"
+      : ALLOWED_TELEMETRY_TOOLS.has(input.tool)
+        ? input.tool
+        : "unknown_tool";
+  const safeMode =
+    input.toolMode && ALLOWED_TELEMETRY_MODES.has(input.toolMode) ? input.toolMode : "";
+  const safeKeys = sanitizeParamKeys(input.invalidParamKeys);
+  const safePayload = payloadSizeBucket(Math.max(0, Number.isFinite(input.byteLength) ? input.byteLength : 0));
+  const safeOrigin = sanitizeOriginHost(input.rawOrigin, input.allowedOrigins);
+  const safeClient = classifyClientFamily(input.userAgent);
+  const safeVersion = SAFE_PARAM_KEY_RE.test(input.serverVersion) ? input.serverVersion : "unknown";
+  const safeStatus = Number.isFinite(input.httpStatus) ? Math.round(input.httpStatus) : 0;
+  const safeRpcCode = Number.isFinite(input.rpcErrorCode) ? Math.round(input.rpcErrorCode) : 0;
+  const safeIsError = input.isError ? 1 : 0;
+  const safeDuration = Number.isFinite(input.durationMs) ? Math.max(0, Math.round(input.durationMs)) : 0;
+  const indexKey = safeTool !== "protocol" ? safeTool : safeMethod || "http_reject";
+
+  return {
+    indexes: [indexKey],
+    blobs: [
+      input.surface,
+      input.mcpEra,
+      safeMethod,
+      safeTool,
+      safeMode,
+      input.errorCategory,
+      safeKeys,
+      safePayload,
+      safeOrigin,
+      safeClient,
+      safeVersion,
+    ],
+    doubles: [safeStatus, safeRpcCode, safeIsError, safeDuration, 1],
+  };
+}
+
+// ============================================================================
 // SAFE DIAGNOSTIC STRING CLIPPING
 // ============================================================================
 

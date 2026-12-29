@@ -95,6 +95,7 @@ export type PhysiologyInput =
       cpWatts?: number;
       wPrimeJ?: number;
       applyAltitudePhysiology?: boolean;
+      acclimatized?: boolean;
       applyHeatPenalty?: boolean;
     }
   | {
@@ -319,6 +320,7 @@ function calcClimbVam(input: Extract<PhysiologyInput, { mode: "climb_vam" }>): P
       altitudeM: input.altitudeM,
       humidityPct: input.humidityPct,
       windMs: input.windMs,
+      acclimatized: input.acclimatized,
     },
     equipment: {
       bikeProfile: input.bikeProfile,
@@ -395,7 +397,7 @@ function calcClimbVam(input: Extract<PhysiologyInput, { mode: "climb_vam" }>): P
     humidityPct: resolvedPhysics.humidityPct,
   });
   const altFactor = resolvedPhysics.applyAltitudePhysiology
-    ? calculateAltitudePowerFactor(midAltM, false)
+    ? calculateAltitudePowerFactor(midAltM, resolvedPhysics.acclimatized)
     : 1.0;
   const heatFactor = resolvedPhysics.applyHeatPenalty
     ? calculateHeatPowerFactor(resolvedPhysics.tempC, resolvedPhysics.humidityPct)

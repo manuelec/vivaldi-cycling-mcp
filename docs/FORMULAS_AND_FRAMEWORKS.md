@@ -18,7 +18,7 @@ At flat speeds around 37 km/h, aerodynamic drag accounts for nearly 90% of resis
 P_{\text{pedal}} = \frac{\left(m g_0 \sin\theta + m g_0 C_{rr} \cos\theta + \frac{1}{2} \rho C_d A d_{\text{draft}} \text{sgn}(v_{\text{air}}) v_{\text{air}}^2\right) v}{\eta_{\text{drive}}}
 ```
 
-where $m = m_{\text{rider}} + m_{\text{bike}} + m_{\text{gear}} + m_{\text{water}}$, $g_0 = 9.81\ \text{m/s}^2$, $v_{\text{air}} = v + v_{\text{wind}}\cos(\psi)$, and $\eta_{\text{drive}} = 0.97$ by default.
+where $`m = m_{\text{rider}} + m_{\text{bike}} + m_{\text{gear}} + m_{\text{water}}`$, $`g_0 = 9.81\ \text{m/s}^2`$, $`v_{\text{air}} = v + v_{\text{wind}}\cos(\psi)`$, and $`\eta_{\text{drive}} = 0.97`$ by default.
 
 **Humid barometric air density** (ambient temperature $T$ in °C measured at ride altitude $h$, avoiding double lapse-rate cooling):
 
@@ -32,7 +32,7 @@ P_{\text{sat,Pa}} = 610.94 \exp\left(\frac{17.625 T}{T + 243.04}\right), \qquad 
 
 When `barometricPressureHpa` is supplied, it represents **QFE** (actual station air pressure at ride altitude, `550-1060 hPa`), not sea-level-reduced QNH. Otherwise $P_{\text{Pa}}$ is computed from the ISA tropospheric hypsometric formula.
 
-**Power share at 250 W wheel power** (computed directly from `solveVelocityFromPower`: 72 kg rider, 8 kg bike, $C_dA = 0.32\ \text{m}^2$, $C_{rr} = 0.0035$, sea level, `18 °C`, `50% RH`, $\rho = 1.2077\ \text{kg/m}^3$, $\eta_{\text{drive}} = 1.00$):
+**Power share at 250 W wheel power** (computed directly from `solveVelocityFromPower`: 72 kg rider, 8 kg bike, $`C_dA = 0.32\ \text{m}^2`$, $`C_{rr} = 0.0035`$, sea level, `18 °C`, `50% RH`, $\rho = 1.2077\ \text{kg/m}^3$, $`\eta_{\text{drive}} = 1.00`$):
 
 ```mermaid
 xychart-beta
@@ -76,7 +76,7 @@ Corresponding steady speeds: `37.7`, `29.0`, `21.8`, `16.7`, `13.2`, `10.9`, `9.
 
 ---
 
-## 2. Skiba $W'_{\text{bal}}$, DP Pacing, and Inter-Climb Transitions (`src/physics.ts`)
+## 2. Skiba W′bal, DP Pacing, and Inter-Climb Transitions (`src/physics.ts`)
 
 $W'$ (Joules) represents finite work capacity above Critical Power (`CP`). Exceeding `CP` depletes $W'$; riding below `CP` reconstitutes it exponentially with a recovery time constant $\tau_{W'}$ that shortens at lower recovery power.
 
@@ -169,7 +169,7 @@ Every workout's duration, Intensity Factor (IF), and TSS are derived directly fr
 \text{IF} = \left(\frac{\sum_i d_i (p_i / 100)^4}{\sum_i d_i}\right)^{1/4}, \qquad \text{TSS} = \text{round}\left(\text{IF}^2 \cdot \frac{D_{\text{min}}}{60} \cdot 100\right)
 ```
 
-Daily Banister/Coggan Performance Management Chart (PMC) projection ($\tau_{\text{CTL}} = 42\text{ d}$, $\tau_{\text{ATL}} = 7\text{ d}$):
+Daily Banister/Coggan Performance Management Chart (PMC) projection ($`\tau_{\text{CTL}} = 42\text{ d}`$, $`\tau_{\text{ATL}} = 7\text{ d}`$):
 
 ```math
 \text{CTL}_d = \text{CTL}_{d-1} + \frac{\text{TSS}_d - \text{CTL}_{d-1}}{42}, \qquad \text{ATL}_d = \text{ATL}_{d-1} + \frac{\text{TSS}_d - \text{ATL}_{d-1}}{7}, \qquad \text{TSB}_d = \text{CTL}_d - \text{ATL}_d

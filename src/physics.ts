@@ -649,6 +649,10 @@ export function resolvePhysics(input: {
     defaultsApplied.push(`draftFactor=${draftFactor} (${label})`);
   }
 
+  if (env.acclimatized !== undefined && typeof env.acclimatized !== "boolean") {
+    throw new RangeError("environment.acclimatized must be a boolean.");
+  }
+  const acclimatized = env.acclimatized ?? false;
   const applyAltitudePhysiology = input.applyAltitudePhysiology ?? true;
   const applyHeatPenalty = input.applyHeatPenalty ?? true;
 
@@ -664,8 +668,13 @@ export function resolvePhysics(input: {
       `Implicit rideContext climb drafting (${draftFactor}) relaxes linearly from 3.0% grade to 1.00 (solo) at >=6.5% grade; pass explicit draftFactor to keep drafting constant across all gradients.`,
     );
   }
+  const altitudePhysLabel = !applyAltitudePhysiology
+    ? "disabled"
+    : acclimatized
+      ? "enabled (acclimatized ~4.0%/1000 m above 300 m, floor 0.65)"
+      : "enabled (non-acclimatized ~6.3%/1000 m above 300 m)";
   assumptionsUsed.push(
-    `Physiological adjustments: altitude decrement ${applyAltitudePhysiology ? "enabled (non-acclimatized ~6.3%/1000 m above 300 m)" : "disabled"}, heat penalty ${applyHeatPenalty ? "enabled (0.5%/°C above 24°C heat index, max -15%)" : "disabled"}.`,
+    `Physiological adjustments: altitude decrement ${altitudePhysLabel}, heat penalty ${applyHeatPenalty ? "enabled (0.5%/°C above 24°C heat index, max -15%)" : "disabled"}.`,
   );
 
   return {
@@ -689,6 +698,7 @@ export function resolvePhysics(input: {
     draftFactor,
     draftFactorImplicit,
     applyAltitudePhysiology,
+    acclimatized,
     applyHeatPenalty,
     defaultsApplied,
     assumptionsUsed,
@@ -1621,7 +1631,9 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       startElevationM: climb.rawStartElevationM,
     };
     const midAlt = physics.altitudeM ?? climb.rawStartElevationM + climb.rawGainM * 0.5;
-    const altFactor = physics.applyAltitudePhysiology ? calculateAltitudePowerFactor(midAlt, false) : 1.0;
+    const altFactor = physics.applyAltitudePhysiology
+      ? calculateAltitudePowerFactor(midAlt, physics.acclimatized)
+      : 1.0;
     const heatFactor = physics.applyHeatPenalty ? calculateHeatPowerFactor(physics.tempC, physics.humidityPct) : 1.0;
     const effectiveCp = Math.max(
       1,
@@ -1698,7 +1710,9 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       startElevationM: climb.rawStartElevationM,
     };
     const midAlt = physics.altitudeM ?? climb.rawStartElevationM + climb.rawGainM * 0.5;
-    const altFactor = physics.applyAltitudePhysiology ? calculateAltitudePowerFactor(midAlt, false) : 1.0;
+    const altFactor = physics.applyAltitudePhysiology
+      ? calculateAltitudePowerFactor(midAlt, physics.acclimatized)
+      : 1.0;
     const heatFactor = physics.applyHeatPenalty ? calculateHeatPowerFactor(physics.tempC, physics.humidityPct) : 1.0;
     const effectiveCp = Math.max(
       1,

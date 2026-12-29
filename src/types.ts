@@ -184,6 +184,7 @@ export interface EnvironmentInput {
   barometricPressureHpa?: number;
   windMs?: number;
   windYawDeg?: number;
+  acclimatized?: boolean;
 }
 
 export interface EquipmentInput {
@@ -218,6 +219,7 @@ export interface ResolvedPhysics {
   draftFactor: number;
   draftFactorImplicit: boolean;
   applyAltitudePhysiology: boolean;
+  acclimatized: boolean;
   applyHeatPenalty: boolean;
   defaultsApplied: string[];
   assumptionsUsed: string[];

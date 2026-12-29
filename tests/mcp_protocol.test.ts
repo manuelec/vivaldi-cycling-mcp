@@ -1,7 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleRequest } from "../src/index.ts";
-import { buildTelemetryRecord, EphemeralRateLimiter, hashClientIp } from "../src/security.ts";
+import {
+  buildAnalyticsDataPoint,
+  buildTelemetryRecord,
+  classifyClientFamily,
+  EphemeralRateLimiter,
+  hashClientIp,
+  parseAllowedOrigins,
+  sanitizeOriginHost,
+  sanitizeParamKeys,
+  type AnalyticsEngineDataPoint,
+  type AnalyticsEngineDatasetLike,
+} from "../src/security.ts";
 import { MAX_REQUEST_BYTES, MCP_PROTOCOL_LEGACY, MCP_PROTOCOL_MODERN, SERVER_VERSION } from "../src/types.ts";
 
 const MODERN_META = {
@@ -811,11 +822,148 @@ test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) a
   const initRes = await handleRequest(
     makePost({ jsonrpc: "2.0", id: 299, method: "initialize", params: { protocolVersion: MCP_PROTOCOL_LEGACY, capabilities: {} } }),
   );
-  const initJson = (await initRes.json()) as { result: { instructions: string } };
+  const initJson = (await initRes.json()) as {
+    result: {
+      serverInfo: { name: string; title: string; version: string };
+      instructions: string;
+    };
+  };
+  assert.equal(
+    initJson.result.serverInfo.title,
+    "Vivaldi Cycling — Climb Pacing, GPX, Power, Fueling & Training Coach",
+  );
   const instr = initJson.result.instructions;
   assert.ok(instr.slice(0, 512).includes("placeholder"), "First 512 chars of instructions must anchor missing-data rule");
-  assert.ok(instr.includes("climb_vam") && instr.includes("load_tss") && instr.includes("effectiveCpW") && instr.includes("durability2hEstimate"));
+  assert.ok(
+    instr.slice(0, 512).includes("custom climb-detection scripts"),
+    "First 512 chars of instructions must anchor server-tool preference",
+  );
+  assert.ok(
+    instr.includes("climb_vam") &&
+      instr.includes("load_tss") &&
+      instr.includes("effectiveCpW") &&
+      instr.includes("durability2hEstimate") &&
+      instr.includes(".fit/.tcx") &&
+      instr.includes("analyze_route_gpx(elevationProfile)") &&
+      instr.includes("wattsSamples") &&
+      instr.includes("feasibility ladder") &&
+      instr.includes("acclimatized: true") &&
+      instr.includes("1-12 weeks per call") &&
+      instr.includes("chain sequential blocks"),
+  );
   assert.equal(/\boverrides?\b/i.test(instr), false, "Server instructions must avoid forbidden 'override(s)' phrasing");
+
+  // Verify serverInfo.title on modern 2026-07-28 _meta and training surface
+  const physDiscover = (await (
+    await handleRequest(
+      makePost(
+        { jsonrpc: "2.0", id: 300, method: "server/discover", params: { _meta: MODERN_META } },
+        { "MCP-Protocol-Version": MCP_PROTOCOL_MODERN, "Mcp-Method": "server/discover" },
+      ),
+    )
+  ).json()) as {
+    result: { _meta: { "io.modelcontextprotocol/serverInfo": { name: string; title: string; version: string } } };
+  };
+  assert.equal(
+    physDiscover.result._meta["io.modelcontextprotocol/serverInfo"].title,
+    "Vivaldi Cycling — Climb Pacing, GPX, Power, Fueling & Training Coach",
+  );
+
+  const trainInit = (await (
+    await handleRequest(
+      new Request("https://mcp.vivaldi-cycling.app/training/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 301,
+          method: "initialize",
+          params: { protocolVersion: MCP_PROTOCOL_LEGACY, capabilities: {} },
+        }),
+      }),
+    )
+  ).json()) as {
+    result: { serverInfo: { name: string; title: string; version: string }; instructions: string };
+  };
+  assert.equal(trainInit.result.serverInfo.title, "Vivaldi Cycling — Periodized Training Plan Engine");
+  assert.ok(trainInit.result.instructions.includes("chain sequential blocks"));
+  assert.equal(/\boverrides?\b/i.test(trainInit.result.instructions), false);
+
+  const trainDiscover = (await (
+    await handleRequest(
+      new Request("https://mcp.vivaldi-cycling.app/training/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+          "Mcp-Method": "server/discover",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 302,
+          method: "server/discover",
+          params: { _meta: MODERN_META },
+        }),
+      }),
+    )
+  ).json()) as {
+    result: { _meta: { "io.modelcontextprotocol/serverInfo": { name: string; title: string; version: string } } };
+  };
+  assert.equal(
+    trainDiscover.result._meta["io.modelcontextprotocol/serverInfo"].title,
+    "Vivaldi Cycling — Periodized Training Plan Engine",
+  );
+
+  // Verify bikeProfile inline preset docs and analyze_route_gpx .fit/.tcx description via tools/list
+  const listJson = (await (
+    await handleRequest(makePost({ jsonrpc: "2.0", id: 303, method: "tools/list" }))
+  ).json()) as {
+    result: {
+      tools: Array<{
+        name: string;
+        description: string;
+        inputSchema: {
+          properties?: Record<string, { properties?: Record<string, { description?: string }>; description?: string }>;
+          oneOf?: Array<{ properties?: Record<string, { const?: string; description?: string }> }>;
+        };
+      }>;
+    };
+  };
+  const optTool = listJson.result.tools.find((t) => t.name === "optimize_climb_pacing")!;
+  const gpxTool = listJson.result.tools.find((t) => t.name === "analyze_route_gpx")!;
+  const physTool = listJson.result.tools.find((t) => t.name === "calculate_cycling_physiology")!;
+  const climbVamBranch = physTool.inputSchema.oneOf?.find((b) => b.properties?.mode?.const === "climb_vam");
+  const bikeDescs = [
+    optTool.inputSchema.properties?.equipment?.properties?.bikeProfile?.description ?? "",
+    gpxTool.inputSchema.properties?.equipment?.properties?.bikeProfile?.description ?? "",
+    climbVamBranch?.properties?.bikeProfile?.description ?? "",
+  ];
+  for (const desc of bikeDescs) {
+    for (const token of [
+      "standard_road_hoods",
+      "0.32 m²",
+      "race_road_drops",
+      "0.30 m²",
+      "Cervelo S5",
+      "pro_aero_road",
+      "0.26 m²",
+      "skinsuit",
+      "tt_aero",
+      "0.22 m²",
+      "endurance_upright",
+      "0.38 m²",
+      "gravel_upright",
+      "0.42 m²",
+    ]) {
+      assert.ok(desc.includes(token), `bikeProfile description missing '${token}': ${desc}`);
+    }
+  }
+  assert.ok(
+    gpxTool.description.includes(".fit") &&
+      gpxTool.description.includes(".tcx") &&
+      gpxTool.description.includes("automatic climb detection"),
+    `analyze_route_gpx description must document .fit/.tcx elevationProfile support: ${gpxTool.description}`,
+  );
 
   const rootJson = (await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/"))).json()) as {
     name: string;
@@ -901,5 +1049,441 @@ test("security hardening: multi-climb optimize_climb_pacing (>=5 climbs) routes 
   assert.equal(gpxHitOn5, true, "5-climb optimize_climb_pacing must invoke RL_GPX");
   assert.equal(res5.status, 429);
   assert.equal(res5.headers.get("x-frame-options"), "DENY");
+});
+
+test("WAE MCP_METRICS helpers: client family, origin host, param key sanitization, and data-point schema", () => {
+  // Coarse client family buckets (never echoes raw UA)
+  assert.equal(classifyClientFamily("Claude-User"), "claude_web");
+  assert.equal(classifyClientFamily("claude-code/2.1.358 (sdk-cli)"), "claude_code");
+  assert.equal(classifyClientFamily("antigravity-client/2.43.1"), "antigravity");
+  assert.equal(classifyClientFamily("ChatGPT-User/1.0"), "chatgpt");
+  assert.equal(classifyClientFamily("GrokBot/1.0"), "grok");
+  assert.equal(classifyClientFamily("VSCode-Copilot/1.99"), "vscode");
+  assert.equal(classifyClientFamily("Glama/1.0"), "glama");
+  assert.equal(classifyClientFamily("SentinelOracle/0.1"), "bot_crawler");
+  assert.equal(classifyClientFamily("alalanet-prober/1.0"), "bot_crawler");
+  assert.equal(classifyClientFamily("mcpbeat/0.1"), "bot_crawler");
+  assert.equal(classifyClientFamily("curl/8.7.1"), "node_cli");
+  assert.equal(classifyClientFamily("Mozilla/5.0 CustomBrowser/9.9"), "other");
+  assert.equal(classifyClientFamily(null), "other");
+
+  // Origin host sanitization (allowlisted hostname only, never private/attacker hostnames)
+  const allowed = parseAllowedOrigins();
+  assert.equal(sanitizeOriginHost("https://claude.ai", allowed), "claude.ai");
+  assert.equal(sanitizeOriginHost("https://private.attacker.example", allowed), "disallowed_origin");
+  assert.equal(sanitizeOriginHost(null, allowed), "none");
+
+  // Param key sanitization (valid key names only, max 5, deduped, drops values/unsafe chars)
+  assert.equal(
+    sanitizeParamKeys([
+      "goal.weeks",
+      "goal.weeks",
+      "climbs[0].lengthKm",
+      "bad email@secret.com",
+      "key=SECRET_VALUE",
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+    ]),
+    "goal.weeks,climbs[0].lengthKm,a,b,c",
+  );
+
+  // buildAnalyticsDataPoint enforces closed enums & 11 blobs / 5 doubles / 1 index
+  const dp = buildAnalyticsDataPoint({
+    surface: "physics",
+    mcpEra: "2026-07-28",
+    rpcMethod: "untrusted_attacker_method_xyz",
+    tool: "untrusted_attacker_tool_xyz",
+    toolMode: "untrusted_mode_xyz",
+    errorCategory: "invalid_params_unknown_key",
+    invalidParamKeys: ["goal.weeks", "secret=value"],
+    byteLength: 2048,
+    rawOrigin: "https://evil.corp.internal",
+    allowedOrigins: allowed,
+    userAgent: "SecretAgent/999 (user=alice)",
+    serverVersion: SERVER_VERSION,
+    httpStatus: 400,
+    rpcErrorCode: -32602,
+    isError: true,
+    durationMs: 12.6,
+  });
+  assert.deepEqual(dp.indexes, ["unknown_tool"]);
+  assert.equal(dp.blobs?.length, 11);
+  assert.equal(dp.doubles?.length, 5);
+  assert.deepEqual(dp.blobs, [
+    "physics",
+    "2026-07-28",
+    "other_method",
+    "unknown_tool",
+    "",
+    "invalid_params_unknown_key",
+    "goal.weeks",
+    "1-10KB",
+    "disallowed_origin",
+    "other",
+    SERVER_VERSION,
+  ]);
+  assert.deepEqual(dp.doubles, [400, -32602, 1, 13, 1]);
+});
+
+test("WAE MCP_METRICS integration: emits across MCP outcomes, excludes non-MCP/404 paths, leaks zero PII, and is fail-safe", async () => {
+  const events: AnalyticsEngineDataPoint[] = [];
+  const mockMetrics: AnalyticsEngineDatasetLike = {
+    writeDataPoint(ev) {
+      if (ev) events.push(ev);
+    },
+  };
+  const limiter = new EphemeralRateLimiter({ generalLimitPerMin: 50, gpxLimitPerMin: 50, globalBurstPerSec: 100 });
+
+  // 1. Non-MCP and 404 scanner paths MUST emit 0 data points
+  for (const nonMcpPath of [
+    "/",
+    "/health",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/icons/icon.svg",
+    "/.well-known/openai-apps-challenge",
+    "/.env",
+    "/wp-config.php",
+    `${"/calendar"}/mcp`,
+  ]) {
+    await handleRequest(
+      new Request(`https://mcp.vivaldi-cycling.app${nonMcpPath}`, {
+        method: "GET",
+        headers: { "cf-connecting-ip": "198.51.100.242", "user-agent": "Claude-User" },
+      }),
+      { MCP_METRICS: mockMetrics },
+      undefined,
+      limiter,
+    );
+  }
+  assert.equal(events.length, 0, "Non-MCP and 404 scanner routes must emit 0 WAE data points");
+
+  // 2. MCP success (200) on /physics/mcp with physiology climb_vam + wire JSON excludes internal errorCategory
+  const okRes = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/physics/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "origin": "https://claude.ai",
+        "user-agent": "Claude-User",
+        "cf-connecting-ip": "198.51.100.242",
+        "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "calculate_cycling_physiology",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "calculate_cycling_physiology",
+          arguments: {
+            mode: "climb_vam",
+            lengthKm: 10,
+            gainM: 800,
+            timeMinutes: 40,
+            weightKg: 73.45,
+            ftpWatts: 361,
+            acclimatized: true,
+          },
+          _meta: MODERN_META,
+        },
+      }),
+    }),
+    { MCP_METRICS: mockMetrics },
+    undefined,
+    limiter,
+  );
+  assert.equal(okRes.status, 200);
+  const okBody = (await okRes.json()) as { result: Record<string, unknown> };
+  assert.equal("errorCategory" in okBody.result, false, "Wire JSON must never include internal errorCategory");
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].indexes, ["calculate_cycling_physiology"]);
+  assert.equal(events[0].blobs?.[0], "physics");
+  assert.equal(events[0].blobs?.[1], "2026-07-28");
+  assert.equal(events[0].blobs?.[2], "tools/call");
+  assert.equal(events[0].blobs?.[3], "calculate_cycling_physiology");
+  assert.equal(events[0].blobs?.[4], "climb_vam");
+  assert.equal(events[0].blobs?.[5], "ok");
+  assert.equal(events[0].blobs?.[8], "claude.ai");
+  assert.equal(events[0].blobs?.[9], "claude_web");
+  assert.equal(events[0].doubles?.[0], 200);
+  assert.equal(events[0].doubles?.[1], 0);
+  assert.equal(events[0].doubles?.[2], 0);
+  assert.equal(events[0].doubles?.[4], 1);
+
+  // 3. Tool domain isError: true (HTTP 200, doubles[2]=1, wire JSON excludes errorCategory)
+  const gpxSecRes = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": "198.51.100.242",
+        "user-agent": "claude-code/2.1.358 (sdk-cli)",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "analyze_route_gpx",
+          arguments: {
+            gpxXml: "<gpx><name>HomeAddressSecret123</name><trk></trk></gpx>",
+            athlete: { ftpWatts: 361, weightKg: 73.45 },
+          },
+        },
+      }),
+    }),
+    { MCP_METRICS: mockMetrics },
+    undefined,
+    limiter,
+  );
+  assert.equal(gpxSecRes.status, 200);
+  const gpxSecBody = (await gpxSecRes.json()) as { result: Record<string, unknown> };
+  assert.equal(gpxSecBody.result.isError, true);
+  assert.equal("errorCategory" in gpxSecBody.result, false, "isError wire JSON must never include internal errorCategory");
+  const gpxEv = events[events.length - 1];
+  assert.equal(gpxEv.blobs?.[0], "mcp_alias");
+  assert.equal(gpxEv.blobs?.[3], "analyze_route_gpx");
+  assert.equal(gpxEv.blobs?.[5], "tool_is_error_gpx_security");
+  assert.equal(gpxEv.blobs?.[9], "claude_code");
+  assert.equal(gpxEv.doubles?.[0], 200);
+  assert.equal(gpxEv.doubles?.[1], 0);
+  assert.equal(gpxEv.doubles?.[2], 1);
+
+  // 4. Unknown parameter key records ONLY sanitized key name, NEVER value
+  const unkKeyRes = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/training/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": "198.51.100.242",
+        "user-agent": "antigravity-client/2.43.1",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "generate_training_plan",
+          arguments: {
+            athlete: { ftpWatts: 361, weightKg: 73.45 },
+            goal: { mesocycleType: "polarized", numWeeks: 4, mode: "hours", weeklyHours: 8, badKey: "SECRET_USER_PROMPT_VALUE_999" },
+            schedule: { availableDays: [true, true, false, true, false, true, true] },
+          },
+        },
+      }),
+    }),
+    { MCP_METRICS: mockMetrics },
+    undefined,
+    limiter,
+  );
+  assert.equal(unkKeyRes.status, 400);
+  const unkEv = events[events.length - 1];
+  assert.equal(unkEv.blobs?.[0], "training");
+  assert.equal(unkEv.blobs?.[5], "invalid_params_unknown_key");
+  assert.equal(unkEv.blobs?.[6], "goal.badKey");
+  assert.equal(unkEv.doubles?.[0], 400);
+  assert.equal(unkEv.doubles?.[1], -32602);
+  assert.equal(unkEv.doubles?.[2], 1);
+
+  // 5. All other HTTP/JSON-RPC error & control outcomes: 202, 204, 403, 405, 415, 413, parse 400, -32020, 429 edge & local, 500
+  const outcomes: Array<{ req: Request; env?: Record<string, unknown>; customLimiter?: EphemeralRateLimiter; status: number; cat: string; rpc: number }> = [
+    {
+      req: makePost({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      status: 202,
+      cat: "ok",
+      rpc: 0,
+    },
+    {
+      req: new Request("https://mcp.vivaldi-cycling.app/physics/mcp", { method: "OPTIONS", headers: { origin: "https://claude.ai" } }),
+      status: 204,
+      cat: "ok",
+      rpc: 0,
+    },
+    {
+      req: makePost({ jsonrpc: "2.0", id: 4, method: "tools/list" }, { origin: "https://private-corp-secret.example", "cf-connecting-ip": "198.51.100.242" }),
+      status: 403,
+      cat: "origin_forbidden",
+      rpc: -32600,
+    },
+    {
+      req: new Request("https://mcp.vivaldi-cycling.app/physics/mcp", { method: "GET" }),
+      status: 405,
+      cat: "method_not_allowed",
+      rpc: -32600,
+    },
+    {
+      req: new Request("https://mcp.vivaldi-cycling.app/physics/mcp", { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" }),
+      status: 415,
+      cat: "unsupported_media_type",
+      rpc: -32600,
+    },
+    {
+      req: new Request("https://mcp.vivaldi-cycling.app/physics/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "x".repeat(MAX_REQUEST_BYTES + 10) }),
+      status: 413,
+      cat: "payload_too_large",
+      rpc: -32600,
+    },
+    {
+      req: new Request("https://mcp.vivaldi-cycling.app/physics/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{broken" }),
+      status: 400,
+      cat: "parse_error",
+      rpc: -32700,
+    },
+    {
+      req: makePost({ jsonrpc: "2.0", id: 5, method: "tools/list", params: { _meta: MODERN_META } }, { "MCP-Protocol-Version": MCP_PROTOCOL_MODERN, "Mcp-Method": "wrong" }),
+      status: 400,
+      cat: "header_mismatch",
+      rpc: -32020,
+    },
+    {
+      req: makePost({ jsonrpc: "2.0", id: 6, method: "tools/list" }, { "cf-connecting-ip": "198.51.100.242" }),
+      env: { RL_GENERAL: { async limit() { return { success: false }; } } },
+      status: 429,
+      cat: "rate_limited_edge",
+      rpc: -32000,
+    },
+    {
+      req: makePost({ jsonrpc: "2.0", id: 7, method: "tools/list" }, { "cf-connecting-ip": "198.51.100.242" }),
+      customLimiter: (() => {
+        const l = new EphemeralRateLimiter({ generalLimitPerMin: 1, gpxLimitPerMin: 1, globalBurstPerSec: 1 });
+        l.check("prewarm", false);
+        return l;
+      })(),
+      status: 429,
+      cat: "rate_limited_local",
+      rpc: -32000,
+    },
+    {
+      req: makePost({
+        jsonrpc: "2.0",
+        id: 71,
+        method: "tools/call",
+        params: {
+          name: "calculate_fueling_plan",
+          arguments: { durationMinutes: 5, weightKg: 70 },
+        },
+      }),
+      status: 400,
+      cat: "invalid_params_range",
+      rpc: -32602,
+    },
+    {
+      req: makePost({
+        jsonrpc: "2.0",
+        id: 72,
+        method: "tools/call",
+        params: {
+          name: "calculate_cycling_physiology",
+          arguments: { mode: "climb_vam", lengthKm: 10, gainM: 700, weightKg: 70, timeMinutes: 40, powerWatts: 250 },
+        },
+      }),
+      status: 400,
+      cat: "invalid_params_xor",
+      rpc: -32602,
+    },
+    {
+      req: makePost({
+        jsonrpc: "2.0",
+        id: 73,
+        method: "tools/call",
+        params: {
+          name: "calculate_cycling_physiology",
+          arguments: {
+            mode: "cp_wprime",
+            efforts: [
+              { durationSec: 180, watts: 200 },
+              { durationSec: 600, watts: 350 },
+            ],
+          },
+        },
+      }),
+      status: 200,
+      cat: "tool_is_error_domain",
+      rpc: 0,
+    },
+    {
+      req: makePost({
+        jsonrpc: "2.0",
+        id: 74,
+        method: "tools/call",
+        params: {
+          name: "analyze_route_gpx",
+          arguments: { gpxXml: `<gpx>${" ".repeat(2_000_010)}</gpx>`, athlete: { ftpWatts: 260, weightKg: 70 } },
+        },
+      }),
+      status: 200,
+      cat: "tool_is_error_gpx_size",
+      rpc: 0,
+    },
+    {
+      req: makePost({ jsonrpc: "2.0", id: 8, method: "tools/list" }, { "cf-connecting-ip": "198.51.100.242" }),
+      env: { RL_GENERAL: { async limit() { throw new Error("Simulated edge outage"); } } },
+      status: 500,
+      cat: "internal_error",
+      rpc: -32603,
+    },
+  ];
+
+  for (const tc of outcomes) {
+    const before = events.length;
+    const res = await handleRequest(
+      tc.req,
+      { MCP_METRICS: mockMetrics, ...(tc.env ?? {}) },
+      undefined,
+      tc.customLimiter ?? limiter,
+    );
+    assert.equal(res.status, tc.status, `Expected HTTP ${tc.status} for ${tc.cat}`);
+    assert.equal(events.length, before + 1, `Expected 1 WAE event for ${tc.cat}`);
+    const ev = events[events.length - 1];
+    assert.equal(ev.blobs?.[5], tc.cat, `Expected errorCategory=${tc.cat}, got ${ev.blobs?.[5]}`);
+    assert.equal(ev.doubles?.[0], tc.status);
+    assert.equal(ev.doubles?.[1], tc.rpc);
+  }
+
+  // 6. Strict Zero-PII canary audit across EVERY emitted data point
+  const serializedAll = JSON.stringify(events);
+  for (const canary of [
+    "198.51.100.242",
+    "HomeAddressSecret123",
+    "73.45",
+    "361",
+    "SECRET_USER_PROMPT_VALUE_999",
+    "private-corp-secret.example",
+    "Simulated edge outage",
+  ]) {
+    assert.equal(
+      serializedAll.includes(canary),
+      false,
+      `ZERO-PII violation: canary '${canary}' leaked into WAE telemetry!`,
+    );
+  }
+
+  // 7. Fail-safe: missing or throwing MCP_METRICS NEVER breaks MCP responses
+  const throwingMetrics: AnalyticsEngineDatasetLike = {
+    writeDataPoint() {
+      throw new Error("WAE binding failed");
+    },
+  };
+  for (const metricsEnv of [{}, { MCP_METRICS: throwingMetrics }]) {
+    const res = await handleRequest(
+      makePost({
+        jsonrpc: "2.0",
+        id: 99,
+        method: "tools/call",
+        params: { name: "calculate_fueling_plan", arguments: { durationMinutes: 120, weightKg: 70 } },
+      }),
+      metricsEnv,
+      undefined,
+      limiter,
+    );
+    assert.equal(res.status, 200);
+    const json = (await res.json()) as { result: { isError: boolean } };
+    assert.equal(json.result.isError, false);
+  }
 });
 

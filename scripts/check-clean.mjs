@@ -210,18 +210,29 @@ function checkMarkdownMath(fp, text, errors) {
   const lines = text.split(/\r?\n/);
   let inCodeFence = false;
   let inMathFence = false;
+  let inMermaidFence = false;
   for (let i = 0; i < lines.length; i++) {
     const ln = lines[i];
     const fenceMatch = ln.match(/^```(\S*)/);
     if (fenceMatch) {
       if (inMathFence) {
         inMathFence = false;
+      } else if (inMermaidFence) {
+        inMermaidFence = false;
       } else if (inCodeFence) {
         inCodeFence = false;
       } else if (fenceMatch[1] === "math") {
         inMathFence = true;
+      } else if (fenceMatch[1] === "mermaid") {
+        inMermaidFence = true;
       } else {
         inCodeFence = true;
+      }
+      continue;
+    }
+    if (inMermaidFence) {
+      if (/\bCursor\b/i.test(ln) && !/Grok Build/i.test(ln)) {
+        errors.push(`[Rule M] ${rel}:${i + 1}: standalone Cursor without Grok Build inside Mermaid diagram`);
       }
       continue;
     }
@@ -239,10 +250,51 @@ function checkMarkdownMath(fp, text, errors) {
     if (DISALLOWED_MATHJAX_RE.test(ln)) {
       errors.push(`[Rule M] ${rel}:${i + 1}: disallowed GitHub MathJax macro`);
     }
-    const stripped = ln.replace(/`[^`]*`/g, "").replace(/\\\$/g, "");
-    for (const m of stripped.matchAll(/\$([^$]+)\$/g)) {
-      if (/\\[!,;:]/.test(m[1])) {
-        errors.push(`[Rule M] ${rel}:${i + 1}: CommonMark-vulnerable escape (\\!, \\,, \\;, \\:) inside inline math`);
+    const isTableRow = /^\s*\|/.test(ln);
+    if (isTableRow) {
+      for (const fm of ln.matchAll(/\$`([^`]+)`\$/g)) {
+        if (/(?<!\\)\|/.test(fm[1])) {
+          errors.push(`[Rule M] ${rel}:${i + 1}: unescaped '|' inside inline math breaks Markdown table columns`);
+        }
+      }
+    }
+    const stripped = ln.replace(/\$`[^`]+`\$/g, "").replace(/`[^`]*`/g, "").replace(/\\\$/g, "");
+    const inlineSpans = [...stripped.matchAll(/(?<!\$)\$(?!\$)([^$]+?)\$(?!\$)/g)].filter(
+      (m) => !/^\s|\s$/.test(m[1]),
+    );
+    if (inlineSpans.length > 0) {
+      if (/^#{1,6}\s/.test(ln)) {
+        errors.push(`[Rule M] ${rel}:${i + 1}: avoid LaTeX math inside Markdown headings (use plain Unicode)`);
+      }
+      const totalUnderscores = (stripped.match(/_/g) ?? []).length;
+      const hasFlankingUnderscore = /(?:^|[^\w])_\S/.test(stripped);
+      const hasMultiUnderscoreSpan = inlineSpans.some((m) => (m[1].match(/_/g) ?? []).length >= 2);
+      if (hasMultiUnderscoreSpan || (totalUnderscores >= 2 && hasFlankingUnderscore)) {
+        errors.push(
+          `[Rule M] ${rel}:${i + 1}: unfenced $...$ with underscores risks GFM <em> corruption (use $\`...\`$, fenced math, or Unicode)`,
+        );
+      }
+      for (const m of inlineSpans) {
+        if (/\\[!,;:]/.test(m[1])) {
+          errors.push(`[Rule M] ${rel}:${i + 1}: CommonMark-vulnerable escape (\\!, \\,, \\;, \\:) inside inline math`);
+        }
+        if (isTableRow && /(?<!\\)\|/.test(m[1])) {
+          errors.push(`[Rule M] ${rel}:${i + 1}: unescaped '|' inside inline math breaks Markdown table columns`);
+        }
+        const startIdx = m.index ?? 0;
+        const endIdx = startIdx + m[0].length;
+        const prevChar = startIdx > 0 ? stripped[startIdx - 1] : "";
+        const nextChar = endIdx < stripped.length ? stripped[endIdx] : "";
+        if (/[A-Za-z0-9/-]/.test(prevChar) || /[A-Za-z0-9/-]/.test(nextChar)) {
+          errors.push(
+            `[Rule M] ${rel}:${i + 1}: inline math delimiter '$' touches [A-Za-z0-9/-] (prevents GitHub rendering)`,
+          );
+        }
+        if (m[1].endsWith(")") && nextChar === ")") {
+          errors.push(
+            `[Rule M] ${rel}:${i + 1}: closing ')$)' in unfenced inline math fails in GitHub GFM (use $\`...\`$ or code)`,
+          );
+        }
       }
     }
   }

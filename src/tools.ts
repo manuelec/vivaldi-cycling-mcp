@@ -54,11 +54,32 @@ import {
 } from "./trainingPlan.ts";
 import { clipDiagnosticSample } from "./security.ts";
 
+export type InvalidParamsCategory =
+  | "invalid_params_unknown_key"
+  | "invalid_params_range"
+  | "invalid_params_type_or_missing"
+  | "invalid_params_xor";
+
+export type ToolDomainErrorCategory =
+  | "tool_is_error_gpx_security"
+  | "tool_is_error_gpx_size"
+  | "tool_is_error_domain";
+
 export class InvalidParamsError extends Error {
   readonly code = -32602;
-  constructor(message: string) {
+  readonly category: InvalidParamsCategory;
+  readonly paramKeys: readonly string[];
+  constructor(
+    message: string,
+    options?: {
+      category?: InvalidParamsCategory;
+      paramKeys?: readonly string[];
+    },
+  ) {
     super(message);
     this.name = "InvalidParamsError";
+    this.category = options?.category ?? "invalid_params_type_or_missing";
+    this.paramKeys = options?.paramKeys ? [...options.paramKeys] : [];
   }
 }
 
@@ -83,6 +104,8 @@ export interface ToolExecutionResult {
   structuredContent?: Record<string, unknown>;
   content: Array<{ type: "text"; text: string }>;
   isError: boolean;
+  /** Internal telemetry category (never serialized to MCP wire JSON). */
+  errorCategory?: ToolDomainErrorCategory;
 }
 
 const READ_ONLY_ANNOTATIONS = (title: string): ToolAnnotations => ({
@@ -139,8 +162,17 @@ const ENVIRONMENT_SCHEMA = {
       default: 0,
       description: "Optional wind angle in degrees relative to travel direction (0 = direct headwind, default 0).",
     },
+    acclimatized: {
+      type: "boolean",
+      default: false,
+      description:
+        "Whether the rider is altitude-acclimatized (2-3+ weeks at altitude: ~4.0%/1,000 m power loss above 300 m with 0.65 floor vs ~6.3%/1,000 m non-acclimatized, default false).",
+    },
   },
 } as const;
+
+const BIKE_PROFILE_DESCRIPTION =
+  "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted). Presets: standard_road_hoods (0.32 m² / 8.0 kg, default everyday road riding on hoods), race_road_drops (0.30 m² / 7.4 kg, amateur aero or race road frames such as Cervelo S5 or Tarmac on hoods/drops, including mountain climbs), pro_aero_road (0.26 m² / 6.8 kg, pro-level aero-tucked/skinsuit position only), tt_aero (0.22 m² / 8.2 kg, TT bike on aero bars), endurance_upright (0.38 m² / 8.8 kg, upright endurance geometry), gravel_upright (0.42 m² / 9.5 kg, upright gravel bike).";
 
 const EQUIPMENT_SCHEMA = {
   type: "object",
@@ -150,7 +182,7 @@ const EQUIPMENT_SCHEMA = {
       type: "string",
       enum: Object.keys(BIKE_PROFILES),
       default: "standard_road_hoods",
-      description: "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted).",
+      description: BIKE_PROFILE_DESCRIPTION,
     },
     cdaM2: {
       type: "number",
@@ -564,7 +596,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "analyze_route_gpx",
     title: "Analyze GPX Cycling Route",
     description:
-      "Analyzes an inline UTF-8 GPX 1.1 route (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or compact elevationProfile array ({ distanceKm, elevationM }) statelessly in memory. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve for every detected climb, alongside full-route pacing (routeSummary) and coupled fuelingEstimate for the selected intent. Use for full-route pacing, climb detection, route-quality checks, rider-specific finish-time/speed/work estimates across solo_training, group_granfondo, or competitive_race contexts, and route-coupled hourly fueling estimates.",
+      "Analyzes an inline UTF-8 GPX 1.1 route (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or a compact elevationProfile array ({ distanceKm, elevationM }) — including elevation/distance tracks extracted locally from .fit or .tcx ride files (e.g. 300-1,200 points) for automatic climb detection and full-route benchmarking — statelessly in memory. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve for every detected climb, alongside full-route pacing (routeSummary) and coupled fuelingEstimate for the selected intent. Use for full-route pacing, climb detection, route-quality checks, rider-specific finish-time/speed/work estimates across solo_training, group_granfondo, or competitive_race contexts, and route-coupled hourly fueling estimates.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -581,7 +613,8 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           type: "array",
           minItems: 2,
           maxItems: 10000,
-          description: "Compact alternative to gpxXml for large routes: ordered distance/elevation samples ({ distanceKm, elevationM }). Provide exactly one of elevationProfile or gpxXml.",
+          description:
+            "Compact alternative to gpxXml for large routes and elevation/distance tracks extracted from .fit/.tcx files (typically 300-1,200 points): ordered distance/elevation samples ({ distanceKm, elevationM }) for automatic climb detection and full-route benchmarking. Provide exactly one of elevationProfile or gpxXml.",
           items: {
             type: "object",
             additionalProperties: false,
@@ -951,7 +984,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             timeMinutes: { type: "number", minimum: 1, maximum: 600, description: "Target climb duration in minutes to solve exact required pedal power (W) and altitude/heat CP/W' feasibility (provide exactly one of timeMinutes or powerWatts)." },
             powerWatts: { type: "number", minimum: 20, maximum: 2500, description: "Constant pedal power in watts to solve climb duration (provide exactly one of timeMinutes or powerWatts)." },
             weightKg: { type: "number", minimum: 35, maximum: 160, description: "Rider body mass in kilograms." },
-            bikeProfile: { type: "string", enum: Object.keys(BIKE_PROFILES), default: "standard_road_hoods", description: "Optional bike aerodynamic and weight preset." },
+            bikeProfile: { type: "string", enum: Object.keys(BIKE_PROFILES), default: "standard_road_hoods", description: BIKE_PROFILE_DESCRIPTION },
             roadSurface: { type: "string", enum: Object.keys(ROAD_SURFACE_CRR), default: "standard_road_tarmac", description: "Optional road surface rolling-resistance preset." },
             bikeMassKg: { type: "number", minimum: PHYSICS_BOUNDS.bikeMassKg.min, maximum: PHYSICS_BOUNDS.bikeMassKg.max, description: "Optional bike mass in kilograms (replaces bikeProfile mass preset when supplied)." },
             gearMassKg: { type: "number", minimum: PHYSICS_BOUNDS.gearMassKg.min, maximum: PHYSICS_BOUNDS.gearMassKg.max, default: 1.5, description: "Kit, helmet, shoes, and spares mass in kilograms (default 1.5; independent of waterMassKg)." },
@@ -966,6 +999,12 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             draftFactor: { type: "number", minimum: PHYSICS_BOUNDS.draftFactor.min, maximum: PHYSICS_BOUNDS.draftFactor.max, default: DRAFT_FACTOR.solo, description: "Aerodynamic drafting multiplier." },
             drivetrainEff: { type: "number", minimum: PHYSICS_BOUNDS.drivetrainEff.min, maximum: PHYSICS_BOUNDS.drivetrainEff.max, default: 0.97, description: "Drivetrain mechanical efficiency." },
             applyAltitudePhysiology: { type: "boolean", default: true, description: "Apply altitude aerobic power decrement above 300 m in feasibility checks (default true)." },
+            acclimatized: {
+              type: "boolean",
+              default: false,
+              description:
+                "Whether the rider is altitude-acclimatized (2-3+ weeks at altitude: ~4.0%/1,000 m power loss above 300 m with 0.65 floor vs ~6.3%/1,000 m non-acclimatized, default false).",
+            },
             applyHeatPenalty: { type: "boolean", default: true, description: "Apply heat/humidity sustainable power penalty above 24°C heat index in feasibility checks (default true)." },
             ftpWatts: { type: "number", minimum: 50, maximum: 700, description: "Optional rider FTP in watts to include CP/W' feasibility assessment." },
             cpWatts: { type: "number", minimum: 50, maximum: 750, description: "Optional rider Critical Power in watts for feasibility assessment." },
@@ -1428,10 +1467,16 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function asFiniteNumber(v: unknown, field: string, min: number, max: number): number {
   if (typeof v !== "number" || !Number.isFinite(v)) {
-    throw new InvalidParamsError(`Field '${field}' must be a finite number.`);
+    throw new InvalidParamsError(`Field '${field}' must be a finite number.`, {
+      category: "invalid_params_type_or_missing",
+      paramKeys: [field],
+    });
   }
   if (v < min || v > max) {
-    throw new InvalidParamsError(`Field '${field}' (${v}) must be between ${min} and ${max}.`);
+    throw new InvalidParamsError(`Field '${field}' (${v}) must be between ${min} and ${max}.`, {
+      category: "invalid_params_range",
+      paramKeys: [field],
+    });
   }
   return v;
 }
@@ -1445,7 +1490,10 @@ function asOptionalInteger(v: unknown, field: string, min: number, max: number):
   if (v === undefined) return undefined;
   const num = asFiniteNumber(v, field, min, max);
   if (!Number.isInteger(num)) {
-    throw new InvalidParamsError(`Field '${field}' (${num}) must be an integer between ${min} and ${max}.`);
+    throw new InvalidParamsError(`Field '${field}' (${num}) must be an integer between ${min} and ${max}.`, {
+      category: "invalid_params_type_or_missing",
+      paramKeys: [field],
+    });
   }
   return num;
 }
@@ -1459,6 +1507,7 @@ function asOptionalEnum<T extends string>(
   if (typeof v !== "string" || !allowed.includes(v as T)) {
     throw new InvalidParamsError(
       `Invalid ${field} '${clipDiagnosticSample(String(v))}'. Expected one of: ${allowed.join(", ")}.`,
+      { category: "invalid_params_type_or_missing", paramKeys: [field] },
     );
   }
   return v as T;
@@ -1473,14 +1522,17 @@ function rejectUnknownKeys(
   if (unknown.length > 0) {
     const shown = unknown.slice(0, 5).map((k) => `'${clipDiagnosticSample(k)}'`).join(", ");
     const allowedList = Array.from(allowedKeys).join(", ");
+    const isNestedFieldContext = /^[a-z][A-Za-z0-9]*(?:\[\d+\])?$/.test(context);
+    const paramKeys = unknown.slice(0, 5).map((k) => (isNestedFieldContext ? `${context}.${k}` : k));
     throw new InvalidParamsError(
       `Unknown propert${unknown.length === 1 ? "y" : "ies"} ${shown} in ${context}. Allowed keys: ${allowedList}.`,
+      { category: "invalid_params_unknown_key", paramKeys },
     );
   }
 }
 
 const ALLOWED_ATHLETE_KEYS = new Set(["ftpWatts", "weightKg", "cpWatts", "wPrimeJ"]);
-const ALLOWED_ENV_KEYS = new Set(["tempC", "altitudeM", "humidityPct", "barometricPressureHpa", "windMs", "windYawDeg"]);
+const ALLOWED_ENV_KEYS = new Set(["tempC", "altitudeM", "humidityPct", "barometricPressureHpa", "windMs", "windYawDeg", "acclimatized"]);
 const ALLOWED_EQUIP_KEYS = new Set(["bikeProfile", "cdaM2", "roadSurface", "crr", "bikeMassKg", "gearMassKg", "waterMassKg", "drivetrainEff"]);
 const ALLOWED_OPTIMIZE_KEYS = new Set([
   "climbs",
@@ -1553,6 +1605,7 @@ const ALLOWED_PHYS_CLIMB_VAM_KEYS = new Set([
   "draftFactor",
   "drivetrainEff",
   "applyAltitudePhysiology",
+  "acclimatized",
   "applyHeatPenalty",
   "ftpWatts",
   "cpWatts",
@@ -1590,7 +1643,12 @@ const ALLOWED_PLAN_GOAL_KEYS = new Set(["mesocycleType", "numWeeks", "mode", "we
 const ALLOWED_PLAN_SCHEDULE_KEYS = new Set(["availableDays", "trainingDaysPerWeek", "preferredLongDay", "maxSessionMinutesByDay"]);
 
 function parseAthlete(raw: unknown): { ftpWatts: number; weightKg: number; cpWatts?: number; wPrimeJ?: number } {
-  if (!isRecord(raw)) throw new InvalidParamsError("Field 'athlete' must be an object with ftpWatts and weightKg.");
+  if (!isRecord(raw)) {
+    throw new InvalidParamsError("Field 'athlete' must be an object with ftpWatts and weightKg.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["athlete"],
+    });
+  }
   rejectUnknownKeys(raw, ALLOWED_ATHLETE_KEYS, "athlete");
   return {
     ftpWatts: asFiniteNumber(raw.ftpWatts, "athlete.ftpWatts", 50, 700),
@@ -1602,7 +1660,12 @@ function parseAthlete(raw: unknown): { ftpWatts: number; weightKg: number; cpWat
 
 function parseEnvironment(raw: unknown): EnvironmentInput | undefined {
   if (raw === undefined) return undefined;
-  if (!isRecord(raw)) throw new InvalidParamsError("Field 'environment' must be an object.");
+  if (!isRecord(raw)) {
+    throw new InvalidParamsError("Field 'environment' must be an object.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["environment"],
+    });
+  }
   rejectUnknownKeys(raw, ALLOWED_ENV_KEYS, "environment");
   return {
     tempC: asOptionalNumber(raw.tempC, "environment.tempC", PHYSICS_BOUNDS.tempC.min, PHYSICS_BOUNDS.tempC.max),
@@ -1611,12 +1674,18 @@ function parseEnvironment(raw: unknown): EnvironmentInput | undefined {
     barometricPressureHpa: asOptionalNumber(raw.barometricPressureHpa, "environment.barometricPressureHpa", PHYSICS_BOUNDS.barometricPressureHpa.min, PHYSICS_BOUNDS.barometricPressureHpa.max),
     windMs: asOptionalNumber(raw.windMs, "environment.windMs", PHYSICS_BOUNDS.windMs.min, PHYSICS_BOUNDS.windMs.max),
     windYawDeg: asOptionalNumber(raw.windYawDeg, "environment.windYawDeg", PHYSICS_BOUNDS.windYawDeg.min, PHYSICS_BOUNDS.windYawDeg.max),
+    acclimatized: asOptionalBoolean(raw.acclimatized, "environment.acclimatized"),
   };
 }
 
 function parseEquipment(raw: unknown): EquipmentInput | undefined {
   if (raw === undefined) return undefined;
-  if (!isRecord(raw)) throw new InvalidParamsError("Field 'equipment' must be an object.");
+  if (!isRecord(raw)) {
+    throw new InvalidParamsError("Field 'equipment' must be an object.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["equipment"],
+    });
+  }
   rejectUnknownKeys(raw, ALLOWED_EQUIP_KEYS, "equipment");
   if (
     raw.bikeProfile !== undefined &&
@@ -1624,6 +1693,7 @@ function parseEquipment(raw: unknown): EquipmentInput | undefined {
   ) {
     throw new InvalidParamsError(
       `Invalid equipment.bikeProfile '${clipDiagnosticSample(String(raw.bikeProfile))}'.`,
+      { category: "invalid_params_type_or_missing", paramKeys: ["equipment.bikeProfile"] },
     );
   }
   if (
@@ -1632,6 +1702,7 @@ function parseEquipment(raw: unknown): EquipmentInput | undefined {
   ) {
     throw new InvalidParamsError(
       `Invalid equipment.roadSurface '${clipDiagnosticSample(String(raw.roadSurface))}'.`,
+      { category: "invalid_params_type_or_missing", paramKeys: ["equipment.roadSurface"] },
     );
   }
   return {
@@ -1649,7 +1720,10 @@ function parseEquipment(raw: unknown): EquipmentInput | undefined {
 function asOptionalBoolean(v: unknown, field: string): boolean | undefined {
   if (v === undefined) return undefined;
   if (typeof v !== "boolean") {
-    throw new InvalidParamsError(`Field '${field}' must be a boolean.`);
+    throw new InvalidParamsError(`Field '${field}' must be a boolean.`, {
+      category: "invalid_params_type_or_missing",
+      paramKeys: [field],
+    });
   }
   return v;
 }
@@ -1675,6 +1749,7 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
       if ((timeMinutes !== undefined) === (powerWatts !== undefined)) {
         throw new InvalidParamsError(
           "For mode 'climb_vam', provide exactly one of 'timeMinutes' (to solve required power) or 'powerWatts' (to solve climb duration).",
+          { category: "invalid_params_xor", paramKeys: ["timeMinutes", "powerWatts"] },
         );
       }
       if (
@@ -1683,6 +1758,7 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
       ) {
         throw new InvalidParamsError(
           `Invalid bikeProfile '${clipDiagnosticSample(String(args.bikeProfile))}'.`,
+          { category: "invalid_params_type_or_missing", paramKeys: ["bikeProfile"] },
         );
       }
       if (
@@ -1691,6 +1767,7 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
       ) {
         throw new InvalidParamsError(
           `Invalid roadSurface '${clipDiagnosticSample(String(args.roadSurface))}'.`,
+          { category: "invalid_params_type_or_missing", paramKeys: ["roadSurface"] },
         );
       }
       return {
@@ -1715,6 +1792,7 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
         draftFactor: asOptionalNumber(args.draftFactor, "draftFactor", PHYSICS_BOUNDS.draftFactor.min, PHYSICS_BOUNDS.draftFactor.max),
         drivetrainEff: asOptionalNumber(args.drivetrainEff, "drivetrainEff", PHYSICS_BOUNDS.drivetrainEff.min, PHYSICS_BOUNDS.drivetrainEff.max),
         applyAltitudePhysiology: asOptionalBoolean(args.applyAltitudePhysiology, "applyAltitudePhysiology"),
+        acclimatized: asOptionalBoolean(args.acclimatized, "acclimatized"),
         applyHeatPenalty: asOptionalBoolean(args.applyHeatPenalty, "applyHeatPenalty"),
         ftpWatts: asOptionalNumber(args.ftpWatts, "ftpWatts", 50, 700),
         cpWatts: asOptionalNumber(args.cpWatts, "cpWatts", 50, 750),
@@ -1725,12 +1803,18 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
     case "cp_wprime": {
       rejectUnknownKeys(args, ALLOWED_PHYS_CP_KEYS, "calculate_cycling_physiology(mode='cp_wprime')");
       if (!Array.isArray(args.efforts) || args.efforts.length < 2 || args.efforts.length > 12) {
-        throw new InvalidParamsError("Field 'efforts' must be an array with 2 to 12 items.");
+        throw new InvalidParamsError("Field 'efforts' must be an array with 2 to 12 items.", {
+          category: Array.isArray(args.efforts) ? "invalid_params_range" : "invalid_params_type_or_missing",
+          paramKeys: ["efforts"],
+        });
       }
       const efforts: Array<{ durationSec: number; watts: number }> = [];
       for (let i = 0; i < args.efforts.length; i++) {
         if (!Object.hasOwn(args.efforts, i) || !isRecord(args.efforts[i])) {
-          throw new InvalidParamsError(`efforts[${i}] must be an object.`);
+          throw new InvalidParamsError(`efforts[${i}] must be an object.`, {
+            category: "invalid_params_type_or_missing",
+            paramKeys: [`efforts[${i}]`],
+          });
         }
         const e = args.efforts[i] as Record<string, unknown>;
         rejectUnknownKeys(e, ALLOWED_PHYS_EFFORT_KEYS, `efforts[${i}]`);
@@ -1766,15 +1850,24 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
       let wattsSamples: number[] | undefined;
       if (args.wattsSamples !== undefined) {
         if (!Array.isArray(args.wattsSamples)) {
-          throw new InvalidParamsError("Field 'wattsSamples' must be an array of numbers.");
+          throw new InvalidParamsError("Field 'wattsSamples' must be an array of numbers.", {
+            category: "invalid_params_type_or_missing",
+            paramKeys: ["wattsSamples"],
+          });
         }
         if (args.wattsSamples.length > 50_000) {
-          throw new InvalidParamsError("Field 'wattsSamples' supports at most 50,000 samples.");
+          throw new InvalidParamsError("Field 'wattsSamples' supports at most 50,000 samples.", {
+            category: "invalid_params_range",
+            paramKeys: ["wattsSamples"],
+          });
         }
         wattsSamples = [];
         for (let i = 0; i < args.wattsSamples.length; i++) {
           if (!Object.hasOwn(args.wattsSamples, i)) {
-            throw new InvalidParamsError(`wattsSamples[${i}] must be a finite non-negative number.`);
+            throw new InvalidParamsError(`wattsSamples[${i}] must be a finite non-negative number.`, {
+              category: "invalid_params_type_or_missing",
+              paramKeys: ["wattsSamples"],
+            });
           }
           wattsSamples.push(asFiniteNumber(args.wattsSamples[i], `wattsSamples[${i}]`, 0, 3000));
         }
@@ -1805,6 +1898,7 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
     default:
       throw new InvalidParamsError(
         "Tool 'calculate_cycling_physiology' requires 'mode' in [zones, climb_vam, cp_wprime, substrate_fatmax, load_tss, altitude_adjustment].",
+        { category: "invalid_params_type_or_missing", paramKeys: ["mode"] },
       );
   }
 }
@@ -1817,23 +1911,36 @@ function okResult(payload: Record<string, unknown>): ToolExecutionResult {
   };
 }
 
-function errorResult(message: string): ToolExecutionResult {
+function errorResult(
+  message: string,
+  errorCategory: ToolDomainErrorCategory = "tool_is_error_domain",
+): ToolExecutionResult {
   return {
     content: [{ type: "text", text: JSON.stringify({ error: message }) }],
     isError: true,
+    errorCategory,
   };
 }
 
 function parseTrainingPlanInput(args: Record<string, unknown>): TrainingPlanInput {
   rejectUnknownKeys(args, ALLOWED_PLAN_TOP_KEYS, "generate_training_plan");
   if (!isRecord(args.athlete)) {
-    throw new InvalidParamsError("Field 'athlete' must be an object with ftpWatts and weightKg.");
+    throw new InvalidParamsError("Field 'athlete' must be an object with ftpWatts and weightKg.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["athlete"],
+    });
   }
   if (!isRecord(args.goal)) {
-    throw new InvalidParamsError("Field 'goal' must be an object with mesocycleType, numWeeks, and mode.");
+    throw new InvalidParamsError("Field 'goal' must be an object with mesocycleType, numWeeks, and mode.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["goal"],
+    });
   }
   if (!isRecord(args.schedule)) {
-    throw new InvalidParamsError("Field 'schedule' must be an object with availableDays.");
+    throw new InvalidParamsError("Field 'schedule' must be an object with availableDays.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["schedule"],
+    });
   }
 
   const a = args.athlete;
@@ -1854,15 +1961,22 @@ function parseTrainingPlanInput(args: Record<string, unknown>): TrainingPlanInpu
   if (typeof g.mesocycleType !== "string" || !MESOCYCLE_TYPES.includes(g.mesocycleType as MesocycleType)) {
     throw new InvalidParamsError(
       `Invalid goal.mesocycleType '${clipDiagnosticSample(String(g.mesocycleType))}'. Expected one of: ${MESOCYCLE_TYPES.join(", ")}.`,
+      { category: "invalid_params_type_or_missing", paramKeys: ["goal.mesocycleType"] },
     );
   }
   const mesocycleType = g.mesocycleType as MesocycleType;
   const numWeeks = asFiniteNumber(g.numWeeks, "goal.numWeeks", 1, 12);
   if (!Number.isInteger(numWeeks)) {
-    throw new InvalidParamsError("Field 'goal.numWeeks' must be an integer between 1 and 12.");
+    throw new InvalidParamsError("Field 'goal.numWeeks' must be an integer between 1 and 12.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["goal.numWeeks"],
+    });
   }
   if (g.mode !== "hours" && g.mode !== "tss") {
-    throw new InvalidParamsError("Field 'goal.mode' must be 'hours' or 'tss'.");
+    throw new InvalidParamsError("Field 'goal.mode' must be 'hours' or 'tss'.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["goal.mode"],
+    });
   }
   const mode = g.mode as TrainingPlanMode;
 
@@ -1872,6 +1986,7 @@ function parseTrainingPlanInput(args: Record<string, unknown>): TrainingPlanInpu
     if (g.weeklyTss !== undefined) {
       throw new InvalidParamsError(
         "Field 'goal.weeklyTss' is only allowed when goal.mode is 'tss'. Remove 'goal.weeklyTss' or set goal.mode to 'tss'.",
+        { category: "invalid_params_xor", paramKeys: ["goal.weeklyHours", "goal.weeklyTss"] },
       );
     }
     weeklyHours = asFiniteNumber(g.weeklyHours, "goal.weeklyHours", 2, 35);
@@ -1879,6 +1994,7 @@ function parseTrainingPlanInput(args: Record<string, unknown>): TrainingPlanInpu
     if (g.weeklyHours !== undefined) {
       throw new InvalidParamsError(
         "Field 'goal.weeklyHours' is only allowed when goal.mode is 'hours'. Remove 'goal.weeklyHours' or set goal.mode to 'hours'.",
+        { category: "invalid_params_xor", paramKeys: ["goal.weeklyHours", "goal.weeklyTss"] },
       );
     }
     weeklyTss = asFiniteNumber(g.weeklyTss, "goal.weeklyTss", 80, 1800);
@@ -1887,24 +2003,34 @@ function parseTrainingPlanInput(args: Record<string, unknown>): TrainingPlanInpu
   const targetRaceDayIndex = asOptionalInteger(g.targetRaceDayIndex, "goal.targetRaceDayIndex", 0, 6);
 
   if (!Array.isArray(s.availableDays) || s.availableDays.length !== 7) {
-    throw new InvalidParamsError("Field 'schedule.availableDays' must be an array of exactly 7 booleans [Mon..Sun].");
+    throw new InvalidParamsError("Field 'schedule.availableDays' must be an array of exactly 7 booleans [Mon..Sun].", {
+      category: Array.isArray(s.availableDays) ? "invalid_params_range" : "invalid_params_type_or_missing",
+      paramKeys: ["schedule.availableDays"],
+    });
   }
   const availableDays: boolean[] = [];
   for (let i = 0; i < s.availableDays.length; i++) {
     if (!Object.hasOwn(s.availableDays, i) || typeof s.availableDays[i] !== "boolean") {
-      throw new InvalidParamsError(`schedule.availableDays[${i}] must be a boolean.`);
+      throw new InvalidParamsError(`schedule.availableDays[${i}] must be a boolean.`, {
+        category: "invalid_params_type_or_missing",
+        paramKeys: ["schedule.availableDays"],
+      });
     }
     availableDays.push(s.availableDays[i] as boolean);
   }
   const trueCount = availableDays.filter(Boolean).length;
   if (trueCount < 2) {
-    throw new InvalidParamsError("Field 'schedule.availableDays' must have at least 2 available training days.");
+    throw new InvalidParamsError("Field 'schedule.availableDays' must have at least 2 available training days.", {
+      category: "invalid_params_range",
+      paramKeys: ["schedule.availableDays"],
+    });
   }
 
   const trainingDaysPerWeek = asOptionalInteger(s.trainingDaysPerWeek, "schedule.trainingDaysPerWeek", 2, 7);
   if (trainingDaysPerWeek !== undefined && trainingDaysPerWeek > trueCount) {
     throw new InvalidParamsError(
       `schedule.trainingDaysPerWeek (${trainingDaysPerWeek}) cannot exceed availableDays count (${trueCount}).`,
+      { category: "invalid_params_range", paramKeys: ["schedule.trainingDaysPerWeek"] },
     );
   }
 
@@ -1915,12 +2041,19 @@ function parseTrainingPlanInput(args: Record<string, unknown>): TrainingPlanInpu
     if (!Array.isArray(s.maxSessionMinutesByDay) || s.maxSessionMinutesByDay.length !== 7) {
       throw new InvalidParamsError(
         "Field 'schedule.maxSessionMinutesByDay' must be an array of exactly 7 entries (number 30..420 or null).",
+        {
+          category: Array.isArray(s.maxSessionMinutesByDay) ? "invalid_params_range" : "invalid_params_type_or_missing",
+          paramKeys: ["schedule.maxSessionMinutesByDay"],
+        },
       );
     }
     maxSessionMinutesByDay = [];
     for (let i = 0; i < s.maxSessionMinutesByDay.length; i++) {
       if (!Object.hasOwn(s.maxSessionMinutesByDay, i)) {
-        throw new InvalidParamsError(`schedule.maxSessionMinutesByDay[${i}] must be a number (30..420) or null.`);
+        throw new InvalidParamsError(`schedule.maxSessionMinutesByDay[${i}] must be a number (30..420) or null.`, {
+          category: "invalid_params_type_or_missing",
+          paramKeys: ["schedule.maxSessionMinutesByDay"],
+        });
       }
       const v = s.maxSessionMinutesByDay[i];
       if (v === null) maxSessionMinutesByDay.push(null);
@@ -1959,11 +2092,15 @@ export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionRe
   if (!TOOL_NAMES.has(name)) {
     throw new InvalidParamsError(
       `Unknown tool '${clipDiagnosticSample(name)}'. Available tools: ${Array.from(TOOL_NAMES).join(", ")}.`,
+      { category: "invalid_params_type_or_missing", paramKeys: ["name"] },
     );
   }
   const args = rawArgs === undefined ? {} : rawArgs;
   if (!isRecord(args)) {
-    throw new InvalidParamsError("Tool arguments must be a JSON object.");
+    throw new InvalidParamsError("Tool arguments must be a JSON object.", {
+      category: "invalid_params_type_or_missing",
+      paramKeys: ["arguments"],
+    });
   }
 
   try {
@@ -1981,30 +2118,46 @@ export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionRe
         if (hasClimbs && hasFlatFields) {
           throw new InvalidParamsError(
             "Provide either 'climbs' array or flat single-climb fields (name, lengthKm, gainM, avgGradientPct, startElevationM), not both.",
+            { category: "invalid_params_xor", paramKeys: ["climbs", "lengthKm", "gainM"] },
           );
         }
         let climbs: ClimbInput[];
         if (hasClimbs) {
           if (!Array.isArray(args.climbs) || args.climbs.length === 0) {
-            throw new InvalidParamsError("Field 'climbs' must be a non-empty array with 1 to 20 climbs.");
+            throw new InvalidParamsError("Field 'climbs' must be a non-empty array with 1 to 20 climbs.", {
+              category: Array.isArray(args.climbs) ? "invalid_params_range" : "invalid_params_type_or_missing",
+              paramKeys: ["climbs"],
+            });
           }
           if (args.climbs.length > 20) {
-            throw new InvalidParamsError("Field 'climbs' supports at most 20 climbs per request.");
+            throw new InvalidParamsError("Field 'climbs' supports at most 20 climbs per request.", {
+              category: "invalid_params_range",
+              paramKeys: ["climbs"],
+            });
           }
           climbs = [];
           for (let i = 0; i < args.climbs.length; i++) {
             if (!Object.hasOwn(args.climbs, i) || !isRecord(args.climbs[i])) {
-              throw new InvalidParamsError(`climbs[${i}] must be an object.`);
+              throw new InvalidParamsError(`climbs[${i}] must be an object.`, {
+                category: "invalid_params_type_or_missing",
+                paramKeys: [`climbs[${i}]`],
+              });
             }
             const item = args.climbs[i] as Record<string, unknown>;
             rejectUnknownKeys(item, ALLOWED_CLIMB_ITEM_KEYS, `climbs[${i}]`);
             if (item.name !== undefined && (typeof item.name !== "string" || item.name.length > 100)) {
-              throw new InvalidParamsError(`climbs[${i}].name must be a string up to 100 characters.`);
+              throw new InvalidParamsError(`climbs[${i}].name must be a string up to 100 characters.`, {
+                category: typeof item.name === "string" ? "invalid_params_range" : "invalid_params_type_or_missing",
+                paramKeys: [`climbs[${i}].name`],
+              });
             }
             const startKm = asOptionalNumber(item.startKm, `climbs[${i}].startKm`, 0, 500);
             const endKm = asOptionalNumber(item.endKm, `climbs[${i}].endKm`, 0, 500);
             if (startKm !== undefined && endKm !== undefined && endKm < startKm) {
-              throw new InvalidParamsError(`climbs[${i}].endKm (${endKm}) must be >= climbs[${i}].startKm (${startKm}).`);
+              throw new InvalidParamsError(`climbs[${i}].endKm (${endKm}) must be >= climbs[${i}].startKm (${startKm}).`, {
+                category: "invalid_params_range",
+                paramKeys: [`climbs[${i}].endKm`],
+              });
             }
             climbs.push({
               name: item.name as string | undefined,
@@ -2018,7 +2171,10 @@ export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionRe
           }
         } else if (args.lengthKm !== undefined && args.gainM !== undefined) {
           if (args.name !== undefined && (typeof args.name !== "string" || args.name.length > 100)) {
-            throw new InvalidParamsError("Field 'name' must be a string up to 100 characters.");
+            throw new InvalidParamsError("Field 'name' must be a string up to 100 characters.", {
+              category: typeof args.name === "string" ? "invalid_params_range" : "invalid_params_type_or_missing",
+              paramKeys: ["name"],
+            });
           }
           climbs = [
             {
@@ -2032,6 +2188,7 @@ export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionRe
         } else {
           throw new InvalidParamsError(
             "Provide either non-empty 'climbs' array or flat single-climb fields 'lengthKm' and 'gainM'.",
+            { category: "invalid_params_xor", paramKeys: ["climbs", "lengthKm", "gainM"] },
           );
         }
 
@@ -2057,29 +2214,40 @@ export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionRe
         if (hasGpx && hasProfile) {
           throw new InvalidParamsError(
             "Provide exactly one of 'gpxXml' or 'elevationProfile', not both.",
+            { category: "invalid_params_xor", paramKeys: ["gpxXml", "elevationProfile"] },
           );
         }
         if (!hasGpx && !hasProfile) {
           throw new InvalidParamsError(
             "Provide either 'gpxXml' (raw GPX 1.1 XML) or 'elevationProfile' (array of { distanceKm, elevationM } points).",
+            { category: "invalid_params_xor", paramKeys: ["gpxXml", "elevationProfile"] },
           );
         }
         let gpxXml: string | undefined;
         if (hasGpx) {
           if (typeof args.gpxXml !== "string" || args.gpxXml.length === 0) {
-            throw new InvalidParamsError("Field 'gpxXml' must be a non-empty string.");
+            throw new InvalidParamsError("Field 'gpxXml' must be a non-empty string.", {
+              category: "invalid_params_type_or_missing",
+              paramKeys: ["gpxXml"],
+            });
           }
           gpxXml = args.gpxXml;
         }
         let elevationProfile: ElevationProfilePointInput[] | undefined;
         if (hasProfile) {
           if (!Array.isArray(args.elevationProfile) || args.elevationProfile.length < 2 || args.elevationProfile.length > 10000) {
-            throw new InvalidParamsError("Field 'elevationProfile' must be an array with 2 to 10,000 points.");
+            throw new InvalidParamsError("Field 'elevationProfile' must be an array with 2 to 10,000 points.", {
+              category: Array.isArray(args.elevationProfile) ? "invalid_params_range" : "invalid_params_type_or_missing",
+              paramKeys: ["elevationProfile"],
+            });
           }
           elevationProfile = [];
           for (let i = 0; i < args.elevationProfile.length; i++) {
             if (!Object.hasOwn(args.elevationProfile, i) || !isRecord(args.elevationProfile[i])) {
-              throw new InvalidParamsError(`elevationProfile[${i}] must be an object.`);
+              throw new InvalidParamsError(`elevationProfile[${i}] must be an object.`, {
+                category: "invalid_params_type_or_missing",
+                paramKeys: [`elevationProfile[${i}]`],
+              });
             }
             const pt = args.elevationProfile[i] as Record<string, unknown>;
             rejectUnknownKeys(pt, ALLOWED_ELEV_POINT_KEYS, `elevationProfile[${i}]`);
@@ -2140,20 +2308,23 @@ export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionRe
       }
 
       default:
-        throw new InvalidParamsError(`Unknown tool '${clipDiagnosticSample(name)}'.`);
+        throw new InvalidParamsError(`Unknown tool '${clipDiagnosticSample(name)}'.`, {
+          category: "invalid_params_type_or_missing",
+          paramKeys: ["name"],
+        });
     }
   } catch (err) {
     if (err instanceof InvalidParamsError) throw err;
     if (err instanceof RangeError) {
-      throw new InvalidParamsError(err.message);
+      throw new InvalidParamsError(err.message, { category: "invalid_params_range" });
     }
     if (err instanceof PayloadTooLargeError) {
-      return errorResult(err.message);
+      return errorResult(err.message, "tool_is_error_gpx_size");
     }
     if (err instanceof GpxSecurityError) {
-      return errorResult(err.message);
+      return errorResult(err.message, "tool_is_error_gpx_security");
     }
     const msg = err instanceof Error ? err.message : "Tool execution failed.";
-    return errorResult(msg);
+    return errorResult(msg, "tool_is_error_domain");
   }
 }

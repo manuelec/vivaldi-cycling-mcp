@@ -12,6 +12,7 @@ import {
   solveVelocityFromPower,
 } from "../src/physics.ts";
 import { executeToolCall, InvalidParamsError } from "../src/tools.ts";
+import { analyzeRouteGpx } from "../src/gpxParser.ts";
 import { BIKE_PROFILES, DP_MIN_WPRIME_J, DRAFT_FACTOR, ROAD_SURFACE_CRR } from "../src/types.ts";
 
 test("exact sin/cos grade math diverges from small-angle approximation on steep gradients", () => {
@@ -444,5 +445,146 @@ test("rounded avgGradientPct within 0.15 pp snaps to exact gainM/(lengthKm*10) a
   assert.ok(
     exactPrato.assumptionsUsed.some((a) => /Sea-level CP \(379 W\) is scaled to altitude\/heat-adjusted effectiveCpW/i.test(a)),
     "Expected explicit sea-level vs altitude-adjusted CP assumption note",
+  );
+});
+
+test("environment.acclimatized defaults to byte-identical false and applies ~4.0%/1000 m (floor 0.65) in optimizeClimbPacing & analyzeRouteGpx", () => {
+  const stelvioBormio = {
+    name: "Passo dello Stelvio (Bormio)",
+    lengthKm: 21.63,
+    gainM: 1549,
+    startElevationM: 1201,
+  };
+  const athlete = { ftpWatts: 360, cpWatts: 380, weightKg: 73 };
+
+  const omitted = optimizeClimbPacing({
+    climbs: [stelvioBormio],
+    athlete,
+    intent: "race",
+    environment: { tempC: 14, humidityPct: 50 },
+    equipment: { bikeProfile: "race_road_drops", bikeMassKg: 7.8, waterMassKg: 0.75 },
+  });
+  const explicitFalse = optimizeClimbPacing({
+    climbs: [stelvioBormio],
+    athlete,
+    intent: "race",
+    environment: { tempC: 14, humidityPct: 50, acclimatized: false },
+    equipment: { bikeProfile: "race_road_drops", bikeMassKg: 7.8, waterMassKg: 0.75 },
+  });
+  assert.equal(
+    JSON.stringify(explicitFalse),
+    JSON.stringify(omitted),
+    "acclimatized: false must be byte-identical to omitted default",
+  );
+
+  const acclimatized = optimizeClimbPacing({
+    climbs: [stelvioBormio],
+    athlete,
+    intent: "race",
+    environment: { tempC: 14, humidityPct: 50, acclimatized: true },
+    equipment: { bikeProfile: "race_road_drops", bikeMassKg: 7.8, waterMassKg: 0.75 },
+  });
+
+  const cNon = omitted.climbs[0];
+  const cAcc = acclimatized.climbs[0];
+  const midAlt = 1201 + 1549 * 0.5; // 1975.5 m
+  assert.equal(cNon.altitudeFactor, Math.round(calculateAltitudePowerFactor(midAlt, false) * 1000) / 1000);
+  assert.equal(cAcc.altitudeFactor, Math.round(calculateAltitudePowerFactor(midAlt, true) * 1000) / 1000);
+  assert.ok(cAcc.altitudeFactor > cNon.altitudeFactor, "acclimatized altitudeFactor must exceed non-acclimatized");
+  assert.ok(cAcc.effectiveCpW > cNon.effectiveCpW, "acclimatized effectiveCpW must exceed non-acclimatized");
+  assert.ok(cAcc.recommendedTargetW > cNon.recommendedTargetW, "acclimatized target watts must increase at altitude");
+  assert.ok(acclimatized.totalTimeSec < omitted.totalTimeSec, "acclimatized climb time must be faster at altitude");
+  assert.ok(
+    acclimatized.assumptionsUsed.some((a) => /acclimatized ~4\.0%\/1000 m above 300 m, floor 0\.65/i.test(a)),
+    `Expected acclimatized assumption note, got ${JSON.stringify(acclimatized.assumptionsUsed)}`,
+  );
+  assert.ok(
+    omitted.assumptionsUsed.some((a) => /non-acclimatized ~6\.3%\/1000 m above 300 m/i.test(a)),
+    "Default must continue reporting non-acclimatized ~6.3%/1000 m",
+  );
+
+  // Acclimatized altitude floor 0.65 and disabled altitude physiology precedence
+  assert.equal(calculateAltitudePowerFactor(10_000, true), 0.65);
+  const disabledAlt = optimizeClimbPacing({
+    climbs: [stelvioBormio],
+    athlete,
+    environment: { acclimatized: true },
+    applyAltitudePhysiology: false,
+  });
+  assert.equal(disabledAlt.climbs[0].altitudeFactor, 1);
+  assert.ok(disabledAlt.assumptionsUsed.some((a) => /altitude decrement disabled/i.test(a)));
+
+  // analyzeRouteGpx elevationProfile: byte-identical default + acclimatized faster on climb & climb-free high-altitude route
+  const climbProfile = Array.from({ length: 120 }, (_, i) => ({
+    distanceKm: (i / 119) * 21.63,
+    elevationM: 1201 + (i / 119) * 1549,
+  }));
+  const gpxOmitted = analyzeRouteGpx({
+    elevationProfile: climbProfile,
+    athlete,
+    intent: "race",
+    environment: { tempC: 14 },
+  });
+  const gpxFalse = analyzeRouteGpx({
+    elevationProfile: climbProfile,
+    athlete,
+    intent: "race",
+    environment: { tempC: 14, acclimatized: false },
+  });
+  const gpxAccl = analyzeRouteGpx({
+    elevationProfile: climbProfile,
+    athlete,
+    intent: "race",
+    environment: { tempC: 14, acclimatized: true },
+  });
+  assert.equal(JSON.stringify(gpxFalse), JSON.stringify(gpxOmitted));
+  assert.ok(gpxAccl.routeSummary.estimatedTotalTimeSec < gpxOmitted.routeSummary.estimatedTotalTimeSec);
+  assert.ok(gpxAccl.climbs.length >= 1 && gpxAccl.climbs[0].altitudeFactor > gpxOmitted.climbs[0].altitudeFactor);
+  assert.ok(gpxAccl.assumptionsUsed.some((a) => /acclimatized ~4\.0%\/1000 m/i.test(a)));
+
+  // Climb-free high-altitude flat route also honors acclimatized in non-climb segment physics & assumptionsUsed
+  const flatHighProfile = Array.from({ length: 40 }, (_, i) => ({
+    distanceKm: i * 0.5,
+    elevationM: 2400,
+  }));
+  const flatNon = analyzeRouteGpx({
+    elevationProfile: flatHighProfile,
+    athlete,
+    intent: "race",
+    environment: { tempC: 14 },
+  });
+  const flatAccl = analyzeRouteGpx({
+    elevationProfile: flatHighProfile,
+    athlete,
+    intent: "race",
+    environment: { tempC: 14, acclimatized: true },
+  });
+  assert.equal(flatNon.climbs.length, 0);
+  assert.ok(flatAccl.routeSummary.estimatedTotalTimeSec < flatNon.routeSummary.estimatedTotalTimeSec);
+  assert.ok(flatAccl.assumptionsUsed.some((a) => /acclimatized ~4\.0%\/1000 m/i.test(a)));
+
+  // Type validation rejects non-boolean acclimatized
+  assert.throws(
+    () => resolvePhysics({ environment: { acclimatized: "true" as never } }),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("optimize_climb_pacing", {
+        lengthKm: 10,
+        gainM: 700,
+        athlete,
+        environment: { acclimatized: "true" },
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("analyze_route_gpx", {
+        elevationProfile: flatHighProfile,
+        athlete,
+        environment: { acclimatized: 1 },
+      }),
+    InvalidParamsError,
   );
 });

@@ -47,3 +47,9 @@ simple = { limit = 10, period = 60 }
 # Disable verbose invocation logs to stay privacy-first (zero PII, zero body logging).
 [observability]
 enabled = false
+
+# Zero-PII aggregate operational telemetry via Workers Analytics Engine (MCP routes only;
+# 90-day retention; stores only closed enums, sanitized param key names without values, and counters).
+[[analytics_engine_datasets]]
+binding = "MCP_METRICS"
+dataset = "vivaldi_mcp_telemetry"

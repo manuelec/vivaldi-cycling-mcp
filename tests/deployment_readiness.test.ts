@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import worker, { handleRequest, type WorkerEnv } from "../src/index.ts";
-import { EphemeralRateLimiter } from "../src/security.ts";
+import { EphemeralRateLimiter, type AnalyticsEngineDataPoint } from "../src/security.ts";
 import { getToolsForSurface } from "../src/tools.ts";
 import { SERVER_VERSION } from "../src/types.ts";
 
@@ -84,7 +84,45 @@ test("DR-1: Cloudflare Worker entrypoint, verification routes, /health, icon, an
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("content-type"), "text/plain; charset=utf-8");
     assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+    if (llmsPath === "/llms-full.txt") {
+      const txt = await res.text();
+      assert.ok(txt.includes("`acclimatized`"), "/llms-full.txt must document acclimatized support");
+    }
   }
+
+  // wrangler.toml keeps [observability] enabled = false and declares WAE MCP_METRICS dataset
+  const wranglerToml = fs.readFileSync(path.join(APP_ROOT, "wrangler.toml"), "utf8");
+  assert.match(wranglerToml, /\[observability\]\s*\r?\nenabled\s*=\s*false/);
+  assert.match(
+    wranglerToml,
+    /\[\[analytics_engine_datasets\]\]\s*\r?\nbinding\s*=\s*"MCP_METRICS"\s*\r?\ndataset\s*=\s*"vivaldi_mcp_telemetry"/,
+  );
+
+  // Worker entrypoint emits WAE MCP_METRICS on MCP routes only, skipping /health, /llms-full.txt, and 404
+  const waePoints: AnalyticsEngineDataPoint[] = [];
+  const waeEnv: WorkerEnv = {
+    MCP_METRICS: {
+      writeDataPoint(ev) {
+        if (ev) waePoints.push(ev);
+      },
+    },
+  };
+  await worker.fetch(new Request(`${BASE}/health`), waeEnv, ctx);
+  await worker.fetch(new Request(`${BASE}/llms-full.txt`), waeEnv, ctx);
+  await worker.fetch(new Request(`${BASE}/.env`), waeEnv, ctx);
+  assert.equal(waePoints.length, 0, "Non-MCP endpoints must not write to MCP_METRICS");
+
+  const mcpOk = await worker.fetch(
+    makeMcpPost(`${BASE}/physics/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    waeEnv,
+    ctx,
+  );
+  assert.equal(mcpOk.status, 200);
+  assert.equal(waePoints.length, 1);
+  assert.equal(waePoints[0].blobs?.[0], "physics");
+  assert.equal(waePoints[0].blobs?.[2], "tools/list");
+  assert.equal(waePoints[0].blobs?.[5], "ok");
+  assert.equal(waePoints[0].doubles?.[0], 200);
 
   // Removed calendar route returns 404
   const calPath = "/calendar" + "/mcp";

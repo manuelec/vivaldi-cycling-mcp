@@ -27,7 +27,43 @@ import {
   isToolAllowedOnSurface,
   type McpSurface,
 } from "./tools.ts";
-import { clipDiagnosticSample } from "./security.ts";
+import { clipDiagnosticSample, type TelemetryErrorCategory } from "./security.ts";
+
+const PHYS_MODES = new Set<string>([
+  "zones",
+  "climb_vam",
+  "cp_wprime",
+  "substrate_fatmax",
+  "load_tss",
+  "altitude_adjustment",
+]);
+
+function extractSafeToolMode(toolName: string | null, rawArgs: unknown): string | null {
+  if (toolName !== "calculate_cycling_physiology" || !isRecord(rawArgs)) return null;
+  return typeof rawArgs.mode === "string" && PHYS_MODES.has(rawArgs.mode) ? rawArgs.mode : null;
+}
+
+function makeMeta(opts: {
+  tool?: string | null;
+  toolMode?: string | null;
+  era: "2026-07-28" | "2025-11-25" | "unknown";
+  method?: string | null;
+  isError: boolean;
+  rpcErrorCode?: number;
+  errorCategory: TelemetryErrorCategory;
+  invalidParamKeys?: readonly string[];
+}): McpHandleOutput["meta"] {
+  return {
+    tool: opts.tool ?? null,
+    toolMode: opts.toolMode ?? null,
+    era: opts.era,
+    method: opts.method ?? null,
+    isError: opts.isError,
+    rpcErrorCode: opts.rpcErrorCode ?? 0,
+    errorCategory: opts.errorCategory,
+    invalidParamKeys: opts.invalidParamKeys ? [...opts.invalidParamKeys] : [],
+  };
+}
 
 const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
@@ -59,32 +95,36 @@ export function decodeMcpNameHeader(
   }
 }
 
-function getSurfaceMetadata(surface: McpSurface): { name: string; instructions: string } {
+function getSurfaceMetadata(surface: McpSurface): { name: string; title: string; instructions: string } {
   const physicsInstructions =
     "Stateless deterministic cycling physics, nutrition, physiology, and training-plan server (zero user data stored). " +
-    "Ask concisely for missing rider weight (kg), FTP or CP (W), and ride goal/context before running pacing, fueling, or training-plan tools instead of substituting placeholder rider numbers (e.g. 70 kg / 250 W). " +
-    "Use the server tools rather than hand-estimating watts, climb times, TSS, or feasibility: " +
-    "optimize_climb_pacing and analyze_route_gpx return all 4 climb tiers (comfort, tempo, race, max_effort) in a single call (use rideContext='solo_training' + intent='comfort'/'tempo' paired with calculate_cycling_physiology mode='zones' for training rides, and group_granfondo/competitive_race for events); " +
-    "calculate_cycling_physiology covers inverse target-time-to-required-watts and PR/KOM feasibility (mode='climb_vam'), 1 Hz NP/IF/TSS from ride streams or avgWatts (mode='load_tss'), Coggan power/HR zones (mode='zones'), altitude scaling (mode='altitude_adjustment'), FatMax (mode='substrate_fatmax'), and CP/W' fitting (mode='cp_wprime', valid for 2-20 min fresh maximal trials; 60-min mass-start race peaks bias CP low and inflate W', and durability2hEstimate is a Clark et al. 2018 literature projection rather than a ride measurement); " +
+    "Ask concisely for missing rider weight (kg), FTP/CP (W), and ride goal/context before running tools instead of substituting placeholder rider numbers (e.g. 70 kg / 250 W). " +
+    "Use server tools rather than hand-estimating watts, climb times, TSS, or feasibility or writing custom climb-detection scripts; state key defaultsApplied plainly; educational non-medical scope. " +
+    "Tool guide: optimize_climb_pacing and analyze_route_gpx return all 4 climb tiers (comfort, tempo, race, max_effort) in a single call (use rideContext='solo_training' + intent='comfort'/'tempo' paired with calculate_cycling_physiology mode='zones' for training rides, and group_granfondo/competitive_race for events); " +
+    "for .fit/.tcx files parsed locally, pass compact {distanceKm, elevationM} (300-1200 pts) to analyze_route_gpx(elevationProfile) for automatic climb detection and benchmarking instead of writing custom climb-detection scripts, and 1 Hz wattsSamples to calculate_cycling_physiology(mode='load_tss'); " +
+    "calculate_cycling_physiology also covers inverse target-time-to-required-watts and PR/KOM feasibility (mode='climb_vam' — for KOM/record checks when live leaderboards are unavailable, run a 2-3 point target-time feasibility ladder with climb_vam), Coggan power/HR zones (mode='zones'), altitude scaling (mode='altitude_adjustment'), FatMax (mode='substrate_fatmax'), and CP/W' fitting (mode='cp_wprime', valid for 2-20 min fresh maximal trials; 60-min mass-start race peaks bias CP low and inflate W', and durability2hEstimate is a Clark et al. 2018 literature projection rather than a ride measurement); " +
+    "acclimatized: true (environment.acclimatized on pacing/GPX, flat on climb_vam/altitude_adjustment) models altitude-camp adaptation (~4%/1000 m vs ~6.3%/1000 m above 300 m); " +
     "calculate_fueling_plan models periodized carbs (choToleranceGPerH is an upper gut ceiling, not a target for easy rides), metabolic sweat via avgPowerWatts, sodium, caffeine, and EAH-safe fluid caps (<=950 mL/h, <=85% sweat); " +
-    "generate_training_plan builds 1-12 week periodized plans with weekday caps and TSB<-25 deloads. " +
-    "Climb targets use altitude- and heat-adjusted effectiveCpW (not sea-level CP); recompute climb pacing/climb_vam if rider FTP/CP/W' changes. " +
-    "State key defaultsApplied (bike, total mass, temperature, solo vs pack) clearly in plain language; educational non-medical scope.";
+    "generate_training_plan accepts 1-12 weeks per call (chain sequential blocks for longer prep) with weekday caps and TSB<-25 deloads. " +
+    "Climb targets use altitude- and heat-adjusted effectiveCpW (not sea-level CP); recompute climb pacing/climb_vam if rider FTP/CP/W' changes.";
   if (surface === "physics") {
     return {
       name: "vivaldi-cycling-physics",
+      title: "Vivaldi Cycling — Climb Pacing, GPX, Power, Fueling & Training Coach",
       instructions: physicsInstructions,
     };
   }
   if (surface === "training") {
     return {
       name: "vivaldi-cycling-training-plan",
+      title: "Vivaldi Cycling — Periodized Training Plan Engine",
       instructions:
-        "Standalone stateless deterministic cycling training plan engine: structured Coggan-normalized interval blocks, 1-12 week periodization, readiness/fatigue deloads (TSB < -25), hard weekday duration caps, cross-week HIT spacing, and Banister/Coggan PMC simulation. Ask for missing rider FTP/CP, weight, weekly volume, and available days instead of inventing placeholders. Report computed targets faithfully; educational non-medical scope; zero user data stored.",
+        "Standalone stateless deterministic cycling training plan engine: structured Coggan-normalized interval blocks, 1-12 week periodization per call (chain sequential blocks for longer prep), readiness/fatigue deloads (TSB < -25), hard weekday duration caps, cross-week HIT spacing, and Banister/Coggan PMC simulation. Ask for missing rider FTP/CP, weight, weekly volume, and available days instead of inventing placeholders. Report computed targets faithfully; educational non-medical scope; zero user data stored.",
     };
   }
   return {
     name: "vivaldi-cycling-physics",
+    title: "Vivaldi Cycling — Climb Pacing, GPX, Power, Fueling & Training Coach",
     instructions: physicsInstructions,
   };
 }
@@ -100,9 +140,13 @@ export interface McpHandleOutput {
   body: Record<string, unknown> | null;
   meta: {
     tool: string | null;
+    toolMode: string | null;
     era: "2026-07-28" | "2025-11-25" | "unknown";
     method: string | null;
     isError: boolean;
+    rpcErrorCode: number;
+    errorCategory: TelemetryErrorCategory;
+    invalidParamKeys: string[];
   };
 }
 
@@ -166,7 +210,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
     return {
       status: 400,
       body: rpcError(null, -32600, "Invalid Request: expected JSON-RPC 2.0 object with string 'method'."),
-      meta: { tool: null, era: "unknown", method: null, isError: true },
+      meta: makeMeta({ era: "unknown", isError: true, rpcErrorCode: -32600, errorCategory: "invalid_request" }),
     };
   }
 
@@ -184,7 +228,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         -32600,
         "Invalid Request: JSON-RPC 'id' must be a string or integer (null and non-integer numbers are not allowed).",
       ),
-      meta: { tool: null, era: "unknown", method, isError: true },
+      meta: makeMeta({ era: "unknown", method, isError: true, rpcErrorCode: -32600, errorCategory: "invalid_request" }),
     };
   }
   const id: string | number | null = hasId ? (body.id as string | number) : null;
@@ -204,7 +248,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         `Unsupported MCP protocol version '${clipDiagnosticSample(headerVersion)}'.`,
         { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
       ),
-      meta: { tool: null, era: "unknown", method, isError: true },
+      meta: makeMeta({ era: "unknown", method, isError: true, rpcErrorCode: -32022, errorCategory: "unsupported_protocol" }),
     };
   }
 
@@ -213,7 +257,14 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
     return {
       status: 400,
       body: rpcError(id, -32602, "Invalid params: expected a JSON object or omitted 'params'."),
-      meta: { tool: null, era: "unknown", method, isError: true },
+      meta: makeMeta({
+        era: "unknown",
+        method,
+        isError: true,
+        rpcErrorCode: -32602,
+        errorCategory: "invalid_params_type_or_missing",
+        invalidParamKeys: ["params"],
+      }),
     };
   }
   const params = hasParams ? (body.params as Record<string, unknown>) : {};
@@ -237,7 +288,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: 'Mcp-Method' header ('${clipDiagnosticSample(headerMethod)}') must match JSON-RPC method ('${clipDiagnosticSample(method)}').`,
         ),
-        meta: { tool: null, era, method, isError: true },
+        meta: makeMeta({ era, method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
     if (headerName) {
@@ -245,7 +296,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         return {
           status: 400,
           body: rpcError(null, -32020, "HeaderMismatch: malformed base64-encoded 'Mcp-Name' header."),
-          meta: { tool: null, era, method, isError: true },
+          meta: makeMeta({ era, method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
         };
       }
       const notifName = typeof params.name === "string" ? params.name : null;
@@ -257,14 +308,14 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
             -32020,
             `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(decodedHeaderName.value ?? "")}') must match notification name ('${clipDiagnosticSample(notifName ?? "")}').`,
           ),
-          meta: { tool: null, era, method, isError: true },
+          meta: makeMeta({ era, method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
         };
       }
     }
     return {
       status: 202,
       body: null,
-      meta: { tool: null, era, method, isError: false },
+      meta: makeMeta({ era, method, isError: false, errorCategory: "ok" }),
     };
   }
 
@@ -281,7 +332,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         `Method 'server/discover' is not supported under protocol version '${MCP_PROTOCOL_LEGACY}'. Use 'initialize' or '${MCP_PROTOCOL_MODERN}'.`,
         { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
       ),
-      meta: { tool: null, era: "2025-11-25", method, isError: true },
+      meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32022, errorCategory: "unsupported_protocol" }),
     };
   }
 
@@ -296,7 +347,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           `Unsupported protocol version '${clipDiagnosticSample(metaVersion)}' in params._meta.`,
           { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
         ),
-        meta: { tool: null, era: "2025-11-25", method, isError: true },
+        meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32022, errorCategory: "unsupported_protocol" }),
       };
     }
     if (metaVersion && metaVersion !== headerVersion) {
@@ -307,7 +358,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: MCP-Protocol-Version '${headerVersion}' does not match _meta protocolVersion '${clipDiagnosticSample(metaVersion)}'.`,
         ),
-        meta: { tool: null, era: "2025-11-25", method, isError: true },
+        meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
     if (headerMethod || headerName) {
@@ -318,7 +369,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: 'Mcp-Method' and 'Mcp-Name' headers cannot be combined with legacy protocol version '${MCP_PROTOCOL_LEGACY}'.`,
         ),
-        meta: { tool: null, era: "2025-11-25", method, isError: true },
+        meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
   }
@@ -341,7 +392,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `Missing required 'MCP-Protocol-Version' header (expected '${MCP_PROTOCOL_MODERN}').`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
     if (metaVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(metaVersion)) {
@@ -353,7 +404,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           `Unsupported protocol version '${clipDiagnosticSample(metaVersion)}' in params._meta.`,
           { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32022, errorCategory: "unsupported_protocol" }),
       };
     }
     if (metaVersion && metaVersion !== headerVersion) {
@@ -364,7 +415,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: MCP-Protocol-Version '${clipDiagnosticSample(headerVersion)}' does not match _meta protocolVersion '${clipDiagnosticSample(metaVersion)}'.`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
     if (!headerMethod || headerMethod !== method) {
@@ -375,7 +426,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: 'Mcp-Method' header ('${clipDiagnosticSample(headerMethod ?? "")}') must match JSON-RPC method ('${clipDiagnosticSample(method)}').`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
     if (headerName) {
@@ -386,7 +437,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: unexpected 'Mcp-Name' header on non-named method '${clipDiagnosticSample(method)}'.`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
   }
@@ -404,7 +455,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `Missing required 'MCP-Protocol-Version' header (expected '${MCP_PROTOCOL_MODERN}').`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
 
@@ -418,7 +469,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           `Unsupported protocol version '${clipDiagnosticSample(metaVersion)}' in params._meta.`,
           { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32022, errorCategory: "unsupported_protocol" }),
       };
     }
     if (metaVersion && metaVersion !== headerVersion) {
@@ -429,7 +480,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: MCP-Protocol-Version '${clipDiagnosticSample(headerVersion)}' does not match _meta protocolVersion '${clipDiagnosticSample(metaVersion)}'.`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
 
@@ -442,7 +493,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: 'Mcp-Method' header ('${clipDiagnosticSample(headerMethod ?? "")}') must match JSON-RPC method ('${clipDiagnosticSample(method)}').`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
 
@@ -455,7 +506,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32020,
           `HeaderMismatch: unexpected 'Mcp-Name' header on non-named method '${clipDiagnosticSample(method)}'.`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
 
@@ -468,14 +519,28 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32602,
           `Missing required 'params._meta' containing '${META_PROTOCOL_VERSION}' and '${META_CLIENT_CAPABILITIES}'.`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({
+          era: "2026-07-28",
+          method,
+          isError: true,
+          rpcErrorCode: -32602,
+          errorCategory: "invalid_params_type_or_missing",
+          invalidParamKeys: ["_meta"],
+        }),
       };
     }
     if (!metaVersion) {
       return {
         status: 400,
         body: rpcError(id, -32602, `Missing required '_meta["${META_PROTOCOL_VERSION}"]'.`),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({
+          era: "2026-07-28",
+          method,
+          isError: true,
+          rpcErrorCode: -32602,
+          errorCategory: "invalid_params_type_or_missing",
+          invalidParamKeys: ["_meta"],
+        }),
       };
     }
     if (!isRecord(metaEnvelope[META_CLIENT_CAPABILITIES])) {
@@ -486,12 +551,23 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32602,
           `Missing required object '_meta["${META_CLIENT_CAPABILITIES}"]' (use {} if none).`,
         ),
-        meta: { tool: null, era: "2026-07-28", method, isError: true },
+        meta: makeMeta({
+          era: "2026-07-28",
+          method,
+          isError: true,
+          rpcErrorCode: -32602,
+          errorCategory: "invalid_params_type_or_missing",
+          invalidParamKeys: ["_meta"],
+        }),
       };
     }
 
     const serverMeta = {
-      [META_SERVER_INFO]: { name: surfaceMeta.name, version: SERVER_VERSION },
+      [META_SERVER_INFO]: {
+        name: surfaceMeta.name,
+        title: surfaceMeta.title,
+        version: SERVER_VERSION,
+      },
     };
 
     if (method === "server/discover") {
@@ -506,7 +582,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           cacheScope: "public",
           _meta: serverMeta,
         }),
-        meta: { tool: null, era: "2026-07-28", method, isError: false },
+        meta: makeMeta({ era: "2026-07-28", method, isError: false, errorCategory: "ok" }),
       };
     }
 
@@ -520,24 +596,40 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           cacheScope: "public",
           _meta: serverMeta,
         }),
-        meta: { tool: null, era: "2026-07-28", method, isError: false },
+        meta: makeMeta({ era: "2026-07-28", method, isError: false, errorCategory: "ok" }),
       };
     }
 
     if (method === "tools/call") {
       const toolName = typeof params.name === "string" ? params.name : null;
+      const toolMode = extractSafeToolMode(toolName, params.arguments);
       if (!toolName) {
         return {
           status: 400,
           body: rpcError(id, -32602, "tools/call requires string 'params.name'."),
-          meta: { tool: null, era: "2026-07-28", method, isError: true },
+          meta: makeMeta({
+            era: "2026-07-28",
+            method,
+            isError: true,
+            rpcErrorCode: -32602,
+            errorCategory: "invalid_params_type_or_missing",
+            invalidParamKeys: ["name"],
+          }),
         };
       }
       if (!decodedHeaderName.ok) {
         return {
           status: 400,
           body: rpcError(id, -32020, "HeaderMismatch: malformed base64-encoded 'Mcp-Name' header."),
-          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+          meta: makeMeta({
+            tool: toolName,
+            toolMode,
+            era: "2026-07-28",
+            method,
+            isError: true,
+            rpcErrorCode: -32020,
+            errorCategory: "header_mismatch",
+          }),
         };
       }
       if (!decodedHeaderName.value || decodedHeaderName.value !== toolName) {
@@ -548,7 +640,15 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
             -32020,
             `HeaderMismatch: 'Mcp-Name' header ('${clipDiagnosticSample(decodedHeaderName.value ?? "")}') must match tool name ('${clipDiagnosticSample(toolName)}').`,
           ),
-          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+          meta: makeMeta({
+            tool: toolName,
+            toolMode,
+            era: "2026-07-28",
+            method,
+            isError: true,
+            rpcErrorCode: -32020,
+            errorCategory: "header_mismatch",
+          }),
         };
       }
       if (!isToolAllowedOnSurface(toolName, surface)) {
@@ -559,7 +659,16 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
             -32602,
             `Tool '${clipDiagnosticSample(toolName)}' is not exposed on MCP surface '${surface}'.`,
           ),
-          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+          meta: makeMeta({
+            tool: toolName,
+            toolMode,
+            era: "2026-07-28",
+            method,
+            isError: true,
+            rpcErrorCode: -32602,
+            errorCategory: "invalid_params_type_or_missing",
+            invalidParamKeys: ["name"],
+          }),
         };
       }
 
@@ -576,20 +685,44 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
             isError: res.isError,
             _meta: serverMeta,
           }),
-          meta: { tool: toolName, era: "2026-07-28", method, isError: res.isError },
+          meta: makeMeta({
+            tool: toolName,
+            toolMode,
+            era: "2026-07-28",
+            method,
+            isError: res.isError,
+            errorCategory: res.isError ? (res.errorCategory ?? "tool_is_error_domain") : "ok",
+          }),
         };
       } catch (err) {
         if (err instanceof InvalidParamsError) {
           return {
             status: 400,
             body: rpcError(id, -32602, err.message),
-            meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+            meta: makeMeta({
+              tool: toolName,
+              toolMode,
+              era: "2026-07-28",
+              method,
+              isError: true,
+              rpcErrorCode: -32602,
+              errorCategory: err.category,
+              invalidParamKeys: err.paramKeys,
+            }),
           };
         }
         return {
           status: 500,
           body: rpcError(id, -32603, "Internal server error while executing tool."),
-          meta: { tool: toolName, era: "2026-07-28", method, isError: true },
+          meta: makeMeta({
+            tool: toolName,
+            toolMode,
+            era: "2026-07-28",
+            method,
+            isError: true,
+            rpcErrorCode: -32603,
+            errorCategory: "internal_error",
+          }),
         };
       }
     }
@@ -597,7 +730,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
     return {
       status: 404,
       body: rpcError(id, -32601, `Method '${clipDiagnosticSample(method)}' is not supported.`),
-      meta: { tool: null, era: "2026-07-28", method, isError: true },
+      meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32601, errorCategory: "method_not_found" }),
     };
   }
 
@@ -612,7 +745,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         -32020,
         `HeaderMismatch: 'Mcp-Method' and 'Mcp-Name' headers require 'MCP-Protocol-Version: ${MCP_PROTOCOL_MODERN}'.`,
       ),
-      meta: { tool: null, era: "2025-11-25", method, isError: true },
+      meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
     };
   }
 
@@ -627,11 +760,12 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         },
         serverInfo: {
           name: surfaceMeta.name,
+          title: surfaceMeta.title,
           version: SERVER_VERSION,
         },
         instructions: surfaceMeta.instructions,
       }),
-      meta: { tool: null, era: "2025-11-25", method, isError: false },
+      meta: makeMeta({ era: "2025-11-25", method, isError: false, errorCategory: "ok" }),
     };
   }
 
@@ -639,7 +773,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
     return {
       status: 200,
       body: rpcResult(id, {}),
-      meta: { tool: null, era: "2025-11-25", method, isError: false },
+      meta: makeMeta({ era: "2025-11-25", method, isError: false, errorCategory: "ok" }),
     };
   }
 
@@ -649,17 +783,25 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
       body: rpcResult(id, {
         tools: getToolsForSurface(surface),
       }),
-      meta: { tool: null, era: "2025-11-25", method, isError: false },
+      meta: makeMeta({ era: "2025-11-25", method, isError: false, errorCategory: "ok" }),
     };
   }
 
   if (method === "tools/call") {
     const toolName = typeof params.name === "string" ? params.name : null;
+    const toolMode = extractSafeToolMode(toolName, params.arguments);
     if (!toolName) {
       return {
         status: 400,
         body: rpcError(id, -32602, "tools/call requires string 'params.name'."),
-        meta: { tool: null, era: "2025-11-25", method, isError: true },
+        meta: makeMeta({
+          era: "2025-11-25",
+          method,
+          isError: true,
+          rpcErrorCode: -32602,
+          errorCategory: "invalid_params_type_or_missing",
+          invalidParamKeys: ["name"],
+        }),
       };
     }
     if (!isToolAllowedOnSurface(toolName, surface)) {
@@ -670,7 +812,16 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           -32602,
           `Tool '${clipDiagnosticSample(toolName)}' is not exposed on MCP surface '${surface}'.`,
         ),
-        meta: { tool: toolName, era: "2025-11-25", method, isError: true },
+        meta: makeMeta({
+          tool: toolName,
+          toolMode,
+          era: "2025-11-25",
+          method,
+          isError: true,
+          rpcErrorCode: -32602,
+          errorCategory: "invalid_params_type_or_missing",
+          invalidParamKeys: ["name"],
+        }),
       };
     }
     try {
@@ -684,20 +835,44 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           content: res.content,
           isError: res.isError,
         }),
-        meta: { tool: toolName, era: "2025-11-25", method, isError: res.isError },
+        meta: makeMeta({
+          tool: toolName,
+          toolMode,
+          era: "2025-11-25",
+          method,
+          isError: res.isError,
+          errorCategory: res.isError ? (res.errorCategory ?? "tool_is_error_domain") : "ok",
+        }),
       };
     } catch (err) {
       if (err instanceof InvalidParamsError) {
         return {
           status: 400,
           body: rpcError(id, -32602, err.message),
-          meta: { tool: toolName, era: "2025-11-25", method, isError: true },
+          meta: makeMeta({
+            tool: toolName,
+            toolMode,
+            era: "2025-11-25",
+            method,
+            isError: true,
+            rpcErrorCode: -32602,
+            errorCategory: err.category,
+            invalidParamKeys: err.paramKeys,
+          }),
         };
       }
       return {
         status: 500,
         body: rpcError(id, -32603, "Internal server error while executing tool."),
-        meta: { tool: toolName, era: "2025-11-25", method, isError: true },
+        meta: makeMeta({
+          tool: toolName,
+          toolMode,
+          era: "2025-11-25",
+          method,
+          isError: true,
+          rpcErrorCode: -32603,
+          errorCategory: "internal_error",
+        }),
       };
     }
   }
@@ -705,6 +880,6 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
   return {
     status: 404,
     body: rpcError(id, -32601, `Method '${clipDiagnosticSample(method)}' is not supported.`),
-    meta: { tool: null, era: "2025-11-25", method, isError: true },
+    meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32601, errorCategory: "method_not_found" }),
   };
 }

@@ -21,6 +21,7 @@
 
 import {
   MAX_REQUEST_BYTES,
+  MCP_PROTOCOL_LEGACY,
   MCP_PROTOCOL_MODERN,
   SERVER_DISPLAY_NAME,
   SERVER_NAME,
@@ -31,6 +32,7 @@ import {
 import { decodeMcpNameHeader, handleMcpJsonRpc } from "./mcpHandler.ts";
 import type { McpSurface } from "./tools.ts";
 import {
+  buildAnalyticsDataPoint,
   buildSecurityHeaders,
   EphemeralRateLimiter,
   extractClientIp,
@@ -38,6 +40,10 @@ import {
   parseAllowedOrigins,
   readBodyWithByteLimit,
   validateOrigin,
+  type AnalyticsEngineDatasetLike,
+  type TelemetryEra,
+  type TelemetryErrorCategory,
+  type TelemetrySurface,
 } from "./security.ts";
 
 export interface RateLimitBinding {
@@ -52,6 +58,7 @@ export interface WorkerEnv {
   MCP_DEFAULT_SURFACE?: McpSurface;
   RL_GENERAL?: RateLimitBinding;
   RL_GPX?: RateLimitBinding;
+  MCP_METRICS?: AnalyticsEngineDatasetLike;
 }
 
 export interface ExecutionContextLike {
@@ -174,7 +181,7 @@ Computes deterministic climb power targets, summit finish times, mechanical work
 - Key options:
   - \`intent\`: \`comfort\` (aerobic endurance ~65-75% CP in \`solo_training\`; steady sportive endurance ~75-80% CP in \`group_granfondo\`/\`competitive_race\`), \`tempo\` (structured ~76-87% CP in \`solo_training\`; ~80-95% CP in events), \`race\` (default), \`max_effort\` (all-out DP). Selects the headline \`recommendedTargetW\`/\`totalTimeSec\`, non-climb transit, and \`sensitivityHints\` while \`climbs[].efforts\` always includes all 4 tiers.
   - \`rideContext\`: \`solo_training\` (default, draft \`1.00\`), \`group_granfondo\` (draft \`0.82\`), \`competitive_race\` (draft \`0.75\`). Implicit drafting tapers linearly from \`3.0%\` to \`1.00\` solo at \`>= 6.5%\`; explicit \`draftFactor\` stays unrelaxed.
-  - \`environment\`: \`tempC\` (ambient at altitude, default \`18\`), \`altitudeM\`, \`humidityPct\` (\`50\`), \`barometricPressureHpa\` (QFE), \`windMs\`, \`windYawDeg\`.
+  - \`environment\`: \`tempC\` (ambient at altitude, default \`18\`), \`altitudeM\`, \`humidityPct\` (\`50\`), \`barometricPressureHpa\` (QFE), \`windMs\`, \`windYawDeg\`, \`acclimatized\` (\`false\` default \`~6.3%/1,000 m\` vs \`true\` altitude-camp adaptation \`~4.0%/1,000 m\` above \`300 m\`, floor \`0.65\`).
   - \`equipment\`: \`bikeProfile\` (\`tt_aero\`, \`pro_aero_road\`, \`race_road_drops\`, \`standard_road_hoods\`, \`endurance_upright\`, \`gravel_upright\`), \`roadSurface\` (\`velodrome_tt_slick\`, \`smooth_race_tarmac\`, \`standard_road_tarmac\`, \`rough_tarmac_chipseal\`, \`training_tires\`, \`cobbles_pave\`, \`fine_gravel\`, \`rough_gravel\`), \`cdaM2\`, \`crr\`, \`bikeMassKg\`, \`gearMassKg\` (\`1.5\`), \`waterMassKg\` (\`1.2\`), \`drivetrainEff\` (\`0.97\`).
   - \`totalDistanceKm\`: optional full-route distance for non-climb transit estimate.
 
@@ -191,7 +198,7 @@ Calculates hourly exogenous carbohydrate targets (\`g/h\` and \`none\` / \`1:0\`
 ### 4. \`calculate_cycling_physiology\`
 Pure physiological and mechanical calculator discriminated on \`mode\`:
 - \`zones\`: Coggan 7-zone power, Tanaka HRmax, LTHR, and Karvonen HR reserve zones.
-- \`climb_vam\`: Bidirectional climb solver (inverse required watts and altitude/heat CP/W' feasibility for a target \`timeMinutes\` such as PR/KOM checks, or time from \`powerWatts\`), VAM, and allometric CdA scaling.
+- \`climb_vam\`: Bidirectional climb solver (inverse required watts and altitude/heat CP/W' feasibility for a target \`timeMinutes\` such as PR/KOM checks, or time from \`powerWatts\`), VAM, allometric CdA scaling, and optional altitude-acclimatized feasibility (\`acclimatized\`).
 - \`cp_wprime\`: Power-space 2-parameter hyperbolic (optimal validity \`2-20 min\` fresh maximal trials; flags \`R² < 0.90\`, \`SEE > 15 W\`, and \`> 30 min\` mass-start race intervals) or Morton 3-parameter Critical Power and W' curve fit, with theoretical Clark et al. (2018) 2-hour durability projection.
 - \`substrate_fatmax\`: Jeukendrup & Wallis / Cheneviere SIN FatMax and carbohydrate/fat oxidation curve (\`fasted\` or \`fed\`).
 - \`load_tss\`: Post-ride canonical 30 s rolling Normalized Power, Intensity Factor, TSS (capped at \`700\`), mechanical work (kJ), and Banister TRIMPexp \`hrTSS\` from 1 Hz \`wattsSamples\` (e.g. extracted from \`.fit\`/\`.tcx\` exports) or \`avgWatts\`.
@@ -281,6 +288,54 @@ function isHeavyOrGpxPayload(parsed: unknown, byteLength: number): boolean {
     if (Array.isArray(climbs) && climbs.length >= HEAVY_OPTIMIZE_CLIMBS_THRESHOLD) return true;
   }
   return false;
+}
+
+function inferEraFromHeader(headerVersion: string): TelemetryEra {
+  if (headerVersion === MCP_PROTOCOL_MODERN) return "2026-07-28";
+  if (headerVersion === MCP_PROTOCOL_LEGACY) return "2025-11-25";
+  return "unknown";
+}
+
+function extractParsedToolName(parsed: unknown): string | null {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const rec = parsed as Record<string, unknown>;
+  if (rec.method !== "tools/call") return null;
+  if (typeof rec.params !== "object" || rec.params === null || Array.isArray(rec.params)) return null;
+  const name = (rec.params as Record<string, unknown>).name;
+  return typeof name === "string" ? name : null;
+}
+
+function emitMcpMetric(
+  dataset: AnalyticsEngineDatasetLike | undefined,
+  input: {
+    surface: TelemetrySurface;
+    mcpEra: TelemetryEra;
+    rpcMethod: string | null;
+    tool: string | null;
+    toolMode?: string | null;
+    errorCategory: TelemetryErrorCategory;
+    invalidParamKeys?: readonly string[] | null;
+    byteLength: number;
+    rawOrigin: string | null;
+    allowedOrigins: ReadonlySet<string>;
+    userAgent: string | null;
+    httpStatus: number;
+    rpcErrorCode: number;
+    isError: boolean;
+    durationMs: number;
+  },
+): void {
+  if (!dataset) return;
+  try {
+    dataset.writeDataPoint(
+      buildAnalyticsDataPoint({
+        ...input,
+        serverVersion: SERVER_VERSION,
+      }),
+    );
+  } catch {
+    // Telemetry must never break or alter MCP responses.
+  }
 }
 
 function rateLimitedResponse(message: string, origin: string | null): Response {
@@ -489,220 +544,389 @@ export async function handleRequest(
           : null;
 
   if (resolvedSurface !== null) {
-    if (method === "OPTIONS") {
-      if (!originCheck.allowed) {
-        return new Response("Forbidden origin", {
-          status: 403,
+    const telemetrySurface: TelemetrySurface =
+      path === "/physics/mcp" ? "physics" : path === "/training/mcp" ? "training" : "mcp_alias";
+    const mcpStartMs = Date.now();
+    const rawOrigin = request.headers.get("origin");
+    const userAgent = request.headers.get("user-agent");
+    const headerVersionRaw = request.headers.get("mcp-protocol-version")?.trim() ?? "";
+    const headerEra = inferEraFromHeader(headerVersionRaw);
+    const parsedContentLen = Number(request.headers.get("content-length") ?? "0");
+    let observedBytes = Number.isFinite(parsedContentLen) && parsedContentLen > 0 ? parsedContentLen : 0;
+
+    const recordMetric = (opts: {
+      mcpEra?: TelemetryEra;
+      rpcMethod?: string | null;
+      tool?: string | null;
+      toolMode?: string | null;
+      errorCategory: TelemetryErrorCategory;
+      invalidParamKeys?: readonly string[] | null;
+      httpStatus: number;
+      rpcErrorCode: number;
+      isError: boolean;
+    }) => {
+      emitMcpMetric(env.MCP_METRICS, {
+        surface: telemetrySurface,
+        mcpEra: opts.mcpEra ?? headerEra,
+        rpcMethod: opts.rpcMethod ?? "http_reject",
+        tool: opts.tool ?? null,
+        toolMode: opts.toolMode ?? null,
+        errorCategory: opts.errorCategory,
+        invalidParamKeys: opts.invalidParamKeys,
+        byteLength: observedBytes,
+        rawOrigin,
+        allowedOrigins,
+        userAgent,
+        httpStatus: opts.httpStatus,
+        rpcErrorCode: opts.rpcErrorCode,
+        isError: opts.isError,
+        durationMs: Date.now() - mcpStartMs,
+      });
+    };
+
+    try {
+      if (method === "OPTIONS") {
+        if (!originCheck.allowed) {
+          recordMetric({
+            rpcMethod: "http_preflight",
+            errorCategory: "origin_forbidden",
+            httpStatus: 403,
+            rpcErrorCode: 0,
+            isError: true,
+          });
+          return new Response("Forbidden origin", {
+            status: 403,
+            headers: buildSecurityHeaders({
+              contentType: "text/plain; charset=utf-8",
+              cacheControl: "no-store",
+              includeCors: true,
+              vary: "Origin",
+            }),
+          });
+        }
+        recordMetric({
+          rpcMethod: "http_preflight",
+          errorCategory: "ok",
+          httpStatus: 204,
+          rpcErrorCode: 0,
+          isError: false,
+        });
+        return new Response(null, {
+          status: 204,
           headers: buildSecurityHeaders({
-            contentType: "text/plain; charset=utf-8",
-            cacheControl: "no-store",
+            origin: originCheck.origin,
+            allowMethods: "POST, OPTIONS",
             includeCors: true,
             vary: "Origin",
           }),
         });
       }
-      return new Response(null, {
-        status: 204,
-        headers: buildSecurityHeaders({
-          origin: originCheck.origin,
-          allowMethods: "POST, OPTIONS",
-          includeCors: true,
-          vary: "Origin",
-        }),
-      });
-    }
 
-    // Modern-only stateless HTTP: GET and DELETE MUST return 405
-    if (method === "GET" || method === "DELETE") {
-      return new Response(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: null,
-          error: {
-            code: -32600,
-            message: `HTTP ${method} is not supported on this stateless MCP endpoint. Use POST ${path}.`,
+      // Modern-only stateless HTTP: GET and DELETE MUST return 405
+      if (method === "GET" || method === "DELETE") {
+        recordMetric({
+          rpcMethod: "http_reject",
+          errorCategory: "method_not_allowed",
+          httpStatus: 405,
+          rpcErrorCode: -32600,
+          isError: true,
+        });
+        return new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: -32600,
+              message: `HTTP ${method} is not supported on this stateless MCP endpoint. Use POST ${path}.`,
+            },
+          }),
+          {
+            status: 405,
+            headers: buildSecurityHeaders({
+              origin: originCheck.origin,
+              contentType: "application/json; charset=utf-8",
+              cacheControl: "no-store",
+              allowMethods: "POST, OPTIONS",
+              includeCors: true,
+              vary: "Origin",
+            }),
           },
-        }),
-        {
+        );
+      }
+
+      if (method !== "POST") {
+        recordMetric({
+          rpcMethod: "http_reject",
+          errorCategory: "method_not_allowed",
+          httpStatus: 405,
+          rpcErrorCode: 0,
+          isError: true,
+        });
+        return new Response(method === "HEAD" ? null : "Method Not Allowed", {
           status: 405,
           headers: buildSecurityHeaders({
-            origin: originCheck.origin,
-            contentType: "application/json; charset=utf-8",
+            contentType: "text/plain; charset=utf-8",
             cacheControl: "no-store",
             allowMethods: "POST, OPTIONS",
             includeCors: true,
-            vary: "Origin",
           }),
-        },
-      );
-    }
-
-    if (method !== "POST") {
-      return new Response(method === "HEAD" ? null : "Method Not Allowed", {
-        status: 405,
-        headers: buildSecurityHeaders({
-          contentType: "text/plain; charset=utf-8",
-          cacheControl: "no-store",
-          allowMethods: "POST, OPTIONS",
-          includeCors: true,
-        }),
-      });
-    }
-
-    // Origin check (DNS rebinding / CSRF defense)
-    if (!originCheck.allowed) {
-      return new Response(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32600, message: "Forbidden browser Origin header." },
-        }),
-        {
-          status: 403,
-          headers: buildSecurityHeaders({
-            contentType: "application/json; charset=utf-8",
-            cacheControl: "no-store",
-            includeCors: true,
-            vary: "Origin",
-          }),
-        },
-      );
-    }
-
-    const rawContentType = request.headers.get("content-type") ?? "";
-    const mediaType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
-    if (mediaType !== "application/json") {
-      return new Response(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32600, message: "Content-Type must be application/json." },
-        }),
-        {
-          status: 415,
-          headers: buildSecurityHeaders({
-            origin: originCheck.origin,
-            contentType: "application/json; charset=utf-8",
-            cacheControl: "no-store",
-            includeCors: true,
-            vary: MCP_VARY,
-          }),
-        },
-      );
-    }
-
-    // Pre-parse hashed-IP rate limiting (prevents flooded requests from forcing 3 MB buffering/JSON parsing)
-    const ipHash = await hashClientIp(extractClientIp(request), Date.now(), env.RATE_LIMIT_SALT);
-    const headerVersion = request.headers.get("mcp-protocol-version")?.trim() ?? "";
-    const headerMethod = request.headers.get("mcp-method")?.trim() ?? "";
-    const rawHeaderToolName = request.headers.get("mcp-name")?.trim() || null;
-    const decodedToolName = decodeMcpNameHeader(rawHeaderToolName);
-    const headerToolName = decodedToolName.ok ? (decodedToolName.value ?? "") : "";
-    const preDetectedGpx =
-      headerVersion === MCP_PROTOCOL_MODERN &&
-      headerMethod === "tools/call" &&
-      headerToolName === "analyze_route_gpx";
-
-    const initialBinding = preDetectedGpx ? env.RL_GPX : env.RL_GENERAL;
-    if (initialBinding) {
-      const cfRes = await initialBinding.limit({ key: ipHash });
-      if (!cfRes.success) {
-        return rateLimitedResponse("Rate limit exceeded. Retry after 60 seconds.", originCheck.origin);
+        });
       }
-    }
 
-    const preRl = limiter.check(ipHash, preDetectedGpx);
-    if (!preRl.allowed) {
-      return rateLimitedResponse(`Rate limit exceeded (${preRl.reason}). Retry shortly.`, originCheck.origin);
-    }
-
-    const bodyRead = await readBodyWithByteLimit(request, MAX_REQUEST_BYTES);
-    if (!bodyRead.ok) {
-      return new Response(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32600, message: bodyRead.error },
-        }),
-        {
-          status: bodyRead.status,
-          headers: buildSecurityHeaders({
-            origin: originCheck.origin,
-            contentType: "application/json; charset=utf-8",
-            cacheControl: "no-store",
-            includeCors: true,
-            vary: MCP_VARY,
+      // Origin check (DNS rebinding / CSRF defense)
+      if (!originCheck.allowed) {
+        recordMetric({
+          rpcMethod: "http_reject",
+          errorCategory: "origin_forbidden",
+          httpStatus: 403,
+          rpcErrorCode: -32600,
+          isError: true,
+        });
+        return new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32600, message: "Forbidden browser Origin header." },
           }),
-        },
-      );
-    }
+          {
+            status: 403,
+            headers: buildSecurityHeaders({
+              contentType: "application/json; charset=utf-8",
+              cacheControl: "no-store",
+              includeCors: true,
+              vary: "Origin",
+            }),
+          },
+        );
+      }
 
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(bodyRead.text);
-    } catch {
-      return new Response(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32700, message: "Parse error: invalid JSON body." },
-        }),
-        {
-          status: 400,
-          headers: buildSecurityHeaders({
-            origin: originCheck.origin,
-            contentType: "application/json; charset=utf-8",
-            cacheControl: "no-store",
-            includeCors: true,
-            vary: MCP_VARY,
+      const rawContentType = request.headers.get("content-type") ?? "";
+      const mediaType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+      if (mediaType !== "application/json") {
+        recordMetric({
+          rpcMethod: "http_reject",
+          errorCategory: "unsupported_media_type",
+          httpStatus: 415,
+          rpcErrorCode: -32600,
+          isError: true,
+        });
+        return new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32600, message: "Content-Type must be application/json." },
           }),
-        },
-      );
-    }
+          {
+            status: 415,
+            headers: buildSecurityHeaders({
+              origin: originCheck.origin,
+              contentType: "application/json; charset=utf-8",
+              cacheControl: "no-store",
+              includeCors: true,
+              vary: MCP_VARY,
+            }),
+          },
+        );
+      }
 
-    // Post-parse upgrade to stricter GPX/heavy bucket for unheadered (legacy) GPX or oversized payloads
-    const isHeavyOrGpx = isHeavyOrGpxPayload(parsed, bodyRead.byteLength);
-    if (!preDetectedGpx && isHeavyOrGpx) {
-      if (env.RL_GPX) {
-        const cfGpxRes = await env.RL_GPX.limit({ key: ipHash });
-        if (!cfGpxRes.success) {
+      // Pre-parse hashed-IP rate limiting (prevents flooded requests from forcing 3 MB buffering/JSON parsing)
+      const ipHash = await hashClientIp(extractClientIp(request), Date.now(), env.RATE_LIMIT_SALT);
+      const headerMethod = request.headers.get("mcp-method")?.trim() ?? "";
+      const rawHeaderToolName = request.headers.get("mcp-name")?.trim() || null;
+      const decodedToolName = decodeMcpNameHeader(rawHeaderToolName);
+      const headerToolName = decodedToolName.ok ? (decodedToolName.value ?? "") : "";
+      const preDetectedGpx =
+        headerVersionRaw === MCP_PROTOCOL_MODERN &&
+        headerMethod === "tools/call" &&
+        headerToolName === "analyze_route_gpx";
+
+      const initialBinding = preDetectedGpx ? env.RL_GPX : env.RL_GENERAL;
+      if (initialBinding) {
+        const cfRes = await initialBinding.limit({ key: ipHash });
+        if (!cfRes.success) {
+          recordMetric({
+            rpcMethod: preDetectedGpx ? "tools/call" : headerMethod || "http_reject",
+            tool: preDetectedGpx ? "analyze_route_gpx" : null,
+            errorCategory: "rate_limited_edge",
+            httpStatus: 429,
+            rpcErrorCode: -32000,
+            isError: true,
+          });
           return rateLimitedResponse("Rate limit exceeded. Retry after 60 seconds.", originCheck.origin);
         }
       }
-      const gpxRl = limiter.check(ipHash, true, Date.now(), true);
-      if (!gpxRl.allowed) {
-        return rateLimitedResponse(`Rate limit exceeded (${gpxRl.reason}). Retry shortly.`, originCheck.origin);
+
+      const preRl = limiter.check(ipHash, preDetectedGpx);
+      if (!preRl.allowed) {
+        recordMetric({
+          rpcMethod: preDetectedGpx ? "tools/call" : headerMethod || "http_reject",
+          tool: preDetectedGpx ? "analyze_route_gpx" : null,
+          errorCategory: "rate_limited_local",
+          httpStatus: 429,
+          rpcErrorCode: -32000,
+          isError: true,
+        });
+        return rateLimitedResponse(`Rate limit exceeded (${preRl.reason}). Retry shortly.`, originCheck.origin);
       }
-    }
 
-    const mcpRes = handleMcpJsonRpc({
-      body: parsed,
-      headers: request.headers,
-      surface: resolvedSurface,
-    });
+      const bodyRead = await readBodyWithByteLimit(request, MAX_REQUEST_BYTES);
+      if (!bodyRead.ok) {
+        observedBytes = Math.max(observedBytes, MAX_REQUEST_BYTES + 1);
+        recordMetric({
+          rpcMethod: "http_reject",
+          errorCategory: "payload_too_large",
+          httpStatus: bodyRead.status,
+          rpcErrorCode: -32600,
+          isError: true,
+        });
+        return new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32600, message: bodyRead.error },
+          }),
+          {
+            status: bodyRead.status,
+            headers: buildSecurityHeaders({
+              origin: originCheck.origin,
+              contentType: "application/json; charset=utf-8",
+              cacheControl: "no-store",
+              includeCors: true,
+              vary: MCP_VARY,
+            }),
+          },
+        );
+      }
+      observedBytes = bodyRead.byteLength;
 
-    if (mcpRes.body === null) {
-      return new Response(null, {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(bodyRead.text);
+      } catch {
+        recordMetric({
+          rpcMethod: "http_reject",
+          errorCategory: "parse_error",
+          httpStatus: 400,
+          rpcErrorCode: -32700,
+          isError: true,
+        });
+        return new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32700, message: "Parse error: invalid JSON body." },
+          }),
+          {
+            status: 400,
+            headers: buildSecurityHeaders({
+              origin: originCheck.origin,
+              contentType: "application/json; charset=utf-8",
+              cacheControl: "no-store",
+              includeCors: true,
+              vary: MCP_VARY,
+            }),
+          },
+        );
+      }
+
+      // Post-parse upgrade to stricter GPX/heavy bucket for unheadered (legacy) GPX or oversized payloads
+      const isHeavyOrGpx = isHeavyOrGpxPayload(parsed, bodyRead.byteLength);
+      if (!preDetectedGpx && isHeavyOrGpx) {
+        const heavyTool = extractParsedToolName(parsed);
+        if (env.RL_GPX) {
+          const cfGpxRes = await env.RL_GPX.limit({ key: ipHash });
+          if (!cfGpxRes.success) {
+            recordMetric({
+              rpcMethod: heavyTool ? "tools/call" : "http_reject",
+              tool: heavyTool,
+              errorCategory: "rate_limited_edge",
+              httpStatus: 429,
+              rpcErrorCode: -32000,
+              isError: true,
+            });
+            return rateLimitedResponse("Rate limit exceeded. Retry after 60 seconds.", originCheck.origin);
+          }
+        }
+        const gpxRl = limiter.check(ipHash, true, Date.now(), true);
+        if (!gpxRl.allowed) {
+          recordMetric({
+            rpcMethod: heavyTool ? "tools/call" : "http_reject",
+            tool: heavyTool,
+            errorCategory: "rate_limited_local",
+            httpStatus: 429,
+            rpcErrorCode: -32000,
+            isError: true,
+          });
+          return rateLimitedResponse(`Rate limit exceeded (${gpxRl.reason}). Retry shortly.`, originCheck.origin);
+        }
+      }
+
+      const mcpRes = handleMcpJsonRpc({
+        body: parsed,
+        headers: request.headers,
+        surface: resolvedSurface,
+      });
+
+      recordMetric({
+        mcpEra: mcpRes.meta.era,
+        rpcMethod: mcpRes.meta.method,
+        tool: mcpRes.meta.tool,
+        toolMode: mcpRes.meta.toolMode,
+        errorCategory: mcpRes.meta.errorCategory,
+        invalidParamKeys: mcpRes.meta.invalidParamKeys,
+        httpStatus: mcpRes.status,
+        rpcErrorCode: mcpRes.meta.rpcErrorCode,
+        isError: mcpRes.meta.isError,
+      });
+
+      if (mcpRes.body === null) {
+        return new Response(null, {
+          status: mcpRes.status,
+          headers: buildSecurityHeaders({
+            origin: originCheck.origin,
+            cacheControl: "no-store",
+            includeCors: true,
+            vary: MCP_VARY,
+          }),
+        });
+      }
+
+      return new Response(JSON.stringify(mcpRes.body), {
         status: mcpRes.status,
         headers: buildSecurityHeaders({
           origin: originCheck.origin,
+          contentType: "application/json; charset=utf-8",
           cacheControl: "no-store",
           includeCors: true,
           vary: MCP_VARY,
         }),
       });
+    } catch {
+      recordMetric({
+        rpcMethod: "http_reject",
+        errorCategory: "internal_error",
+        httpStatus: 500,
+        rpcErrorCode: -32603,
+        isError: true,
+      });
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32603, message: "Internal server error." },
+        }),
+        {
+          status: 500,
+          headers: buildSecurityHeaders({
+            origin: originCheck.origin,
+            contentType: "application/json; charset=utf-8",
+            cacheControl: "no-store",
+            includeCors: true,
+            vary: MCP_VARY,
+          }),
+        },
+      );
     }
-
-    return new Response(JSON.stringify(mcpRes.body), {
-      status: mcpRes.status,
-      headers: buildSecurityHeaders({
-        origin: originCheck.origin,
-        contentType: "application/json; charset=utf-8",
-        cacheControl: "no-store",
-        includeCors: true,
-        vary: MCP_VARY,
-      }),
-    });
   }
 
   return new Response(method === "HEAD" ? null : "Not Found", {

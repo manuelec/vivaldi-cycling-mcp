@@ -184,6 +184,11 @@
           "maximum": 180,
           "default": 0,
           "description": "Optional wind angle in degrees relative to travel direction (0 = direct headwind, default 0)."
+        },
+        "acclimatized": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the rider is altitude-acclimatized (2-3+ weeks at altitude: ~4.0%/1,000 m power loss above 300 m with 0.65 floor vs ~6.3%/1,000 m non-acclimatized, default false)."
         }
       }
     },
@@ -202,7 +207,7 @@
             "gravel_upright"
           ],
           "default": "standard_road_hoods",
-          "description": "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted)."
+          "description": "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted). Presets: standard_road_hoods (0.32 m² / 8.0 kg, default everyday road riding on hoods), race_road_drops (0.30 m² / 7.4 kg, amateur aero or race road frames such as Cervelo S5 or Tarmac on hoods/drops, including mountain climbs), pro_aero_road (0.26 m² / 6.8 kg, pro-level aero-tucked/skinsuit position only), tt_aero (0.22 m² / 8.2 kg, TT bike on aero bars), endurance_upright (0.38 m² / 8.8 kg, upright endurance geometry), gravel_upright (0.42 m² / 9.5 kg, upright gravel bike)."
         },
         "cdaM2": {
           "type": "number",

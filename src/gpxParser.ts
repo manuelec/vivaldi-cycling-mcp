@@ -1486,7 +1486,9 @@ function computeRouteSegmentsPhysics(params: {
     if (segM <= 0.5) return;
     const gradePct = clamp(((e1 - e0) / segM) * 100, -30, 30);
     const midAlt = resolved.altitudeM ?? Math.max(0, (e0 + e1) * 0.5);
-    const altFactor = resolved.applyAltitudePhysiology ? calculateAltitudePowerFactor(midAlt, false) : 1.0;
+    const altFactor = resolved.applyAltitudePhysiology
+      ? calculateAltitudePowerFactor(midAlt, resolved.acclimatized)
+      : 1.0;
     const heatFactor = resolved.applyHeatPenalty ? calculateHeatPowerFactor(resolved.tempC, resolved.humidityPct) : 1.0;
     const effectiveCp = Math.max(1, Math.min(ath.cp, ath.cp * altFactor * heatFactor));
 
@@ -1705,6 +1707,11 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
       parsed.missingElevation
         ? "GPX track contained no <ele> tags; climb detection and elevation gain were skipped (flat 0 m baseline used for distance-based duration/fueling)."
         : "No climbs met detection thresholds; route summary, physics timing, and fueling estimate are still provided.",
+      ...(input.environment?.acclimatized === true && input.applyAltitudePhysiology !== false
+        ? [
+            "Physiological adjustments: altitude decrement enabled (acclimatized ~4.0%/1000 m above 300 m, floor 0.65).",
+          ]
+        : []),
     ]),
     `Canonical elevation smoothing (uniform moving average w=${PRODUCTION_WINDOW_LENGTH} + 2×Gaussian σ=${PRODUCTION_SMOOTH_SIGMA}), decoupled headline elevation gain, and climb preset '${preset}' (minDistance=${cfg.minDistanceM} m).`,
     `Non-climb segments (rideContext='${rideContext}', intent='${intent}') solved in 200 m steps using piecewise-linear grade-binned power (% effective CP), gentle cumulative durability drift (>2 h, -3%/h, floor 0.88), descent draft relaxation (-1% to -5%), cornering/braking drag (+${Math.round(descCfg.cornerDragPerPct * 100)}%/pct below -2%), and tapered descent speed cap (${descCfg.maxCapKmh} km/h down to ${descCfg.steepCapKmh} km/h at <=-7.5%).`,

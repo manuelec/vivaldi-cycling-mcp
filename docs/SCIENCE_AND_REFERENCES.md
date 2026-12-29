@@ -35,11 +35,11 @@ Exact trigonometry removes this systematic bias on steep climbs (e.g., Mortirolo
 
 ---
 
-## 2. Road Power, Atmospheric, Altitude, Heat, and $W'$ Models
+## 2. Road Power, Atmospheric, Altitude, Heat, and W′ Models
 
 ### 2.1 Equilibrium Cycling Power Equation
 
-For system mass $m = m_{\text{rider}} + m_{\text{bike}} + m_{\text{gear}} + m_{\text{water}}$ (kg), road gradient $g = \text{gradePct} / 100$, slope angle $\theta = \arctan(g)$, ground speed $v$ (m/s), effective headwind $w = v_{\text{wind}} \cos(\psi)$ (m/s, positive = headwind), and relative air speed $v_a = v + w$:
+For system mass $`m = m_{\text{rider}} + m_{\text{bike}} + m_{\text{gear}} + m_{\text{water}}`$ (kg), road gradient $g = \text{gradePct} / 100$, slope angle $\theta = \arctan(g)$, ground speed $v$ (m/s), effective headwind $`w = v_{\text{wind}} \cos(\psi)`$ (m/s, positive = headwind), and relative air speed $`v_a = v + w`$:
 
 ```math
 P_{\text{mech}}(v) = \frac{v}{\eta}\left[\frac{1}{2} \rho C_d A d_{\text{draft}} \text{sgn}(v_a) v_a^2 + m g_0 C_{rr} \cos\theta + m g_0 \sin\theta\right]
@@ -53,7 +53,7 @@ P_{\text{mech}}(v) = \frac{v}{\eta}\left[\frac{1}{2} \rho C_d A d_{\text{draft}}
 
 `tempC` always represents **ambient air temperature measured at ride altitude** (`DEFAULT_TEMP_C = 18 °C`), never sea-level temperature. Subtracting a sea-level lapse rate from an altitude-measured temperature would double-cool the air mass.
 
-1. **Barometric pressure $P(h)$:** User-supplied `barometricPressureHpa` represents **QFE** (actual station air pressure at ride altitude, bounded `[550, 1060] hPa`), not sea-level-reduced QNH. Passing QNH at `2,000 m` overstates air density by roughly `+27%`. When omitted, pressure is computed via the ISA tropospheric hypsometric formula ($P_0 = 1013.25\ \text{hPa}$, $L = 0.0065\ \text{K/m}$, $T_0 = 288.15\ \text{K}$, $g_{\text{ISA}} = 9.80665\ \text{m/s}^2$, $M = 0.0289644\ \text{kg/mol}$, $R = 8.3144598\ \text{J/(mol}\cdot\text{K)}$):
+1. **Barometric pressure $P(h)$:** User-supplied `barometricPressureHpa` represents **QFE** (actual station air pressure at ride altitude, bounded `[550, 1060] hPa`), not sea-level-reduced QNH. Passing QNH at `2,000 m` overstates air density by roughly `+27%`. When omitted, pressure is computed via the ISA tropospheric hypsometric formula ($`P_0 = 1013.25\ \text{hPa}`$, $L = 0.0065\ \text{K/m}$, $`T_0 = 288.15\ \text{K}`$, $`g_{\text{ISA}} = 9.80665\ \text{m/s}^2`$, $M = 0.0289644\ \text{kg/mol}$, $R = 8.3144598\ \text{J/(mol}\cdot\text{K)}$):
 
 ```math
 P(h) = P_0 \left(1 - \frac{L \cdot h}{T_0}\right)^{\frac{g_{\text{ISA}} M}{R L}}
@@ -65,7 +65,7 @@ P(h) = P_0 \left(1 - \frac{L \cdot h}{T_0}\right)^{\frac{g_{\text{ISA}} M}{R L}}
 P_{\text{sat,Pa}} = 610.94 \exp\left(\frac{17.625 T}{T + 243.04}\right), \qquad p_v = \min\left(0.5 P_{\text{Pa}}, \frac{\text{RH}}{100} P_{\text{sat,Pa}}\right)
 ```
 
-3. **Moist ideal-gas density:** With $R_d = 287.058\ \text{J/(kg}\cdot\text{K)}$ and $R_v = 461.495\ \text{J/(kg}\cdot\text{K)}$:
+3. **Moist ideal-gas density:** With $`R_d = 287.058\ \text{J/(kg}\cdot\text{K)}`$ and $`R_v = 461.495\ \text{J/(kg}\cdot\text{K)}`$:
 
 ```math
 \rho = \frac{\max(100, P_{\text{Pa}} - p_v)}{R_d (T + 273.15)} + \frac{p_v}{R_v (T + 273.15)}
@@ -85,7 +85,7 @@ Selected reference values (ambient $T$ at altitude):
 
 ### 2.3 Altitude Physiological Decrement
 
-Hypobaric hypoxia reduces aerobic power (`CP`/`FTP`/$\dot{V}\text{O}_{2\text{max}}$) above low-to-moderate altitude. Shearman et al. (2016) showed in trained cyclists at $\sim 2,450\ \text{m}$ equivalent hypoxia an `-18%` drop in $\dot{V}\text{O}_{2\text{peak}}$ and `-9%` drop in `CP` ($P < 0.001$) with no significant change in $W'$ (`13.4` vs `13.7 kJ`, $P = 0.69$).
+Hypobaric hypoxia reduces aerobic power (`CP`/`FTP`/VO₂max) above low-to-moderate altitude. Shearman et al. (2016) showed in trained cyclists at `~2,450 m` equivalent hypoxia an `-18%` drop in VO₂peak and `-9%` drop in `CP` ($P < 0.001$) with no significant change in $W'$ (`13.4` vs `13.7 kJ`, $P = 0.69$).
 
 Accordingly, `src/physics.ts` applies altitude scaling to `CP`/`FTP` only and keeps $W'$ unchanged, anchored to Wehrlin & Hallén (2006) (`6.3% / 1,000 m`, inter-individual spread `4.6-7.5% / 1,000 m`), Péronnet et al. (1991), and Bassett et al. (1999):
 
@@ -111,12 +111,19 @@ Heat strain degrades cycling time-trial power in unacclimatized athletes, while 
 
 Because cycling convective cooling differs sharply between flat speeds (`30-40 km/h`) and steep climbs (`10-14 km/h`), and solar load, clothing, and acclimatization vary widely, `src/physics.ts` applies a transparent shade apparent-temperature proxy (Steadman 1984) rather than claiming a universal slope:
 
-- For $T_C \ge 20^\circ\text{C}$: $\text{HI}_{\text{app}} = \max(T_C, T_C + 0.33 e_{\text{hPa}} - 4.0)$ (else $T_C$).
-- Retention factor: $f_{\text{heat}} = \max\bigl(0.85, 1 - \max(0, \text{HI}_{\text{app}} - 24) \times 0.005\bigr)$ (for example, `32 °C / 85% RH` gives $\text{HI}_{\text{app}} = 41.32^\circ\text{C}$ and $f_{\text{heat}} = 0.9134$).
+```math
+\text{HI}_{\text{app}} = \max(T_C, T_C + 0.33 e_{\text{hPa}} - 4.0) \quad (T_C \ge 20^\circ\text{C};\ \text{else } T_C)
+```
+
+```math
+f_{\text{heat}} = \max\bigl(0.85, 1 - \max(0, \text{HI}_{\text{app}} - 24) \times 0.005\bigr)
+```
+
+For example, `32 °C / 85% RH` gives `HI_app = 41.32 °C` and `f_heat = 0.9134`.
 
 `optimize_climb_pacing`, `analyze_route_gpx`, and `calculate_cycling_physiology` (`mode: "climb_vam"`) expose `applyHeatPenalty` (default `true`) and note that solar radiation is not modeled.
 
-### 2.5 $W'$ Balance and Inter-Climb Transitions
+### 2.5 W′ Balance and Inter-Climb Transitions
 
 `WPrimeBalance` uses the piecewise ODE form of Skiba et al. (2012): linear depletion above `CP` (zero simultaneous recovery while $P \ge \text{CP}$) and exponential reconstitution below `CP` with $\tau_{W'} = 546 \exp(-0.01(\text{CP} - P)) + 316\ \text{s}$.
 
@@ -132,7 +139,7 @@ Between consecutive climbs, `optimize_climb_pacing` and `analyze_route_gpx` shar
 
 ### 3.1 Benchmark Definitions
 
-Baseline inputs for comparison: `72 kg` rider, fixed test `CP = 247 W` (note: under canonical `ftpToCp(ftp) = Math.round(ftp / 0.95)`, `CP = 247 W` corresponds to `FTP ≈ 235 W`), $W' = 20\ \text{kJ}$, `bike = 8.0 kg`, `gear = 1.5 kg`, `water = 1.2 kg` (total `82.7 kg`), $C_dA = 0.32\ \text{m}^2$, $C_{rr} = 0.0035$, $\eta = 0.97$, ambient `T = 18 °C`, `RH = 50%`, `wind = 0 m/s`, `draft = 1.00`, `200 m` integration blocks.
+Baseline inputs for comparison: `72 kg` rider, fixed test `CP = 247 W` (note: under canonical `ftpToCp(ftp) = Math.round(ftp / 0.95)`, `CP = 247 W` corresponds to `FTP ≈ 235 W`), $W' = 20\ \text{kJ}$, `bike = 8.0 kg`, `gear = 1.5 kg`, `water = 1.2 kg` (total `82.7 kg`), $`C_dA = 0.32\ \text{m}^2`$, $`C_{rr} = 0.0035`$, $\eta = 0.97$, ambient `T = 18 °C`, `RH = 50%`, `wind = 0 m/s`, `draft = 1.00`, `200 m` integration blocks.
 
 | ID | Profile | Length | Gain | Avg Grade | Altitude Span | Time (@247 W) | Speed | Gravity | Rolling | Aero |
 | --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
@@ -141,7 +148,7 @@ Baseline inputs for comparison: `72 kg` rider, fixed test `CP = 247 W` (note: un
 | **C** | High-altitude false flat | `25.0 km` | `250 m` | `1.00%` | `2,000-2,250 m` | `43:11` (`2,591.1 s`) | `34.73 km/h` | `32.7%` | `11.4%` | **55.9%** |
 | **D** | Steep wall | `2.0 km` | `260 m` | `13.00%` | `500-760 m` | `15:04` (`903.9 s`) | `7.97 km/h` | **96.6%** | `2.6%` | `0.8%` |
 
-### 3.2 Time Sensitivity Sweep ($\Delta t$ vs Baseline)
+### 3.2 Time Sensitivity Sweep (Δt vs Baseline)
 
 | Parameter & Value | A: Alpine Col (`5,684 s`) | B: Medium Climb (`1,413 s`) | C: Rolling 25k (`2,591 s`) | D: Wall 13% (`904 s`) |
 | --- | ---: | ---: | ---: | ---: |
@@ -192,7 +199,7 @@ Baseline inputs for comparison: `72 kg` rider, fixed test `CP = 247 W` (note: un
 
 ### 3.3 Parameter Inquiry Priority Matrix
 
-| Tier | Parameter | Max $|\Delta t|$ (A-D) | Guidance | Default |
+| Tier | Parameter | Max `\|Δt\|` (A-D) | Guidance | Default |
 | --- | --- | ---: | --- | --- |
 | **Tier 1 (Ask)** | `ftpWatts` / `cpWatts` | Dominant | Required; never fabricate | None |
 | **Tier 1 (Ask)** | `weightKg` | `±5.9%` | Required; governs climbing, sweat, and caffeine | None |
@@ -268,7 +275,7 @@ Measured `sweatRateLPerH` should be preferred whenever available. When optional 
 | `load_tss` | Canonical Coggan NP (30-sample rolling window), `TSS` and Banister `TRIMPexp` `hrTSS` both clamped at `MAX_TSS = 700` | Warns on `wattsSamples.length` vs `movingTimeSec` mismatch, omitted `sex`, and `lthr > maxHr` |
 | `altitude_adjustment` | Unacclimatized (`6.3% / 1,000 m`) vs acclimatized (`4.0% / 1,000 m`) above `300 m` | Notes wide inter-individual hypoxia spread |
 
-**Why power-space `R²` matters for CP/$W'$:** Linear work-time regression $W(t) = W' + \text{CP} \cdot t$ inflates $R^2$ artificially because duration multiplies both axes:
+**Why power-space `R²` matters for `CP` / `W′`:** Linear work-time regression $W(t) = W' + \text{CP} \cdot t$ inflates $R^2$ artificially because duration multiplies both axes:
 
 | Effort Set & Estimator | Fitted `CP` | Fitted $W'$ | Work-Time $R^2$ (inflated) | Power-Space $R^2$ | `SEE` |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -277,7 +284,7 @@ Measured `sweatRateLPerH` should be preferred whenever available. When optional 
 | Noisy (`3m@345, 6m@325, 12m@278, 20m@266`) work-time OLS | `248.4 W` | `21,852 J` | `0.99857` | `0.7952` | `20.8 W` |
 | Noisy (`3m@345, 6m@325, 12m@278, 20m@266`) power-space OLS | `259 W` | `16,751 J` | n/a | `0.883` | `15.74 W` |
 
-**Stoichiometry check (Jeukendrup & Wallis 2005):** From the gas-exchange matrix ($\det = 2.097588$, $A_F = 2.0071\ \text{L O}_2/\text{g}$, $A_C = 0.8109\ \text{L O}_2/\text{g}$):
+**Stoichiometry check (Jeukendrup & Wallis 2005):** From the gas-exchange matrix ($\det = 2.097588$, $`A_F = 2.0071\ \text{L O}_2/\text{g}`$, $`A_C = 0.8109\ \text{L O}_2/\text{g}`$):
 - Pure fat ($\text{RQ} = 0.70$): `0.550 × 0.70 + 4.471 = 4.856` vs `9.75 / 2.0071 = 4.858 kcal/L O₂` (`0.04%` agreement).
 - Pure glycogen CHO ($\text{RQ} = 1.00$): `0.550 × 1.00 + 4.471 = 5.021` vs `4.07 / 0.8109 = 5.019 kcal/L O₂` (`0.04%` agreement).
 
@@ -285,7 +292,7 @@ Measured `sweatRateLPerH` should be preferred whenever available. When optional 
 
 - **Block-exact Coggan math:** Duration, `IF`, `TSS`, and 3-zone Seiler (2010) distribution are computed from structured interval blocks (`Allen, Coggan & McGregor 2019`).
 - **Evidence-based periodization rules:** Friel (2009) CTL-scaled weekly TSS ceiling, Bosquet et al. (2007) 1-2 week progressive taper, Buchheit & Laursen (2013a, 2013b) VO₂max overload cap (max 2-3 HIT weeks before recovery), Meeusen et al. (2013) return-from-break easy reintroduction, and acute fatigue deload when `TSB < -25`.
-- **Daily Banister (1975) PMC projection:** $\tau_{\text{CTL}} = 42\text{ d}$, $\tau_{\text{ATL}} = 7\text{ d}$, with automatic endurance step-down targeting `CTL` ramp `<= +8.0/week` and validation warning above `+8.5/week`.
+- **Daily Banister (1975) PMC projection:** $`\tau_{\text{CTL}} = 42\text{ d}`$, $`\tau_{\text{ATL}} = 7\text{ d}`$, with automatic endurance step-down targeting `CTL` ramp `<= +8.0/week` and validation warning above `+8.5/week`.
 - **Key workout structure:** `vo2_ronnestad_65` models 3 sets of `13 × (30s @ 118-122% / 15s @ 48%)` with `4 min` Z1 inter-set recoveries; `ana_60` splits sprint work into 2 sets of `6 × 30s` with inter-set recovery.
 - **Shortfall transparency:** Emits explicit warnings when `maxSessionMinutesByDay` caps prevent achieving target weekly hours or TSS.
 
@@ -294,8 +301,8 @@ Measured `sweatRateLPerH` should be preferred whenever available. When optional 
 The following models are evaluated literature extensions and are **not** included in v1.1.3 `src/physiology.ts`:
 
 - **Omni-domain power-duration model (`OmPD`):** Puchowicz et al. (2020) sprint-to-endurance extension.
-- **Collapsed-$W'$ automated detector (`isWPrimeCollapsed`):** Flagging implausibly low fitted $W'$ (`< 150 J/kg` or `< 12 kJ`) from non-maximal short efforts.
-- **Bi-exponential $W'$ recovery and elite $\tau_{W'}$ calibration:** Personalizing $\tau_{W'}$ beyond Skiba et al. (2012) (see Bartram et al. 2018).
+- **Collapsed `W′` automated detector (`isWPrimeCollapsed`):** Flagging implausibly low fitted $W'$ (`< 150 J/kg` or `< 12 kJ`) from non-maximal short efforts.
+- **Bi-exponential `W′` recovery and elite $`\tau_{W'}`$ calibration:** Personalizing $`\tau_{W'}`$ beyond Skiba et al. (2012) (see Bartram et al. 2018).
 
 ---
 

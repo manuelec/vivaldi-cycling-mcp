@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date:** December 26, 2026  
+**Effective date:** December 26, 2026 *(updated December 29, 2026)*  
 **Hosted endpoints:** `https://mcp.vivaldi-cycling.app/physics/mcp` (5 tools), `/training/mcp` (1 tool), `/mcp` (defaults to `physics`)  
 **Website & Web Privacy Notice:** [https://vivaldi-cycling.app/en/mcp](https://vivaldi-cycling.app/en/mcp) ([Italiano](https://vivaldi-cycling.app/mcp)) · [https://vivaldi-cycling.app/privacy#mcp](https://vivaldi-cycling.app/privacy#mcp)  
 **Contact:** `vivaldi.cycling@gmail.com`
@@ -21,7 +21,11 @@ Inputs accepted by these tools (FTP, Critical Power, W′, body mass, heart-rate
 ## 3. Minimal Operational Security
 
 - Ephemeral rate limiting hashes the client IP with a daily-salted SHA-256 digest. Raw IP addresses are not written to application logs.
-- No request telemetry is emitted in v1.0 (`[observability] enabled = false`). Optional exported helpers accept only non-identifying counts (tool name, HTTP status category, latency bucket, payload size bucket) if wired by self-hosters; request bodies, GPX XML, weights, power figures, and prompts are never logged.
+- Cloudflare Worker invocation logs remain disabled (`[observability] enabled = false`).
+- Strictly non-identifying, aggregate operational telemetry is written to **Cloudflare Workers Analytics Engine** (`90`-day retention) **only on MCP routes** (`/physics/mcp`, `/training/mcp`, `/mcp` — never on `/health`, `/llms*.txt`, `/icons/*`, `/`, or 404 paths):
+  - **Recorded aggregate fields:** MCP surface, protocol era, JSON-RPC method, tool name, physiology mode, HTTP status code, JSON-RPC error code, closed error category, sanitized invalid parameter **key names without values** (max 5 keys), coarse payload size bucket, allowlisted `Origin` hostname (or `none` / `disallowed_origin`), coarse client family (never raw `User-Agent`), server version, and wall-clock duration.
+  - **Never logged or stored:** raw IP addresses, HTTP headers, request bodies, GPX XML, GPS coordinates, weights, FTP/CP/watts, fueling/training inputs, invalid parameter values, or prompts.
+- Optional exported self-hoster telemetry helpers likewise accept only non-identifying operational counts.
 
 ## 4. Third Parties
 

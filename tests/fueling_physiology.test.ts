@@ -498,3 +498,62 @@ test("metabolic-heat sweat modeling via optional avgPowerWatts lifts cool-weathe
     RangeError,
   );
 });
+
+test("climb_vam acclimatized flag preserves byte-identical default and raises effectiveAltitudeCpW when true", () => {
+  const baseArgs = {
+    mode: "climb_vam" as const,
+    lengthKm: 21.63,
+    gainM: 1549,
+    startElevationM: 1201,
+    timeMinutes: 65,
+    weightKg: 73,
+    bikeProfile: "race_road_drops" as const,
+    bikeMassKg: 7.8,
+    waterMassKg: 0.75,
+    tempC: 14,
+    ftpWatts: 360,
+    cpWatts: 380,
+  };
+
+  const omitted = calculateCyclingPhysiology(baseArgs);
+  const explicitFalse = calculateCyclingPhysiology({ ...baseArgs, acclimatized: false });
+  assert.equal(
+    JSON.stringify(explicitFalse),
+    JSON.stringify(omitted),
+    "climb_vam acclimatized: false must be byte-identical to omitted default",
+  );
+
+  const accl = calculateCyclingPhysiology({ ...baseArgs, acclimatized: true });
+  const nonFeas = omitted.result.feasibility as {
+    altitudeFactor: number;
+    effectiveAltitudeCpW: number;
+    wPrimeRequiredJ: number;
+  };
+  const accFeas = accl.result.feasibility as {
+    altitudeFactor: number;
+    effectiveAltitudeCpW: number;
+    wPrimeRequiredJ: number;
+  };
+
+  // Same mechanical climb physics (air density unchanged), higher physiological altitude retention
+  assert.equal(accl.result.modeledPowerW, omitted.result.modeledPowerW);
+  assert.equal(accl.result.altitudeFactor, 0.933);
+  assert.equal(omitted.result.altitudeFactor, 0.894);
+  assert.equal(accFeas.altitudeFactor, 0.933);
+  assert.ok(accFeas.effectiveAltitudeCpW > nonFeas.effectiveAltitudeCpW);
+  assert.ok(accFeas.wPrimeRequiredJ <= nonFeas.wPrimeRequiredJ);
+  assert.ok(
+    accl.assumptionsUsed.some((a) => /acclimatized ~4\.0%\/1000 m above 300 m, floor 0\.65/i.test(a)),
+    `Expected acclimatized assumption note, got ${JSON.stringify(accl.assumptionsUsed)}`,
+  );
+
+  // Runtime tool call parity & validation
+  const toolRes = executeToolCall("calculate_cycling_physiology", { ...baseArgs, acclimatized: true });
+  assert.equal(toolRes.isError, false);
+  assert.deepEqual(toolRes.structuredContent, accl);
+
+  assert.throws(
+    () => executeToolCall("calculate_cycling_physiology", { ...baseArgs, acclimatized: "yes" }),
+    InvalidParamsError,
+  );
+});
