@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { handleRequest } from "../src/index.ts";
 import {
+  ALLOWED_TELEMETRY_PARAM_KEYS,
   buildAnalyticsDataPoint,
   buildTelemetryRecord,
   classifyClientFamily,
@@ -1081,22 +1084,45 @@ test("WAE MCP_METRICS helpers: client family, origin host, param key sanitizatio
   assert.equal(sanitizeOriginHost("https://private.attacker.example", allowed), "disallowed_origin");
   assert.equal(sanitizeOriginHost(null, allowed), "none");
 
-  // Param key sanitization (valid key names only, max 5, deduped, drops values/unsafe chars)
+  // Param key sanitization (strict schema allowlist, normalized array indices, max 5, deduped, collapses unknown keys)
   assert.equal(
     sanitizeParamKeys([
       "goal.weeks",
       "goal.weeks",
       "climbs[0].lengthKm",
+      "weightKg",
+      "mario_rossi_ftp",
       "bad email@secret.com",
       "key=SECRET_VALUE",
-      "a",
-      "b",
-      "c",
-      "d",
-      "e",
+      "numWeeks",
+      "ftpWatts",
+      "cpWatts",
+      "wPrimeJ",
     ]),
-    "goal.weeks,climbs[0].lengthKm,a,b,c",
+    "goal.other_unknown_key,climbs[].lengthKm,weightKg,other_unknown_key,numWeeks",
   );
+
+  // Drift guard: every input schema property key is covered by ALLOWED_TELEMETRY_PARAM_KEYS
+  for (const file of fs.readdirSync(path.join(process.cwd(), "schemas")).filter((f) => f.endsWith(".input.schema.json"))) {
+    const schema = JSON.parse(fs.readFileSync(path.join(process.cwd(), "schemas", file), "utf8")) as unknown;
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== "object") return;
+      const obj = node as Record<string, unknown>;
+      if (obj.properties && typeof obj.properties === "object") {
+        for (const [k, v] of Object.entries(obj.properties as Record<string, unknown>)) {
+          assert.ok(
+            ALLOWED_TELEMETRY_PARAM_KEYS.has(k),
+            `Schema key '${k}' from ${file} missing in ALLOWED_TELEMETRY_PARAM_KEYS`,
+          );
+          walk(v);
+        }
+      }
+      if (obj.items) walk(obj.items);
+      if (Array.isArray(obj.oneOf)) obj.oneOf.forEach(walk);
+      if (Array.isArray(obj.anyOf)) obj.anyOf.forEach(walk);
+    };
+    walk(schema);
+  }
 
   // buildAnalyticsDataPoint enforces closed enums & 11 blobs / 5 doubles / 1 index
   const dp = buildAnalyticsDataPoint({
@@ -1106,7 +1132,7 @@ test("WAE MCP_METRICS helpers: client family, origin host, param key sanitizatio
     tool: "untrusted_attacker_tool_xyz",
     toolMode: "untrusted_mode_xyz",
     errorCategory: "invalid_params_unknown_key",
-    invalidParamKeys: ["goal.weeks", "secret=value"],
+    invalidParamKeys: ["goal.weeks", "weightKg", "secret=value"],
     byteLength: 2048,
     rawOrigin: "https://evil.corp.internal",
     allowedOrigins: allowed,
@@ -1127,7 +1153,7 @@ test("WAE MCP_METRICS helpers: client family, origin host, param key sanitizatio
     "unknown_tool",
     "",
     "invalid_params_unknown_key",
-    "goal.weeks",
+    "goal.other_unknown_key,weightKg",
     "1-10KB",
     "disallowed_origin",
     "other",
@@ -1293,7 +1319,7 @@ test("WAE MCP_METRICS integration: emits across MCP outcomes, excludes non-MCP/4
   const unkEv = events[events.length - 1];
   assert.equal(unkEv.blobs?.[0], "training");
   assert.equal(unkEv.blobs?.[5], "invalid_params_unknown_key");
-  assert.equal(unkEv.blobs?.[6], "goal.badKey");
+  assert.equal(unkEv.blobs?.[6], "goal.other_unknown_key");
   assert.equal(unkEv.doubles?.[0], 400);
   assert.equal(unkEv.doubles?.[1], -32602);
   assert.equal(unkEv.doubles?.[2], 1);

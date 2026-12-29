@@ -416,6 +416,114 @@ const ALLOWED_TELEMETRY_MODES = new Set<string>([
 const SAFE_PARAM_KEY_RE = /^[A-Za-z0-9_.\[\]]{1,40}$/;
 
 /**
+ * Closed allowlist of canonical Vivaldi MCP input schema and JSON-RPC envelope parameter keys.
+ * Arbitrary caller-supplied key names are collapsed to `other_unknown_key` so accidental PII
+ * or secrets placed in JSON keys can never persist in Workers Analytics Engine.
+ */
+export const ALLOWED_TELEMETRY_PARAM_KEYS: ReadonlySet<string> = new Set<string>([
+  "_meta",
+  "acclimatized",
+  "age",
+  "altitudeM",
+  "applyAltitudePhysiology",
+  "applyHeatPenalty",
+  "arguments",
+  "athlete",
+  "availableDays",
+  "avgGradientPct",
+  "avgHr",
+  "avgPowerWatts",
+  "avgWatts",
+  "barometricPressureHpa",
+  "bikeMassKg",
+  "bikeProfile",
+  "caffeineSensitivity",
+  "cdaM2",
+  "choToleranceGPerH",
+  "climbPreset",
+  "climbs",
+  "cpWatts",
+  "crr",
+  "currentAtl",
+  "currentCtl",
+  "distanceKm",
+  "draftFactor",
+  "drivetrainEff",
+  "durationMinutes",
+  "durationSec",
+  "efforts",
+  "elevationM",
+  "elevationProfile",
+  "endKm",
+  "environment",
+  "equipment",
+  "fedState",
+  "ftpWatts",
+  "gainM",
+  "gearMassKg",
+  "goal",
+  "gpxXml",
+  "hrMax",
+  "hrRest",
+  "humidityPct",
+  "includeCaffeine",
+  "intensityFactor",
+  "intent",
+  "lengthKm",
+  "lthr",
+  "maxHr",
+  "maxSessionMinutesByDay",
+  "mesocycleType",
+  "mode",
+  "model",
+  "movingTimeSec",
+  "name",
+  "numWeeks",
+  "params",
+  "powerWatts",
+  "preferredLongDay",
+  "profile",
+  "readinessState",
+  "rideContext",
+  "riderProfile",
+  "roadSurface",
+  "scenario",
+  "schedule",
+  "sex",
+  "startElevationM",
+  "startKm",
+  "sweatRateLPerH",
+  "sweatSodiumMgPerL",
+  "targetRaceDayIndex",
+  "tempC",
+  "timeMinutes",
+  "totalDistanceKm",
+  "trainingDaysPerWeek",
+  "vo2maxMlKgMin",
+  "wPrimeJ",
+  "waterMassKg",
+  "watts",
+  "wattsSamples",
+  "weeklyHours",
+  "weeklyTss",
+  "weightKg",
+  "windMs",
+  "windYawDeg",
+]);
+
+const ALLOWED_TELEMETRY_PARENT_KEYS: ReadonlySet<string> = new Set<string>([
+  "athlete",
+  "climbs",
+  "efforts",
+  "elevationProfile",
+  "environment",
+  "equipment",
+  "goal",
+  "maxSessionMinutesByDay",
+  "schedule",
+]);
+
+/**
  * Classifies a User-Agent header into a coarse non-identifying client bucket.
  * Never returns or echoes raw User-Agent strings.
  */
@@ -476,8 +584,10 @@ export function sanitizeOriginHost(
 }
 
 /**
- * Sanitizes parameter key names ONLY (never parameter values): accepts at most 5 unique keys
- * matching /^[A-Za-z0-9_.\[\]]{1,40}$/ and joins them with commas.
+ * Sanitizes parameter key names ONLY (never parameter values) against the closed
+ * schema-key allowlist: normalizes array indices (`climbs[0]` -> `climbs[]`), collapses
+ * any unknown caller-supplied key name to `other_unknown_key` (preserving an allowlisted
+ * parent prefix such as `goal.other_unknown_key`), dedupes, and keeps at most 5 entries.
  */
 export function sanitizeParamKeys(keys?: readonly string[] | null): string {
   if (!Array.isArray(keys) || keys.length === 0) return "";
@@ -487,9 +597,24 @@ export function sanitizeParamKeys(keys?: readonly string[] | null): string {
     if (typeof rawKey !== "string") continue;
     const trimmed = rawKey.trim();
     if (!SAFE_PARAM_KEY_RE.test(trimmed)) continue;
-    if (seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    out.push(trimmed);
+    const normalized = trimmed.replace(/\[\d+\]/g, "[]");
+    const dotIdx = normalized.indexOf(".");
+    let safeToken: string;
+    if (dotIdx > 0) {
+      const parentRaw = normalized.slice(0, dotIdx);
+      const parentBase = parentRaw.endsWith("[]") ? parentRaw.slice(0, -2) : parentRaw;
+      const leaf = normalized.slice(dotIdx + 1);
+      const safeLeaf = ALLOWED_TELEMETRY_PARAM_KEYS.has(leaf) ? leaf : "other_unknown_key";
+      safeToken = ALLOWED_TELEMETRY_PARENT_KEYS.has(parentBase)
+        ? `${parentRaw}.${safeLeaf}`
+        : "other_unknown_key";
+    } else {
+      const base = normalized.endsWith("[]") ? normalized.slice(0, -2) : normalized;
+      safeToken = ALLOWED_TELEMETRY_PARAM_KEYS.has(base) ? normalized : "other_unknown_key";
+    }
+    if (seen.has(safeToken)) continue;
+    seen.add(safeToken);
+    out.push(safeToken);
     if (out.length >= 5) break;
   }
   return out.join(",");
