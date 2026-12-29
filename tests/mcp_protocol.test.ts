@@ -799,20 +799,28 @@ test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) a
   ]) {
     assert.ok(llmsText.includes(heading), `/llms.txt missing section ${heading}`);
   }
+  const extractHttpsUrls = (text: string): Set<string> =>
+    new Set(
+      [...text.matchAll(/https:\/\/[^\s)>\]"'`]+/g)].map((m) =>
+        m[0].replace(/[.,;:]+$/, ""),
+      ),
+    );
+  const llmsUrls = extractHttpsUrls(llmsText);
   assert.ok(llmsText.includes("docs/METHODOLOGY_AND_BENCHMARK.md"));
-  assert.ok(llmsText.includes("https://vivaldi-cycling.app/en/mcp"));
-  assert.ok(llmsText.includes("https://vivaldi-cycling.app/mcp"));
+  assert.ok(llmsUrls.has("https://vivaldi-cycling.app/en/mcp"));
+  assert.ok(llmsUrls.has("https://vivaldi-cycling.app/mcp"));
   assert.ok(llmsText.includes("Grok Build"));
   assert.ok(llmsText.includes("ChatGPT"));
   assert.ok(llmsText.includes("Open-Meteo"));
   assert.ok(llmsText.includes("203"));
-  assert.ok(llmsText.includes("https://vivaldi-cycling.app/terms#mcp"));
+  assert.ok(llmsUrls.has("https://vivaldi-cycling.app/terms#mcp"));
 
   const llmsFullText = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms-full.txt"))).text();
+  const llmsFullUrls = extractHttpsUrls(llmsFullText);
   assert.ok(llmsFullText.includes(`Version: \`${SERVER_VERSION}\``));
   assert.ok(llmsFullText.includes("(`Vivaldi Cycling MCP`)"));
-  assert.ok(llmsFullText.includes("https://vivaldi-cycling.app/en/mcp"));
-  assert.ok(llmsFullText.includes("https://vivaldi-cycling.app/mcp"));
+  assert.ok(llmsFullUrls.has("https://vivaldi-cycling.app/en/mcp"));
+  assert.ok(llmsFullUrls.has("https://vivaldi-cycling.app/mcp"));
   assert.ok(llmsFullText.includes("Open-Meteo"));
   assert.ok(llmsFullText.includes("203"));
   assert.ok(llmsFullText.includes("107"));
