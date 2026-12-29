@@ -6,8 +6,6 @@ Turn Claude (`claude.ai`, Desktop, Cowork, Mobile, Code), ChatGPT (`Plugins`), G
 
 Your numbers are processed in memory and discarded immediately after every reply — no accounts, no database, and no stored ride history.
 
-> **Scope note:** This repository focuses purely on cycling physics, GPX route pacing, fueling, physiology, and training plans. Any race calendar lives in a separate project.
-
 ## What You Can Ask Right Away
 
 1. **Pace a climb or chase a PR:** *"How long will Passo dello Stelvio take at 260 W FTP and 72 kg, and what target power should I hold so I don't blow up?"*
