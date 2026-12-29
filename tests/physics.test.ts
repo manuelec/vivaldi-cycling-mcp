@@ -427,3 +427,22 @@ test("context-aware solo_training climb tiers (65-75% CP comfort, 76-87% CP temp
     );
   }
 });
+
+test("rounded avgGradientPct within 0.15 pp snaps to exact gainM/(lengthKm*10) and altitude note surfaces", () => {
+  const exactPrato = optimizeClimbPacing({
+    climbs: [{ name: "Stelvio da Prato", lengthKm: 24.3, gainM: 1808, startElevationM: 950 }],
+    athlete: { ftpWatts: 360, weightKg: 74 },
+    intent: "max_effort",
+  });
+  const roundedPrato = optimizeClimbPacing({
+    climbs: [{ name: "Stelvio da Prato", lengthKm: 24.3, gainM: 1808, avgGradientPct: 7.4, startElevationM: 950 }],
+    athlete: { ftpWatts: 360, weightKg: 74 },
+    intent: "max_effort",
+  });
+  assert.equal(roundedPrato.totalTimeSec, exactPrato.totalTimeSec, "1-decimal rounded avgGradientPct must not introduce time drift");
+  assert.equal(roundedPrato.climbs[0].avgGradientPct, 7.44);
+  assert.ok(
+    exactPrato.assumptionsUsed.some((a) => /Sea-level CP \(379 W\) is scaled to altitude\/heat-adjusted effectiveCpW/i.test(a)),
+    "Expected explicit sea-level vs altitude-adjusted CP assumption note",
+  );
+});

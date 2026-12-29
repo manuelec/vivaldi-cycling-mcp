@@ -36,7 +36,8 @@
           "avgGradientPct": {
             "type": "number",
             "minimum": 0.5,
-            "maximum": 30
+            "maximum": 30,
+            "description": "Optional climb average gradient (%). Omit when lengthKm and gainM are exact so gradient is derived directly as gainM / (lengthKm * 10)."
           },
           "startElevationM": {
             "type": "number",
@@ -77,7 +78,7 @@
       "type": "number",
       "minimum": 0.5,
       "maximum": 30,
-      "description": "Optional single-climb average gradient (%)."
+      "description": "Optional single-climb average gradient (%). Omit when lengthKm and gainM are exact so gradient is derived directly as gainM / (lengthKm * 10)."
     },
     "startElevationM": {
       "type": "number",

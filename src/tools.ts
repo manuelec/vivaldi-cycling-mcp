@@ -404,7 +404,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "optimize_climb_pacing",
     title: "Optimize Climb Pacing (W' Balance)",
     description:
-      "Computes deterministic climb power targets, summit finish times, work (kJ), and post-climb W' reserve trajectories for a single climb or sequence of climbs. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve, while intent selects the headline tier for recommendedTargetW, totalTimeSec, optional estimatedTotalRouteTimeSec non-climb transit, and sensitivityHints. Use when pacing a climb, estimating time-to-summit or multi-climb race/granfondo targets, or testing bike, road-surface, wind, altitude, heat, and drafting effects via exact road-grade trigonometry, humid-air density, and W'-balance dynamic programming.",
+      "Computes deterministic climb power targets, summit finish times, work (kJ), and post-climb W' reserve trajectories for a single climb or sequence of climbs from known rider FTP/CP and body weight. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve, while intent selects the headline tier for recommendedTargetW, totalTimeSec, optional estimatedTotalRouteTimeSec non-climb transit, and sensitivityHints. Solves forward summit times and power tiers from rider FTP/CP; inverse target-time-to-required-watts and PR/KOM feasibility checks live in calculate_cycling_physiology (mode 'climb_vam'). Use when pacing a climb, estimating time-to-summit or multi-climb race/granfondo targets, or testing bike, road-surface, wind, altitude, heat, and drafting effects via exact road-grade trigonometry, humid-air density, and W'-balance dynamic programming.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -424,7 +424,12 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
               name: { type: "string", maxLength: 100 },
               lengthKm: { type: "number", minimum: 0.1, maximum: 100 },
               gainM: { type: "number", minimum: 10, maximum: 4500 },
-              avgGradientPct: { type: "number", minimum: 0.5, maximum: 30 },
+              avgGradientPct: {
+                type: "number",
+                minimum: 0.5,
+                maximum: 30,
+                description: "Optional climb average gradient (%). Omit when lengthKm and gainM are exact so gradient is derived directly as gainM / (lengthKm * 10).",
+              },
               startElevationM: { type: "number", minimum: 0, maximum: 4500 },
               startKm: { type: "number", minimum: 0, maximum: 500 },
               endKm: { type: "number", minimum: 0, maximum: 500 },
@@ -434,7 +439,12 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         name: { type: "string", maxLength: 100, description: "Single-climb name when climbs array is omitted." },
         lengthKm: { type: "number", minimum: 0.1, maximum: 100, description: "Single-climb length in km." },
         gainM: { type: "number", minimum: 10, maximum: 4500, description: "Single-climb elevation gain in meters." },
-        avgGradientPct: { type: "number", minimum: 0.5, maximum: 30, description: "Optional single-climb average gradient (%)." },
+        avgGradientPct: {
+          type: "number",
+          minimum: 0.5,
+          maximum: 30,
+          description: "Optional single-climb average gradient (%). Omit when lengthKm and gainM are exact so gradient is derived directly as gainM / (lengthKm * 10).",
+        },
         startElevationM: { type: "number", minimum: 0, maximum: 4500, description: "Optional single-climb starting elevation in meters." },
         athlete: ATHLETE_SCHEMA,
         intent: {
@@ -914,7 +924,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "calculate_cycling_physiology",
     title: "Calculate Cycling Physiology & Power Metrics",
     description:
-      "Runs pure physiological and mechanical cycling calculators across six modes: zones (Coggan power and HR/LTHR/Karvonen zones), climb_vam (bidirectional climb time from watts or watts from target time, VAM, and CP/W' feasibility), cp_wprime (2-parameter and Morton 3-parameter CP/W' curve fitting), substrate_fatmax (Jeukendrup & Wallis / Cheneviere SIN FatMax and oxidation), load_tss (post-ride canonical 30 s NP, IF, TSS clamped at 700, hrTSS), and altitude_adjustment (aerobic power scaling at elevation). Use for post-ride load/performance analysis, threshold/zone setup, or standalone cycling physiology checks.",
+      "Runs pure physiological and mechanical cycling calculators across six modes: zones (Coggan power and HR/LTHR/Karvonen zones), climb_vam (inverse required watts and altitude/heat CP/W' feasibility for a target climb time such as KOM/PR checks, or climb time from constant watts, plus VAM), cp_wprime (2-parameter hyperbolic fit for 2-20 min fresh maximal efforts and Morton 3-parameter fit; mass-start race 60-min MMP biases CP low), substrate_fatmax (Jeukendrup & Wallis / Cheneviere SIN FatMax and oxidation), load_tss (post-ride canonical 30 s NP, IF, TSS clamped at 700, hrTSS from 1 Hz wattsSamples extracted from .fit/.tcx files or avgWatts), and altitude_adjustment (aerobic power scaling at elevation). Use for post-ride load/performance analysis, inverse climb target-time feasibility, threshold/zone setup, or standalone cycling physiology checks.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -938,7 +948,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             mode: { const: "climb_vam" },
             lengthKm: { type: "number", minimum: 0.1, maximum: 100, description: "Climb length in kilometers." },
             gainM: { type: "number", minimum: 10, maximum: 4500, description: "Elevation gain in meters." },
-            timeMinutes: { type: "number", minimum: 1, maximum: 600, description: "Target climb duration in minutes (provide exactly one of timeMinutes or powerWatts)." },
+            timeMinutes: { type: "number", minimum: 1, maximum: 600, description: "Target climb duration in minutes to solve exact required pedal power (W) and altitude/heat CP/W' feasibility (provide exactly one of timeMinutes or powerWatts)." },
             powerWatts: { type: "number", minimum: 20, maximum: 2500, description: "Constant pedal power in watts to solve climb duration (provide exactly one of timeMinutes or powerWatts)." },
             weightKg: { type: "number", minimum: 35, maximum: 160, description: "Rider body mass in kilograms." },
             bikeProfile: { type: "string", enum: Object.keys(BIKE_PROFILES), default: "standard_road_hoods", description: "Optional bike aerodynamic and weight preset." },
@@ -971,7 +981,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
               type: "array",
               minItems: 2,
               maxItems: 12,
-              description: "2 to 12 maximal time-trial efforts ({ durationSec, watts }) spanning short and long durations.",
+              description: "2 to 12 fresh maximal exhaustive time-trial efforts ({ durationSec, watts }); 2p hyperbolic validity is typically 2-20 min (including 60-min mass-start race intervals biases CP downward and inflates W').",
               items: {
                 type: "object",
                 additionalProperties: false,

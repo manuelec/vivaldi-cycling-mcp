@@ -4,6 +4,14 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+- **Connector-only MCP protocol hardening (`src/mcpHandler.ts`, `src/tools.ts`, `schemas/`):** Expanded `initialize`/`server/discover` `instructions` (with the first ~480 characters self-contained for OpenAI/Claude connector-only clients that do not load local `rules/` or `skills/`) covering missing-data intake, single-call 4-tier pacing, `climb_vam` inverse KOM/PR feasibility, `load_tss` 1 Hz stream usage, `cp_wprime` `2–20 min` fresh-maximal validity, sea-level vs altitude-adjusted `effectiveCpW` recomputation, and plain-language `defaultsApplied` disclosure. Tightened factual `optimize_climb_pacing` and `calculate_cycling_physiology` tool/schema descriptions without coercive wording.
+- **Physiology & fueling caveat clarity (`src/physiology.ts`, `src/fueling.ts`):** Added `cp_wprime` caveats for moderate/noisy fits (`R² < 0.90` or `SEE > 15 W`) and `> 30 min` durations in 2-parameter hyperbolic fits (flagging downward CP bias and inflated `W'` from mass-start race peaks); explicitly labeled `durability2hEstimate` as a theoretical Clark et al. (2018) literature projection rather than a ride measurement; distinguished default (`75 g/h`) vs user-declared gut tolerance in `calculate_fueling_plan` GI risk drivers.
+- Aligned `LLMS_FULL_TXT` (`src/index.ts`), OKF v0.3 computation cards, and `skills/cycling-performance-analysis/` with the updated `cp_wprime`, `climb_vam`, `avgGradientPct`, Open-Meteo, and multi-rider (`203` climbs / `107` routes) documentation.
+
+### Fixed
+- **`avgGradientPct` rounding drift (`src/physics.ts`):** Snapped explicit `avgGradientPct` values within `±0.15 pp` of `gainM / (lengthKm * 10)` (typical 1-decimal rounding such as `7.4%` vs `7.44%`) to the exact derived gradient, preserving energy conservation and `0 s` parity with `climb_vam` while keeping `> 20%` custom-grade overrides and caveats intact; added an explicit `assumptionsUsed` note distinguishing sea-level `CP` from altitude/heat-adjusted `effectiveCpW`.
+
 ## [1.1.3] - 2026-12-29
 
 ### Added

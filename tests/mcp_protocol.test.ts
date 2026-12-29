@@ -802,6 +802,20 @@ test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) a
   assert.ok(llmsFullText.includes("(`Vivaldi Cycling MCP`)"));
   assert.ok(llmsFullText.includes("https://vivaldi-cycling.app/en/mcp"));
   assert.ok(llmsFullText.includes("https://vivaldi-cycling.app/mcp"));
+  assert.ok(llmsFullText.includes("Open-Meteo"));
+  assert.ok(llmsFullText.includes("203"));
+  assert.ok(llmsFullText.includes("107"));
+  assert.ok(llmsFullText.includes("2-20 min"));
+
+  // Connector-only initialize & server/discover instructions carry high-priority guidance within first 512 chars
+  const initRes = await handleRequest(
+    makePost({ jsonrpc: "2.0", id: 299, method: "initialize", params: { protocolVersion: MCP_PROTOCOL_LEGACY, capabilities: {} } }),
+  );
+  const initJson = (await initRes.json()) as { result: { instructions: string } };
+  const instr = initJson.result.instructions;
+  assert.ok(instr.slice(0, 512).includes("placeholder"), "First 512 chars of instructions must anchor missing-data rule");
+  assert.ok(instr.includes("climb_vam") && instr.includes("load_tss") && instr.includes("effectiveCpW") && instr.includes("durability2hEstimate"));
+  assert.equal(/\boverrides?\b/i.test(instr), false, "Server instructions must avoid forbidden 'override(s)' phrasing");
 
   const rootJson = (await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/"))).json()) as {
     name: string;

@@ -313,6 +313,31 @@ test("physiology cp_wprime supports power-space 2P & Morton 3P and rejects bad i
   assert.equal(fit3p.result.model, "morton3p");
   assert.ok((fit3p.result.cpWatts as number) > 250 && (fit3p.result.cpWatts as number) < 310);
   assert.ok((fit3p.result.pMaxWatts as number) >= 990);
+
+  // Mass-start race MMP including 60-min interval triggers R²/SEE, >30 min, and theoretical-projection caveats
+  const noisyRaceFit = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 74,
+    efforts: [
+      { durationSec: 300, watts: 426 },
+      { durationSec: 600, watts: 414 },
+      { durationSec: 1200, watts: 380 },
+      { durationSec: 3600, watts: 332 },
+    ],
+  });
+  assert.ok(
+    noisyRaceFit.caveats.some((c) => /Moderate\/noisy CP fit/i.test(c) && /0\.771/.test(c)),
+    `Expected moderate/noisy R² caveat, got: ${JSON.stringify(noisyRaceFit.caveats)}`,
+  );
+  assert.ok(
+    noisyRaceFit.caveats.some((c) => /Long effort duration \(60 min > 30 min\)/i.test(c)),
+    `Expected >30 min 2P hyperbolic domain caveat, got: ${JSON.stringify(noisyRaceFit.caveats)}`,
+  );
+  assert.ok(
+    noisyRaceFit.caveats.some((c) => /Theoretical literature projection.*NOT measured/i.test(c)),
+    `Expected explicit non-measured literature projection caveat, got: ${JSON.stringify(noisyRaceFit.caveats)}`,
+  );
 });
 
 test("physiology substrate_fatmax removes stale TODO caveat and load_tss enforces canonical NP & MAX_TSS=700", () => {
@@ -432,7 +457,7 @@ test("metabolic-heat sweat modeling via optional avgPowerWatts lifts cool-weathe
   const p200 = calculateFuelingPlan({ durationMinutes: 180, weightKg: 74, avgPowerWatts: 220, tempC: 20.0, humidityPct: 80 });
   assert.ok(Math.abs(p200.sweatRateLPerH - p199.sweatRateLPerH) / p199.sweatRateLPerH < 0.05);
 
-  // Hot high-power ride still obeys hard 950 mL/h EAH cap
+  // Hot high-power ride still obeys hard 950 mL/h EAH cap and distinguishes default vs declared gut tolerance
   const hotPro = calculateFuelingPlan({
     durationMinutes: 240,
     weightKg: 74,
@@ -442,6 +467,22 @@ test("metabolic-heat sweat modeling via optional avgPowerWatts lifts cool-weathe
   });
   assert.equal(hotPro.eahSafetyCapMlPerH, 950);
   assert.ok(hotPro.fluidMlPerH <= 950);
+  assert.ok(
+    hotPro.giDistressRisk.drivers.some((d) => /default 75 g\/h gut-tolerance ceiling/i.test(d)),
+    `Expected default 75 g/h driver when choToleranceGPerH omitted, got: ${JSON.stringify(hotPro.giDistressRisk.drivers)}`,
+  );
+  const hotDeclared = calculateFuelingPlan({
+    durationMinutes: 240,
+    weightKg: 74,
+    avgPowerWatts: 380,
+    choToleranceGPerH: 75,
+    tempC: 35,
+    humidityPct: 80,
+  });
+  assert.ok(
+    hotDeclared.giDistressRisk.drivers.some((d) => /exceeds declared gut tolerance/i.test(d)),
+    `Expected declared tolerance driver when choToleranceGPerH supplied, got: ${JSON.stringify(hotDeclared.giDistressRisk.drivers)}`,
+  );
 
   // Validation rejects out-of-range avgPowerWatts
   assert.throws(

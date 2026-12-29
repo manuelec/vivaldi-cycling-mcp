@@ -1569,10 +1569,14 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
     const lengthKm = Math.max(0.1, c.lengthKm);
     const gainM = Math.max(1, c.gainM);
     const impliedGradientPct = (gainM / (lengthKm * 1000)) * 100;
-    const avgGradientPct = c.avgGradientPct !== undefined ? c.avgGradientPct : impliedGradientPct;
+    const isRoundedMatch =
+      c.avgGradientPct !== undefined && Math.abs(c.avgGradientPct - impliedGradientPct) <= 0.15;
+    const avgGradientPct =
+      c.avgGradientPct !== undefined && !isRoundedMatch ? c.avgGradientPct : impliedGradientPct;
     const name = c.name?.trim() || `Climb ${idx + 1}`;
     if (
       c.avgGradientPct !== undefined &&
+      !isRoundedMatch &&
       Math.abs(c.avgGradientPct - impliedGradientPct) / Math.max(0.1, impliedGradientPct) > 0.2
     ) {
       physics.assumptionsUsed.push(
@@ -1583,7 +1587,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
     const category =
       typeof c.category === "string" && c.category.trim()
         ? c.category.trim()
-        : classifyClimb(lengthKm, gainM, c.avgGradientPct);
+        : classifyClimb(lengthKm, gainM, isRoundedMatch ? undefined : c.avgGradientPct);
     return {
       index: idx + 1,
       name,
@@ -2012,6 +2016,11 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
   if (routeSpanKm > 30 && physics.windMs > 0 && physics.effectiveHeadwindMs > 0.05) {
     physics.assumptionsUsed.push(
       `Wind (${round1(physics.windMs)} m/s) applied as a constant headwind across the entire route; on loop or multi-directional courses, use windMs: 0 (or windYawDeg: 90).`,
+    );
+  }
+  if (climbsOut.some((c) => c.effectiveCpW < athlete.cp)) {
+    physics.assumptionsUsed.push(
+      `Sea-level CP (${athlete.cp} W) is scaled to altitude/heat-adjusted effectiveCpW per climb; recompute if athlete FTP/CP/W' changes rather than comparing sea-level CP against altitude-adjusted targets.`,
     );
   }
 

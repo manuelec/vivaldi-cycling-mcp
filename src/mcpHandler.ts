@@ -61,7 +61,15 @@ export function decodeMcpNameHeader(
 
 function getSurfaceMetadata(surface: McpSurface): { name: string; instructions: string } {
   const physicsInstructions =
-    "Stateless deterministic AI cycling coach and route engine: W'-aware climb pacing and GPX/elevation-profile route analysis (a single call returns all 4 climb effort tiers in climbs[].efforts), post-ride performance debriefs, carbs & EAH-safe hydration plans, power/HR zones & CP/W' physiology calculators, and 1-12 week periodized training plans. Evergreen scientific model; zero user data is stored.";
+    "Stateless deterministic cycling physics, nutrition, physiology, and training-plan server (zero user data stored). " +
+    "Ask concisely for missing rider weight (kg), FTP or CP (W), and ride goal/context before running pacing, fueling, or training-plan tools instead of substituting placeholder rider numbers (e.g. 70 kg / 250 W). " +
+    "Use the server tools rather than hand-estimating watts, climb times, TSS, or feasibility: " +
+    "optimize_climb_pacing and analyze_route_gpx return all 4 climb tiers (comfort, tempo, race, max_effort) in a single call (use rideContext='solo_training' + intent='comfort'/'tempo' paired with calculate_cycling_physiology mode='zones' for training rides, and group_granfondo/competitive_race for events); " +
+    "calculate_cycling_physiology covers inverse target-time-to-required-watts and PR/KOM feasibility (mode='climb_vam'), 1 Hz NP/IF/TSS from ride streams or avgWatts (mode='load_tss'), Coggan power/HR zones (mode='zones'), altitude scaling (mode='altitude_adjustment'), FatMax (mode='substrate_fatmax'), and CP/W' fitting (mode='cp_wprime', valid for 2-20 min fresh maximal trials; 60-min mass-start race peaks bias CP low and inflate W', and durability2hEstimate is a Clark et al. 2018 literature projection rather than a ride measurement); " +
+    "calculate_fueling_plan models periodized carbs (choToleranceGPerH is an upper gut ceiling, not a target for easy rides), metabolic sweat via avgPowerWatts, sodium, caffeine, and EAH-safe fluid caps (<=950 mL/h, <=85% sweat); " +
+    "generate_training_plan builds 1-12 week periodized plans with weekday caps and TSB<-25 deloads. " +
+    "Climb targets use altitude- and heat-adjusted effectiveCpW (not sea-level CP); recompute climb pacing/climb_vam if rider FTP/CP/W' changes. " +
+    "State key defaultsApplied (bike, total mass, temperature, solo vs pack) clearly in plain language; educational non-medical scope.";
   if (surface === "physics") {
     return {
       name: "vivaldi-cycling-physics",
@@ -72,7 +80,7 @@ function getSurfaceMetadata(surface: McpSurface): { name: string; instructions: 
     return {
       name: "vivaldi-cycling-training-plan",
       instructions:
-        "Standalone stateless deterministic cycling training plan engine: structured Coggan-normalized interval blocks, 1-12 week periodization, readiness/fatigue deloads, hard weekday duration caps, cross-week HIT spacing, and Banister/Coggan PMC simulation. Zero user data is stored.",
+        "Standalone stateless deterministic cycling training plan engine: structured Coggan-normalized interval blocks, 1-12 week periodization, readiness/fatigue deloads (TSB < -25), hard weekday duration caps, cross-week HIT spacing, and Banister/Coggan PMC simulation. Ask for missing rider FTP/CP, weight, weekly volume, and available days instead of inventing placeholders. Report computed targets faithfully; educational non-medical scope; zero user data stored.",
     };
   }
   return {

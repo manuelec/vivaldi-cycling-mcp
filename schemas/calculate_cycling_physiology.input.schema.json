@@ -72,7 +72,7 @@
           "type": "number",
           "minimum": 1,
           "maximum": 600,
-          "description": "Target climb duration in minutes (provide exactly one of timeMinutes or powerWatts)."
+          "description": "Target climb duration in minutes to solve exact required pedal power (W) and altitude/heat CP/W' feasibility (provide exactly one of timeMinutes or powerWatts)."
         },
         "powerWatts": {
           "type": "number",
@@ -237,7 +237,7 @@
           "type": "array",
           "minItems": 2,
           "maxItems": 12,
-          "description": "2 to 12 maximal time-trial efforts ({ durationSec, watts }) spanning short and long durations.",
+          "description": "2 to 12 fresh maximal exhaustive time-trial efforts ({ durationSec, watts }); 2p hyperbolic validity is typically 2-20 min (including 60-min mass-start race intervals biases CP downward and inflates W').",
           "items": {
             "type": "object",
             "additionalProperties": false,

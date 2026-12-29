@@ -625,7 +625,20 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
     }
     if (stats.r2Power !== null && stats.r2Power < 0.7) {
       caveats.push(
-        `Poor model fit (R²=${stats.r2Power} < 0.70); efforts may be non-maximal, poorly spaced, or inconsistent.`,
+        `Poor model fit (R²=${stats.r2Power} < 0.70, SEE=${stats.seeWatts ?? "n/a"} W); efforts may be non-maximal, poorly spaced, or inconsistent.`,
+      );
+    } else if (
+      (stats.r2Power !== null && stats.r2Power < 0.9) ||
+      (stats.seeWatts !== null && stats.seeWatts > 15)
+    ) {
+      caveats.push(
+        `Moderate/noisy CP fit (R²=${stats.r2Power ?? "n/a"}, SEE=${stats.seeWatts ?? "n/a"} W; clean maximal TT trials typically achieve R² >= 0.95 and SEE < 10 W). Non-maximal or mass-start race peaks underestimate CP and inflate W'.`,
+      );
+    }
+    const maxDurSec = pts[pts.length - 1]?.durationSec ?? 0;
+    if (maxDurSec > 1_800) {
+      caveats.push(
+        `Long effort duration (${Math.round(maxDurSec / 60)} min > 30 min) included in 2-parameter hyperbolic fit (optimal validity is 2-20 min fresh maximal exhaustive trials). Longer mass-start race or group-ride intervals with drafting, descents, or pacing lulls systematically depress fitted CP and inflate W' — cross-check against dedicated 20-min power (~95% FTP) before downgrading FTP.`,
       );
     }
     if (pts.some((p, i) => i > 0 && p.durationSec > pts[i - 1].durationSec && p.watts > pts[i - 1].watts)) {
@@ -637,7 +650,7 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
       caveats.push("Duplicate effort durations were supplied; fit treats repeated durations as separate observations.");
     }
     caveats.push(
-      `After ~2h of heavy riding (Clark et al. 2018 durability drift), effective CP may drop ~8% (${Math.round(cp * 0.92)} W) and W' ~20% (${Math.round(wPrimeJ * 0.8)} J).`,
+      `Theoretical literature projection (Clark et al. 2018 — NOT measured from the submitted efforts/activity): after ~2h of heavy riding, effective CP typically drops ~8% (${Math.round(cp * 0.92)} W) and W' ~20% (${Math.round(wPrimeJ * 0.8)} J).`,
     );
 
     return {
@@ -778,7 +791,14 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
   assumptionsUsed.push("Anchored Morton 3-parameter hyperbolic model fit via bounded Levenberg-Marquardt in power space.");
   if (stats.r2Power !== null && stats.r2Power < 0.7) {
     caveats.push(
-      `Poor model fit (R²=${stats.r2Power} < 0.70); efforts may be non-maximal, poorly spaced, or inconsistent.`,
+      `Poor model fit (R²=${stats.r2Power} < 0.70, SEE=${stats.seeWatts ?? "n/a"} W); efforts may be non-maximal, poorly spaced, or inconsistent.`,
+    );
+  } else if (
+    (stats.r2Power !== null && stats.r2Power < 0.9) ||
+    (stats.seeWatts !== null && stats.seeWatts > 15)
+  ) {
+    caveats.push(
+      `Moderate/noisy CP fit (R²=${stats.r2Power ?? "n/a"}, SEE=${stats.seeWatts ?? "n/a"} W; clean maximal trials typically achieve R² >= 0.95 and SEE < 10 W). Non-maximal or mass-start race peaks underestimate CP and inflate W'.`,
     );
   }
   const hasNonMonotonic3p = validAll.some(
@@ -794,7 +814,7 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
     caveats.push("Duplicate effort durations were supplied; fit treats repeated durations as separate observations.");
   }
   caveats.push(
-    `After ~2h of heavy riding (Clark et al. 2018 durability drift), effective CP may drop ~8% (${Math.round(cp * 0.92)} W) and W' ~20% (${Math.round(wPrimeJ * 0.8)} J).`,
+    `Theoretical literature projection (Clark et al. 2018 — NOT measured from the submitted efforts/activity): after ~2h of heavy riding, effective CP typically drops ~8% (${Math.round(cp * 0.92)} W) and W' ~20% (${Math.round(wPrimeJ * 0.8)} J).`,
   );
 
   return {

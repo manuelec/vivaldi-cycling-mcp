@@ -149,7 +149,7 @@ Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure eras
 
 export const LLMS_FULL_TXT = `# Vivaldi Cycling MCP — Full Reference
 
-> Complete single-file reference for the Vivaldi Cycling Public Stateless MCP Server (v${SERVER_VERSION}, Apache-2.0, zero auth, zero storage).
+> Complete single-file reference for the Vivaldi Cycling Public Stateless MCP Server (v${SERVER_VERSION}, Apache-2.0, zero auth, zero storage) — including optional client-side Open-Meteo weather workflows and anonymized multi-rider benchmarks (\`203\` climbs / \`107\` routes).
 
 Base URL: https://mcp.vivaldi-cycling.app/
 
@@ -170,7 +170,7 @@ Base URL: https://mcp.vivaldi-cycling.app/
 
 ### 1. \`optimize_climb_pacing\`
 Computes deterministic climb power targets, summit finish times, mechanical work (kJ), and post-climb W' reserve trajectories for a single climb or ordered sequence of climbs using exact sin/cos road-grade trigonometry, humid-air density at altitude, allometric body-mass CdA scaling (\`(weightKg / 70)^0.4\` clamped to \`[0.85, 1.18]\` when \`cdaM2\` is omitted), and W'-balance dynamic programming. A single call already returns all 4 climb effort tiers (\`comfort\`, \`tempo\`, \`race\`, \`max_effort\`) in \`climbs[].efforts\` and \`climbs[].raceReserve\`.
-- Required: \`athlete\` (\`{ ftpWatts, weightKg, cpWatts?, wPrimeJ? }\`) plus either \`climbs[]\` or flat single-climb fields (\`lengthKm\`, \`gainM\`, \`avgGradientPct?\`, \`startElevationM?\`).
+- Required: \`athlete\` (\`{ ftpWatts, weightKg, cpWatts?, wPrimeJ? }\`) plus either \`climbs[]\` or flat single-climb fields (\`lengthKm\`, \`gainM\`, \`avgGradientPct?\`, \`startElevationM?\`). Omit \`avgGradientPct\` when \`lengthKm\` and \`gainM\` are exact (values within \`±0.15 pp\` snap automatically to \`gainM / (lengthKm * 10)\`). Solves forward summit times/tiers; inverse target-time-to-required-watts and PR/KOM feasibility live in \`calculate_cycling_physiology\` (\`mode: "climb_vam"\`).
 - Key options:
   - \`intent\`: \`comfort\` (aerobic endurance ~65-75% CP in \`solo_training\`; steady sportive endurance ~75-80% CP in \`group_granfondo\`/\`competitive_race\`), \`tempo\` (structured ~76-87% CP in \`solo_training\`; ~80-95% CP in events), \`race\` (default), \`max_effort\` (all-out DP). Selects the headline \`recommendedTargetW\`/\`totalTimeSec\`, non-climb transit, and \`sensitivityHints\` while \`climbs[].efforts\` always includes all 4 tiers.
   - \`rideContext\`: \`solo_training\` (default, draft \`1.00\`), \`group_granfondo\` (draft \`0.82\`), \`competitive_race\` (draft \`0.75\`). Implicit drafting tapers linearly from \`3.0%\` to \`1.00\` solo at \`>= 6.5%\`; explicit \`draftFactor\` stays unrelaxed.
@@ -191,10 +191,10 @@ Calculates hourly exogenous carbohydrate targets (\`g/h\` and \`none\` / \`1:0\`
 ### 4. \`calculate_cycling_physiology\`
 Pure physiological and mechanical calculator discriminated on \`mode\`:
 - \`zones\`: Coggan 7-zone power, Tanaka HRmax, LTHR, and Karvonen HR reserve zones.
-- \`climb_vam\`: Bidirectional climb solver (time from \`powerWatts\` or watts from \`timeMinutes\`), VAM, allometric CdA scaling, and optional CP/W' feasibility with altitude/heat toggles.
-- \`cp_wprime\`: Power-space 2-parameter hyperbolic or Morton 3-parameter Critical Power and W' curve fit from 2-12 maximal efforts.
+- \`climb_vam\`: Bidirectional climb solver (inverse required watts and altitude/heat CP/W' feasibility for a target \`timeMinutes\` such as PR/KOM checks, or time from \`powerWatts\`), VAM, and allometric CdA scaling.
+- \`cp_wprime\`: Power-space 2-parameter hyperbolic (optimal validity \`2-20 min\` fresh maximal trials; flags \`R² < 0.90\`, \`SEE > 15 W\`, and \`> 30 min\` mass-start race intervals) or Morton 3-parameter Critical Power and W' curve fit, with theoretical Clark et al. (2018) 2-hour durability projection.
 - \`substrate_fatmax\`: Jeukendrup & Wallis / Cheneviere SIN FatMax and carbohydrate/fat oxidation curve (\`fasted\` or \`fed\`).
-- \`load_tss\`: Post-ride canonical 30 s rolling Normalized Power, Intensity Factor, TSS (capped at \`700\`), mechanical work (kJ), and Banister TRIMPexp \`hrTSS\`.
+- \`load_tss\`: Post-ride canonical 30 s rolling Normalized Power, Intensity Factor, TSS (capped at \`700\`), mechanical work (kJ), and Banister TRIMPexp \`hrTSS\` from 1 Hz \`wattsSamples\` (e.g. extracted from \`.fit\`/\`.tcx\` exports) or \`avgWatts\`.
 - \`altitude_adjustment\`: Aerobic power decrement above 300 m (acclimatized vs unacclimatized).
 
 ### 5. \`generate_training_plan\`

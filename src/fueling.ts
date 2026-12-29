@@ -463,7 +463,11 @@ export function calculateFuelingPlan(input: FuelingPlanInput): FuelingPlanOutput
   const excessOverRawDemand = wasCappedByTolerance ? rawChoGPerH - choToleranceGPerH : 0;
   if (excessOverRawDemand > 0) {
     riskScore += Math.min(8, Math.round(excessOverRawDemand * 0.3));
-    drivers.push("Energy demand exceeds declared gut tolerance; intake was capped at tolerance.");
+    drivers.push(
+      input.choToleranceGPerH !== undefined
+        ? "Energy demand exceeds declared gut tolerance; intake was capped at tolerance."
+        : "Energy demand exceeds default 75 g/h gut-tolerance ceiling (choToleranceGPerH was not supplied); intake was capped at 75 g/h.",
+    );
   }
   if (tempC >= 30 || (tempC >= 26 && humidityPct >= 70)) {
     riskScore += 20;
