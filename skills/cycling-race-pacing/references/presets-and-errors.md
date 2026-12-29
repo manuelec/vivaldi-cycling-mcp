@@ -31,6 +31,8 @@
 
 `intent` controls **how hard the rider pushes** (`comfort` = steady endurance `~75–80% CP`, NOT easy winter Z2 recovery; `tempo`; `race` = hard sustainable; `max_effort` = all-out DP). `rideContext` controls **pack drafting, descent speed caps, and non-climb curves** on both `analyze_route_gpx` and `optimize_climb_pacing`. An explicit `draftFactor` always takes precedence over the context default (and stays unrelaxed on climbs).
 
+A single `optimize_climb_pacing` or `analyze_route_gpx` call already populates `climbs[].efforts.{comfort, tempo, race, max_effort}` and `climbs[].raceReserve` for all 4 climb effort tiers; `intent` selects the headline tier, non-climb transit speed, `fuelingEstimate` (on GPX routes), and `sensitivityHints` baseline. Use one call with the primary `intent` rather than parallel calls across `intent` values.
+
 - *Example combinations:* A steady sportive with a group = `intent: "tempo"` + `rideContext: "group_granfondo"`. A solo time trial = `intent: "race"` + `rideContext: "solo_training"`. An all-out front-group road race = `intent: "race"` + `rideContext: "competitive_race"`.
 
 | `rideContext` | Default `draftFactor` | Steep Descent Cap (`-4%` to `-7.5%`) | Coupled Fueling `scenario` | Best For |

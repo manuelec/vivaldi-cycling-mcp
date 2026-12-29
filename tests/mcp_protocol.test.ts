@@ -793,7 +793,7 @@ test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) a
   const llmsFullText = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms-full.txt"))).text();
   assert.ok(llmsFullText.includes(`Version: \`${SERVER_VERSION}\``));
 
-  // Link: </llms.txt>; rel="describedby" on GET & HEAD / and /health
+  // Link: </llms.txt>; rel="describedby" and X-Frame-Options: DENY on GET & HEAD / and /health
   for (const routePath of ["/", "/health"]) {
     for (const method of ["GET", "HEAD"]) {
       const res = await handleRequest(new Request(`https://mcp.vivaldi-cycling.app${routePath}`, { method }));
@@ -803,7 +803,70 @@ test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) a
         '</llms.txt>; rel="describedby"',
         `${method} ${routePath} must emit Link: </llms.txt>; rel="describedby"`,
       );
+      assert.equal(
+        res.headers.get("x-frame-options"),
+        "DENY",
+        `${method} ${routePath} must emit X-Frame-Options: DENY`,
+      );
     }
   }
+});
+
+test("security hardening: multi-climb optimize_climb_pacing (>=5 climbs) routes to RL_GPX while <=4 stays in RL_GENERAL; X-Frame-Options: DENY emitted on POST", async () => {
+  const mkClimbs = (count: number) =>
+    Array.from({ length: count }, (_, idx) => ({
+      name: `Climb ${idx + 1}`,
+      lengthKm: 4,
+      gainM: 280,
+      startElevationM: 400,
+    }));
+
+  // 4 climbs stays in RL_GENERAL (does not invoke RL_GPX)
+  let gpxHitOn4 = false;
+  const res4 = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 301,
+        method: "tools/call",
+        params: {
+          name: "optimize_climb_pacing",
+          arguments: { climbs: mkClimbs(4), athlete: { ftpWatts: 250, weightKg: 70 } },
+        },
+      },
+      { "cf-connecting-ip": "198.51.100.44" },
+    ),
+    {
+      RL_GENERAL: { async limit() { return { success: true }; } },
+      RL_GPX: { async limit() { gpxHitOn4 = true; return { success: false }; } },
+    },
+  );
+  assert.equal(gpxHitOn4, false, "4-climb optimize_climb_pacing must stay in RL_GENERAL");
+  assert.equal(res4.status, 200);
+  assert.equal(res4.headers.get("x-frame-options"), "DENY");
+
+  // 5 climbs upgrades to RL_GPX (returns 429 when RL_GPX rejects)
+  let gpxHitOn5 = false;
+  const res5 = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 302,
+        method: "tools/call",
+        params: {
+          name: "optimize_climb_pacing",
+          arguments: { climbs: mkClimbs(5), athlete: { ftpWatts: 250, weightKg: 70 } },
+        },
+      },
+      { "cf-connecting-ip": "198.51.100.45" },
+    ),
+    {
+      RL_GENERAL: { async limit() { return { success: true }; } },
+      RL_GPX: { async limit() { gpxHitOn5 = true; return { success: false }; } },
+    },
+  );
+  assert.equal(gpxHitOn5, true, "5-climb optimize_climb_pacing must invoke RL_GPX");
+  assert.equal(res5.status, 429);
+  assert.equal(res5.headers.get("x-frame-options"), "DENY");
 });
 

@@ -97,6 +97,7 @@ const LLMS_LINK_HEADER = '</llms.txt>; rel="describedby"';
 const MCP_VARY = "Origin, MCP-Protocol-Version, Mcp-Method";
 const HEAVY_PAYLOAD_BYTES = 200_000;
 const HEAVY_WATTS_SAMPLES_THRESHOLD = 5_000;
+const HEAVY_OPTIMIZE_CLIMBS_THRESHOLD = 5;
 const TEXT_ENCODER = new TextEncoder();
 const ICON_SVG_BYTE_LENGTH = TEXT_ENCODER.encode(ICON_SVG).byteLength;
 
@@ -165,17 +166,17 @@ Base URL: https://mcp.vivaldi-cycling.app/
 ## Deterministic Tools (5)
 
 ### 1. \`optimize_climb_pacing\`
-Computes deterministic climb power targets, summit finish times, mechanical work (kJ), and post-climb W' reserve trajectories for a single climb or ordered sequence of climbs using exact sin/cos road-grade trigonometry, humid-air density at altitude, allometric body-mass CdA scaling (\`(weightKg / 70)^0.4\` clamped to \`[0.85, 1.18]\` when \`cdaM2\` is omitted), and W'-balance dynamic programming.
+Computes deterministic climb power targets, summit finish times, mechanical work (kJ), and post-climb W' reserve trajectories for a single climb or ordered sequence of climbs using exact sin/cos road-grade trigonometry, humid-air density at altitude, allometric body-mass CdA scaling (\`(weightKg / 70)^0.4\` clamped to \`[0.85, 1.18]\` when \`cdaM2\` is omitted), and W'-balance dynamic programming. A single call already returns all 4 climb effort tiers (\`comfort\`, \`tempo\`, \`race\`, \`max_effort\`) in \`climbs[].efforts\` and \`climbs[].raceReserve\`.
 - Required: \`athlete\` (\`{ ftpWatts, weightKg, cpWatts?, wPrimeJ? }\`) plus either \`climbs[]\` or flat single-climb fields (\`lengthKm\`, \`gainM\`, \`avgGradientPct?\`, \`startElevationM?\`).
 - Key options:
-  - \`intent\`: \`comfort\` (steady endurance ~75-80% CP), \`tempo\`, \`race\` (default), \`max_effort\` (all-out DP).
+  - \`intent\`: \`comfort\` (steady endurance ~75-80% CP), \`tempo\`, \`race\` (default), \`max_effort\` (all-out DP). Selects the headline \`recommendedTargetW\`/\`totalTimeSec\`, non-climb transit, and \`sensitivityHints\` while \`climbs[].efforts\` always includes all 4 tiers.
   - \`rideContext\`: \`solo_training\` (default, draft \`1.00\`), \`group_granfondo\` (draft \`0.82\`), \`competitive_race\` (draft \`0.75\`). Implicit drafting tapers linearly from \`3.0%\` to \`1.00\` solo at \`>= 6.5%\`; explicit \`draftFactor\` stays unrelaxed.
   - \`environment\`: \`tempC\` (ambient at altitude, default \`18\`), \`altitudeM\`, \`humidityPct\` (\`50\`), \`barometricPressureHpa\` (QFE), \`windMs\`, \`windYawDeg\`.
   - \`equipment\`: \`bikeProfile\` (\`tt_aero\`, \`pro_aero_road\`, \`race_road_drops\`, \`standard_road_hoods\`, \`endurance_upright\`, \`gravel_upright\`), \`roadSurface\` (\`velodrome_tt_slick\`, \`smooth_race_tarmac\`, \`standard_road_tarmac\`, \`rough_tarmac_chipseal\`, \`training_tires\`, \`cobbles_pave\`, \`fine_gravel\`, \`rough_gravel\`), \`cdaM2\`, \`crr\`, \`bikeMassKg\`, \`gearMassKg\` (\`1.5\`), \`waterMassKg\` (\`1.2\`), \`drivetrainEff\` (\`0.97\`).
   - \`totalDistanceKm\`: optional full-route distance for non-climb transit estimate.
 
 ### 2. \`analyze_route_gpx\`
-Parses either an inline UTF-8 GPX 1.1 XML string (max \`2 MB\`, max \`50,000\` points, zero entity expansion, zero external fetches) or a compact \`elevationProfile\` array (\`[{ distanceKm, elevationM }]\`) statelessly in memory. Detects climbs (\`more_climbs\` default min 0.3 km, or \`major_climbs\` min 2.2 km), runs W'-aware climb pacing, computes calibrated 200 m segment physics (grade-binned non-climb power curves, >2 h durability drift, technical descent cornering/speed caps, 4th-power terrain NP + quadrature surge VI), flags extreme steep walls or DEM jitter in \`routeQualityWarnings\`, and returns a route-coupled \`fuelingEstimate\`.
+Parses either an inline UTF-8 GPX 1.1 XML string (max \`2 MB\`, max \`50,000\` points, zero entity expansion, zero external fetches) or a compact \`elevationProfile\` array (\`[{ distanceKm, elevationM }]\`) statelessly in memory. Detects climbs (\`more_climbs\` default min 0.3 km, or \`major_climbs\` min 2.2 km), runs W'-aware climb pacing, computes calibrated 200 m segment physics (grade-binned non-climb power curves, >2 h durability drift, technical descent cornering/speed caps, 4th-power terrain NP + quadrature surge VI), flags extreme steep walls or DEM jitter in \`routeQualityWarnings\`, and returns a route-coupled \`fuelingEstimate\`. A single call already returns all 4 climb effort tiers (\`comfort\`, \`tempo\`, \`race\`, \`max_effort\`) in \`climbs[].efforts\` and \`climbs[].raceReserve\` for every detected climb, while \`intent\` governs full-route \`routeSummary\` and \`fuelingEstimate\`.
 - Required: \`athlete\` + exactly one of \`gpxXml\` or \`elevationProfile\`.
 - Key options: \`intent\`, \`rideContext\`, \`climbPreset\`, \`environment\`, \`equipment\`, \`draftFactor\`, \`applyAltitudePhysiology\`, \`applyHeatPenalty\`, \`choToleranceGPerH\`.
 
@@ -262,6 +263,15 @@ function isHeavyOrGpxPayload(parsed: unknown, byteLength: number): boolean {
   ) {
     const samples = (paramRec.arguments as Record<string, unknown>).wattsSamples;
     if (Array.isArray(samples) && samples.length > HEAVY_WATTS_SAMPLES_THRESHOLD) return true;
+  }
+  if (
+    paramRec.name === "optimize_climb_pacing" &&
+    typeof paramRec.arguments === "object" &&
+    paramRec.arguments !== null &&
+    !Array.isArray(paramRec.arguments)
+  ) {
+    const climbs = (paramRec.arguments as Record<string, unknown>).climbs;
+    if (Array.isArray(climbs) && climbs.length >= HEAVY_OPTIMIZE_CLIMBS_THRESHOLD) return true;
   }
   return false;
 }

@@ -21,9 +21,9 @@ parameters:
   - { name: applyAltitudePhysiology, type: boolean, required: false }
   - { name: applyHeatPenalty, type: boolean, required: false }
   - { name: totalDistanceKm, type: number, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T07:35:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T08:45:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T07:35:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T08:45:00Z" }
 sources:
   - id: alduchov-1996
     resource: https://doi.org/10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2
@@ -63,7 +63,7 @@ x-vivaldi-surface: /physics/mcp
 
 Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
 
-Pass `environment.tempC` as ambient temperature at ride altitude and `environment.barometricPressureHpa` as QFE station pressure (omit if unsure). Optional `rideContext` (`solo_training` default `1.00`, `group_granfondo` `0.82`, `competitive_race` `0.75`) sets default aerodynamic drafting with gradient-relaxed climb drafting (`3.0% -> 6.5%` taper to `1.00` solo) when `draftFactor` is omitted (an explicit `draftFactor` takes precedence and stays unrelaxed). When `equipment.cdaM2` is omitted, preset `CdA` scales allometrically with rider mass by `(weightKg / 70)^0.4` (clamped `[0.85, 1.18]`, exact `1.000` at `70 kg`). `totalTimeSec` equals the sum of climb times (`totalClimbTimeSec`), and each climb item includes `endElevationM`, `workKj`, and optional `startKm`/`endKm` when supplied; supply `totalDistanceKm` on multi-climb routes to also receive `estimatedNonClimbDistanceKm`, `estimatedNonClimbTimeSec`, and `estimatedTotalRouteTimeSec` (harmonized with `rideContext` and `intent`). See [Road Power and Atmosphere](../concepts/road-power-and-atmosphere.md) and [W' Balance and Altitude](../concepts/w-prime-and-altitude.md).
+Pass `environment.tempC` as ambient temperature at ride altitude and `environment.barometricPressureHpa` as QFE station pressure (omit if unsure). Optional `rideContext` (`solo_training` default `1.00`, `group_granfondo` `0.82`, `competitive_race` `0.75`) sets default aerodynamic drafting with gradient-relaxed climb drafting (`3.0% -> 6.5%` taper to `1.00` solo) when `draftFactor` is omitted (an explicit `draftFactor` takes precedence and stays unrelaxed). When `equipment.cdaM2` is omitted, preset `CdA` scales allometrically with rider mass by `(weightKg / 70)^0.4` (clamped `[0.85, 1.18]`, exact `1.000` at `70 kg`). A single call already returns all four climb effort tiers (`comfort`, `tempo`, `race`, `max_effort`) inside `climbs[].efforts` and `climbs[].raceReserve`; `intent` selects which tier drives headline `recommendedTargetW`, `totalTimeSec` (equal to `totalClimbTimeSec`), optional non-climb transit, and `sensitivityHints`. Each climb item includes `endElevationM`, `workKj`, and optional `startKm`/`endKm` when supplied; supply `totalDistanceKm` on multi-climb routes to also receive `estimatedNonClimbDistanceKm`, `estimatedNonClimbTimeSec`, and `estimatedTotalRouteTimeSec` (harmonized with `rideContext` and `intent`). See [Road Power and Atmosphere](../concepts/road-power-and-atmosphere.md) and [W' Balance and Altitude](../concepts/w-prime-and-altitude.md).
 
 Humid air density draws on Alduchov & Eskridge (1996),[^alduchov-1996] altitude CP decrement draws on Wehrlin & Hallén (2006)[^wehrlin-2006] and Bassett et al. (1999),[^bassett-1999] W' recovery follows Skiba et al. (2012),[^skiba-2012] and heat context cites Racinais et al. (2015b).[^racinais-2015b]
 

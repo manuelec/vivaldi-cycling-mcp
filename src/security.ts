@@ -50,6 +50,7 @@ export function buildSecurityHeaders(options?: {
 }): Headers {
   const h = new Headers();
   h.set("X-Content-Type-Options", "nosniff");
+  h.set("X-Frame-Options", "DENY");
   h.set("Referrer-Policy", "no-referrer");
   h.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   if (options?.contentSecurityPolicy) {

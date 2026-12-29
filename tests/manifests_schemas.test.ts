@@ -315,6 +315,34 @@ test("all 10 schemas/*.schema.json match src/tools.ts deeply with zero 'override
   }
 });
 
+test("optimize_climb_pacing and analyze_route_gpx descriptions disclose single-call 4-tier efforts and raceReserve", () => {
+  for (const toolName of ["optimize_climb_pacing", "analyze_route_gpx"] as const) {
+    const tool = TOOL_DEFINITIONS.find((t) => t.name === toolName);
+    assert.ok(tool, `Missing tool definition: ${toolName}`);
+    const intentProp = (tool.inputSchema.properties as Record<string, { description?: string }>).intent;
+    assert.ok(intentProp?.description, `${toolName} missing intent.description`);
+
+    for (const [label, text] of [
+      [`${toolName}.description`, tool.description],
+      [`${toolName}.intent.description`, intentProp.description],
+    ] as const) {
+      assert.match(text, /\b(?:single|every) call\b/i, `${label} must disclose single-call behavior`);
+      assert.match(text, /all four climb effort tiers/i, `${label} must disclose all four climb effort tiers`);
+      for (const tier of ["comfort", "tempo", "race", "max_effort"]) {
+        assert.match(text, new RegExp(`\\b${tier}\\b`), `${label} must name tier '${tier}'`);
+      }
+      assert.match(text, /climbs\[\]\.efforts/, `${label} must reference climbs[].efforts`);
+      assert.match(text, /climbs\[\]\.raceReserve/, `${label} must reference climbs[].raceReserve`);
+      assert.equal(/\boverrides?\b/i.test(text), false, `${label} must not use override(s)`);
+      assert.equal(
+        /\b(?:always use|must call|must use this tool)\b/i.test(text),
+        false,
+        `${label} must remain factual`,
+      );
+    }
+  }
+});
+
 test("marketplace 9-term discovery substring probe matches every manifest", () => {
   const probeTerms = [
     "cycling",

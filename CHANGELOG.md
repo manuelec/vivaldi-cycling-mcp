@@ -4,6 +4,13 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+- Explicitly disclosed across `optimize_climb_pacing` and `analyze_route_gpx` tool/schema descriptions, `LLMS_FULL_TXT`, OKF v0.3 computation contracts, `skills/cycling-race-pacing/`, and `rules/vivaldi-cycling.md` that a single call already returns all four climb effort tiers (`comfort`, `tempo`, `race`, `max_effort`) in `climbs[].efforts` and `climbs[].raceReserve`, preventing redundant parallel calls across `intent` values in clients that omit `outputSchema`.
+
+### Security
+- Routed multi-climb `optimize_climb_pacing` payloads (`climbs.length >= 5`) into the stricter `RL_GPX` (`10 req/60 s`) rate-limit bucket alongside GPX and heavy `load_tss` requests.
+- Added `X-Frame-Options: DENY` across HTTP responses in `buildSecurityHeaders()`.
+
 ## [1.1.2] - 2026-12-29
 
 ### Added

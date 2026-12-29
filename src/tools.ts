@@ -404,7 +404,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "optimize_climb_pacing",
     title: "Optimize Climb Pacing (W' Balance)",
     description:
-      "Computes deterministic climb power targets, summit finish times, work (kJ), and post-climb W' reserve trajectories for a single climb or sequence of climbs. Use when pacing a climb, estimating time-to-summit or multi-climb race/granfondo targets, or testing bike, road-surface, wind, altitude, heat, and drafting effects via exact road-grade trigonometry, humid-air density, and W'-balance dynamic programming.",
+      "Computes deterministic climb power targets, summit finish times, work (kJ), and post-climb W' reserve trajectories for a single climb or sequence of climbs. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve, while intent selects the headline tier for recommendedTargetW, totalTimeSec, optional estimatedTotalRouteTimeSec non-climb transit, and sensitivityHints. Use when pacing a climb, estimating time-to-summit or multi-climb race/granfondo targets, or testing bike, road-surface, wind, altitude, heat, and drafting effects via exact road-grade trigonometry, humid-air density, and W'-balance dynamic programming.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -442,7 +442,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           enum: [...PACING_INTENT_ENUM],
           default: "race",
           description:
-            "Effort intensity level on climbs and flats: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Independent of rideContext (default race).",
+            "Headline effort intensity tier on climbs and non-climb transit: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race).",
         },
         rideContext: {
           type: "string",
@@ -554,7 +554,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "analyze_route_gpx",
     title: "Analyze GPX Cycling Route",
     description:
-      "Analyzes an inline UTF-8 GPX 1.1 route (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or compact elevationProfile array ({ distanceKm, elevationM }) statelessly in memory. Use for full-route pacing, climb detection, route-quality checks, rider-specific finish-time/speed/work estimates across solo_training, group_granfondo, or competitive_race contexts, and route-coupled hourly fueling estimates.",
+      "Analyzes an inline UTF-8 GPX 1.1 route (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or compact elevationProfile array ({ distanceKm, elevationM }) statelessly in memory. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve for every detected climb, alongside full-route pacing (routeSummary) and coupled fuelingEstimate for the selected intent. Use for full-route pacing, climb detection, route-quality checks, rider-specific finish-time/speed/work estimates across solo_training, group_granfondo, or competitive_race contexts, and route-coupled hourly fueling estimates.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -588,7 +588,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           enum: [...PACING_INTENT_ENUM],
           default: "race",
           description:
-            "Effort intensity level on climbs and flats: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Independent of rideContext (default race).",
+            "Headline effort intensity level governing full-route routeSummary pacing/speed/work and fuelingEstimate: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve for every detected climb. Independent of rideContext (default race).",
         },
         rideContext: {
           type: "string",

@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+* **Single-Call 4-Tier Climb Disclosure (`optimize-climb-pacing`, `analyze-route-gpx`)**: Clarified across [Optimize Climb Pacing](computations/optimize-climb-pacing.md) and [Analyze Route GPX](computations/analyze-route-gpx.md) (`generated.at` / `verified[0].at` `2026-12-29T08:45:00Z`), tool/schema descriptions, `LLMS_FULL_TXT`, `skills/cycling-race-pacing/`, and `rules/vivaldi-cycling.md` that a single call already returns all four climb effort tiers (`comfort`, `tempo`, `race`, `max_effort`) in `climbs[].efforts` and `climbs[].raceReserve`, preventing redundant parallel calls across `intent` values in clients that omit `outputSchema`. All cards remain `status: draft` (`process:vivaldi-mcp-ci`, `human-actors=0`).
 * **v1.1.2 Agent Discovery, `/llms.txt` v2.1 & Public Benchmark**: Refined factual task-centric descriptions across all 5 `knowledge/computations/*.md` contracts (`generated.at` / `verified[0].at` `2026-12-29T07:35:00Z`), tightened all 4 AAIF skill descriptions strictly to `<= 250` chars, expanded multilingual marketplace metadata across plugin manifests, added `/llms.txt` & `/llms-full.txt` plus public anonymized `docs/METHODOLOGY_AND_BENCHMARK.md`, and documented `SEP-2127` deferral & `v1.2` Stateless Rider Digital Twin roadmap in `docs/ADR-001-okf-and-standards.md`. All cards remain `status: draft` (`process:vivaldi-mcp-ci`, `human-actors=0`).
 
 ## 2026-12-28

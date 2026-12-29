@@ -510,6 +510,20 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
   assert.match(rulesText, /group_granfondo/);
   assert.match(rulesText, /competitive_race/);
   assert.match(rulesText, /cycling-performance-analysis/);
+  assert.match(rulesText, /climbs\[\]\.efforts/);
+  assert.match(rulesText, /climbs\[\]\.raceReserve/);
+  assert.match(rulesText, /all 4 (?:climb effort )?tiers/i);
+  assert.match(rulesText, /do not emit parallel calls across `intent` values/i);
+
+  const pacingSkillText = fs.readFileSync(
+    path.join(APP_ROOT, "skills/cycling-race-pacing/SKILL.md"),
+    "utf8",
+  );
+  assert.match(pacingSkillText, /A single call already returns all 4 climb effort tiers/);
+  assert.match(pacingSkillText, /climbs\[\]\.efforts\.\{comfort, tempo, race, max_effort\}/);
+  assert.match(pacingSkillText, /climbs\[\]\.raceReserve/);
+  assert.match(pacingSkillText, /never emit multiple or parallel calls across `intent` values/i);
+
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-okf-and-standards.md")), true);
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-standards-and-ocf.md")), false);
 

@@ -315,3 +315,33 @@ test("altitude physiology & heat penalty toggles, sensitivity hints gating, pres
   assert.ok(e.tempo.targetPowerW < e.race.targetPowerW);
   if (e.max_effort) assert.ok(e.race.targetPowerW < e.max_effort.targetPowerW);
 });
+
+test("optimizeClimbPacing returns identical climb effort tiers and raceReserve across all intent values (single-call equivalence)", () => {
+  const intents = ["comfort", "tempo", "race", "max_effort"] as const;
+  const results = intents.map((intent) =>
+    optimizeClimbPacing({
+      climbs: [{ name: "Passo dello Stelvio", lengthKm: 24.6, gainM: 1840, startElevationM: 918 }],
+      athlete: { ftpWatts: 250, weightKg: 75 },
+      intent,
+      rideContext: "solo_training",
+      applyAltitudePhysiology: true,
+    }),
+  );
+
+  const baseline = results[0].climbs[0];
+  for (let i = 1; i < results.length; i++) {
+    const current = results[i].climbs[0];
+    for (const tier of intents) {
+      const baseEffort = baseline.efforts[tier];
+      const currEffort = current.efforts[tier];
+      assert.ok(baseEffort && currEffort, `Expected tier '${tier}' to be populated for intent '${intents[i]}'`);
+      assert.equal(currEffort.targetPowerW, baseEffort.targetPowerW);
+      assert.equal(currEffort.targetWkg, baseEffort.targetWkg);
+      assert.equal(currEffort.percentFtp, baseEffort.percentFtp);
+      assert.equal(currEffort.percentCp, baseEffort.percentCp);
+      assert.equal(currEffort.timeSeconds, baseEffort.timeSeconds);
+      assert.equal(currEffort.timeLabel, baseEffort.timeLabel);
+      assert.deepEqual(current.raceReserve[tier], baseline.raceReserve[tier]);
+    }
+  }
+});
