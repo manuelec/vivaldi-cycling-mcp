@@ -1,3 +1,6 @@
+// Copyright 2026 Manuele Caddeo (Vivaldi Cycling)
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Pure-TS Dual-Era Stateless Streamable HTTP MCP JSON-RPC 2.0 handler.
  *

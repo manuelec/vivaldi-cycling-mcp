@@ -5,7 +5,7 @@
   "type": "module",
   "description": "AI cycling & bike coach: pace climbs and granfondo GPX routes, analyze rides/FTP power, plan endurance nutrition, and build weekly training plans (ciclismo).",
   "license": "Apache-2.0",
-  "author": "Vivaldi Cycling (Manuele Caddeo)",
+  "author": "Manuele Caddeo (Vivaldi Cycling)",
   "homepage": "https://vivaldi-cycling.app/en/mcp",
   "repository": {
     "type": "git",

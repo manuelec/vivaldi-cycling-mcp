@@ -1,3 +1,6 @@
+// Copyright 2026 Manuele Caddeo (Vivaldi Cycling)
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Security, Origin validation, streaming byte-cap, daily-salted SHA-256 IP hashing,
  * ephemeral in-memory rate limiting, headers, and aggregate zero-PII telemetry.

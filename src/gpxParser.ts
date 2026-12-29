@@ -1,3 +1,6 @@
+// Copyright 2026 Manuele Caddeo (Vivaldi Cycling)
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Hardened, zero-DOM, pure-TypeScript GPX parser & stateless route analyzer.
  *

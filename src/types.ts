@@ -1,3 +1,6 @@
+// Copyright 2026 Manuele Caddeo (Vivaldi Cycling)
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Shared types, unified physical constants, presets, bounds, and safety disclaimers
  * for the Vivaldi Cycling Public Stateless MCP Server.

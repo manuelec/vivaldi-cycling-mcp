@@ -1,3 +1,6 @@
+// Copyright 2026 Manuele Caddeo (Vivaldi Cycling)
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Exact 5 MCP tool definitions in deterministic order (OpenAI Deep Research +
  * Claude Connectors + Antigravity + MCP 2026-07-28 / 2025-11-25 compliant).
