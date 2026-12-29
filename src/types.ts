@@ -8,7 +8,7 @@
 
 export const SERVER_NAME = "vivaldi-cycling-mcp";
 export const SERVER_DISPLAY_NAME = "Vivaldi Cycling MCP";
-export const SERVER_VERSION = "1.1.2";
+export const SERVER_VERSION = "1.1.3";
 
 export const MCP_PROTOCOL_MODERN = "2026-07-28";
 export const MCP_PROTOCOL_LEGACY = "2025-11-25";

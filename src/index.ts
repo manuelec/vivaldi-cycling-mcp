@@ -103,7 +103,7 @@ const ICON_SVG_BYTE_LENGTH = TEXT_ENCODER.encode(ICON_SVG).byteLength;
 
 export const LLMS_TXT = `# Vivaldi Cycling MCP
 
-> Free, open-source AI cycling coach and route engine for Claude, Cursor, VS Code, Antigravity, and Gemini CLI: climb and GPX route pacing, carbs & hydration, power/HR zones, ride analysis, and periodized training plans (Apache-2.0, authless Streamable HTTP, zero data storage).
+> Free, open-source AI cycling coach and route engine for Claude (web, Desktop, Cowork, Mobile, Code), ChatGPT (Plugins), Grok / Grok Build (formerly Cursor) / Grok Bot, VS Code & GitHub Copilot, Google Antigravity, and Gemini CLI: climb and GPX pacing, optional client-side Open-Meteo wind/weather workflows, periodized carbs & hydration, power/HR zones, ride analysis, and weekly training plans (Apache-2.0, authless Streamable HTTP, zero data storage).
 
 Base URL: https://mcp.vivaldi-cycling.app/
 
@@ -127,7 +127,7 @@ Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure eras
 
 ## Client Installation
 
-- [Human Install Hub & 1-Click Links (English)](${SOURCE_URLS.home}): Verified one-click installers for Cursor, VS Code, Antigravity, Claude Code, Claude Connectors, and Gemini CLI, plus 6 ready cycling prompts and telemetry benchmarks.
+- [Human Install Hub & 1-Click Links (English)](${SOURCE_URLS.home}): Verified one-click installers for Grok Build (formerly Cursor), VS Code & GitHub Copilot, Antigravity, Claude, ChatGPT, and Gemini CLI, plus 6 ready cycling prompts and telemetry benchmarks.
 - [Pagina di installazione rapida (Italiano)](${SOURCE_URLS.homeIt}): Guida rapida in italiano con installazione in 1 clic, 6 esempi pronti e benchmark.
 - [GitHub Setup Guide](https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client): Full CLI, deeplink, and manual \`mcp.json\` reference.
 - [Official MCP Registry Manifest](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/server.json): Registry identifier \`io.github.manuelec/vivaldi-cycling-mcp\`.
@@ -135,7 +135,7 @@ Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure eras
 ## Documentation & Benchmark
 
 - [README](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/README.md): Overview, Passo dello Stelvio worked example, installation guides, and license details.
-- [Methodology & Benchmark](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/METHODOLOGY_AND_BENCHMARK.md): Anonymized double-blind telemetry validation results, recreational guardrails, and honest model boundaries.
+- [Methodology & Benchmark](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/METHODOLOGY_AND_BENCHMARK.md): Anonymized double-blind calibration (\`0.82%\` race, \`2.58%\` \`solo_training\`, \`4.96%\` \`54 kg\`), multi-rider direct-telemetry .fit/.tcx cohort (\`203\` climbs / \`5\` riders, \`107\` routes \`>=30 km\`), recreational guardrails, and honest model boundaries.
 - [Science & References](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/SCIENCE_AND_REFERENCES.md): Peer-reviewed physiology, nutrition, hydration, and periodization literature.
 - [Formulas & Frameworks](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/FORMULAS_AND_FRAMEWORKS.md): Exact road-grade trigonometry, humid air density, W'-balance DP, and Banister PMC math.
 - [OKF v0.3 Knowledge Bundle](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/knowledge/index.md): Machine-readable cycling physics concepts and attested computation contracts.
@@ -206,10 +206,12 @@ Builds deterministic 1-to-12-week periodized cycling plans with Coggan-normalize
 - Human Install Hub & 1-Click Links (English): ${SOURCE_URLS.home}
 - Pagina di installazione rapida (Italiano): ${SOURCE_URLS.homeIt}
 - Streamable HTTP URL (any MCP client): \`https://mcp.vivaldi-cycling.app/physics/mcp\`
-- Antigravity CLI: \`agy plugin install https://github.com/manuelec/vivaldi-cycling-mcp\`
-- Claude Code: \`/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp\`
-- Gemini CLI: \`gemini extensions install https://github.com/manuelec/vivaldi-cycling-mcp\`
-- GitHub Setup Guide & Cursor / VS Code one-click installers: https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client
+- Claude (\`claude.ai\`, Desktop, Cowork, Mobile, Code): Customize → Connectors → Add custom connector (\`None\`) or \`/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp\`
+- ChatGPT: Plugins → \`+\` → Add custom MCP server (\`No authentication\`)
+- Grok / Grok Build (formerly Cursor) / Grok Bot: \`grok mcp add --transport http vivaldi-cycling https://mcp.vivaldi-cycling.app/physics/mcp\` or https://grok.com/connectors
+- Google Antigravity CLI: \`agy plugin install https://github.com/manuelec/vivaldi-cycling-mcp\`
+- Google Gemini CLI: \`gemini extensions install https://github.com/manuelec/vivaldi-cycling-mcp\`
+- GitHub Setup Guide (VS Code, GitHub Copilot, Grok Build HTTPS deeplink): https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client
 
 ## Documentation & Benchmark
 

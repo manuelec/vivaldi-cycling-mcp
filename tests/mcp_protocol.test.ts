@@ -44,7 +44,7 @@ test("MCP 2026-07-28 server/discover, deterministic tools/list, dual tools/call,
   assert.equal(discover.result.resultType, "complete");
   assert.equal(discover.result.cacheScope, "public");
   assert.equal(typeof discover.result.ttlMs, "number");
-  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.2");
+  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.3");
   assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, SERVER_VERSION);
   assert.deepEqual(discover.result.supportedVersions, [MCP_PROTOCOL_MODERN, MCP_PROTOCOL_LEGACY]);
 
@@ -294,7 +294,7 @@ test("MCP 2025-11-25 legacy era omits resultType, ttlMs, and cacheScope", async 
     result: { protocolVersion: string; serverInfo: { version: string } };
   };
   assert.equal(init.result.protocolVersion, MCP_PROTOCOL_LEGACY);
-  assert.equal(init.result.serverInfo.version, "1.1.2");
+  assert.equal(init.result.serverInfo.version, "1.1.3");
   assert.equal("resultType" in init.result, false);
 
   const notifRes = await handleRequest(
@@ -791,6 +791,10 @@ test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) a
   assert.ok(llmsText.includes("docs/METHODOLOGY_AND_BENCHMARK.md"));
   assert.ok(llmsText.includes("https://vivaldi-cycling.app/en/mcp"));
   assert.ok(llmsText.includes("https://vivaldi-cycling.app/mcp"));
+  assert.ok(llmsText.includes("Grok Build"));
+  assert.ok(llmsText.includes("ChatGPT"));
+  assert.ok(llmsText.includes("Open-Meteo"));
+  assert.ok(llmsText.includes("203"));
   assert.ok(llmsText.includes("https://vivaldi-cycling.app/terms#mcp"));
 
   const llmsFullText = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms-full.txt"))).text();

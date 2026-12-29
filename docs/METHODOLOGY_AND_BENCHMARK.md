@@ -1,8 +1,18 @@
 # Methodology & Double-Blind Validation Benchmark
 
-This document summarizes how Vivaldi Cycling MCP's route-physics engine (`analyze_route_gpx` and `optimize_climb_pacing`) was calibrated, tested out-of-sample across two distinct athletes, and stress-tested against synthetic recreational guardrails through `v1.1.1` / `v1.1.2`.
+This document summarizes how Vivaldi Cycling MCP's route-physics engine (`analyze_route_gpx` and `optimize_climb_pacing`) was calibrated, tested out-of-sample across two distinct athletes, checked against a broader multi-rider direct-telemetry cohort, and stress-tested against synthetic recreational guardrails through `v1.1.3`.
 
 All telemetry below is **strictly anonymized** — zero personal names, zero emails, zero GPS coordinates, and zero original ride filenames are published.
+
+## Executive Summary — Multi-Rider Direct-Telemetry Cohort (Wahoo / FIT / TCX)
+
+Alongside the controlled Athlete A/B double-blind study below, cross-checking the physics model directly against anonymized recorded rides (`Wahoo`, `.fit`, `.tcx` — zero third-party API scraping) across **`5` distinct cyclists** confirmed tight real-world accuracy:
+
+| Direct-Telemetry Subset | Verified Sample | Full Sample |
+| :--- | :---: | :---: |
+| **Climbs (`203` climbs / `5` cyclists)** | **`2.73%` MedAE** (`125` verified climbs) | **`3.21%` MedAE** (`203` climbs) |
+| **Routes `>= 30 km` (`107` routes)** | **`2.26%` MedAE** (`50` verified routes) | **`3.49%` MedAE** (`107` routes) |
+| **Road Races (`88–126 km`, `n = 3`)** | **`1.06%` MedAE** | — |
 
 ---
 

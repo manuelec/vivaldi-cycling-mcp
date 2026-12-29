@@ -90,8 +90,8 @@ const SCENARIO_DEFAULT_IF: Record<FuelingScenario, number> = {
 };
 
 const SCENARIO_CHO_MULT: Record<FuelingScenario, number> = {
-  recovery: 0.85,
-  endurance: 0.95,
+  recovery: 0.55,
+  endurance: 0.68,
   tempo: 1.0,
   gran_fondo: 1.08,
   race: 1.12,
@@ -308,6 +308,9 @@ export function calculateFuelingPlan(input: FuelingPlanInput): FuelingPlanOutput
   } else {
     assumptionsUsed.push(
       `CHO ratio uses ${glucoseFructoseRatio} (none at 0 g/h; 1:0 single-source glucose <=50 g/h; 2:1 for 51–80 g/h; 1:0.8 above 80 g/h).`,
+    );
+    assumptionsUsed.push(
+      "choToleranceGPerH is an upper gut-tolerance ceiling, not a mandatory target; everyday recovery/endurance training scales lower (~30-45 g/h, rising on 3-5+ h rides) while tempo/gran_fondo/race scale toward 60-90+ g/h (Jeukendrup 2014; Podlogar & Wallis 2022).",
     );
     assumptionsUsed.push(
       "Minor body-mass CHO scaling heuristic ((weightKg/70)^0.2, clamped 0.90–1.12); exogenous CHO oxidation is primarily transporter-limited (SGLT1/GLUT5) rather than strictly mass-proportional.",

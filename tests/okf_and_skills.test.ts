@@ -523,7 +523,9 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
   assert.match(rulesText, /windMs: 0/);
   assert.match(rulesText, /CdA 0\.327 m²/);
   assert.match(rulesText, /choToleranceGPerH/);
-  assert.match(rulesText, /> 2 hours/);
+  assert.match(rulesText, /> 2 h/);
+  assert.match(rulesText, /open-meteo\.com/i);
+  assert.match(rulesText, /ftpWatts = Math\.round\(cpWatts \* 0\.95\)/);
   assert.match(rulesText, /avgPowerWatts/);
 
   const pacingSkillText = fs.readFileSync(
@@ -543,7 +545,9 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
   assert.match(pacingSkillText, /Bad Base Mode:/);
   assert.match(pacingSkillText, /Good Base Mode:/);
   assert.match(pacingSkillText, /choToleranceGPerH/);
-  assert.match(pacingSkillText, /> 2 hours/);
+  assert.match(pacingSkillText, /> 2 h/);
+  assert.match(pacingSkillText, /Open-Meteo/i);
+  assert.match(pacingSkillText, /race_road_drops/);
   assert.match(pacingSkillText, /avgPowerWatts/);
 
   const fuelingSkillText = fs.readFileSync(

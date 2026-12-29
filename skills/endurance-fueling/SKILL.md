@@ -8,7 +8,7 @@ description: >-
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.2"
+  version: "1.1.3"
 ---
 
 # Endurance Cycling Fueling and Hydration
@@ -26,7 +26,7 @@ Build deterministic nutrition and hydration plans via `calculate_fueling_plan`.
 
 ## Workflow Checklist
 
-1. [ ] **HARD Missing-Data Gate (Turn-1 `<= ~900` chars):** If **duration**, **body weight**, or **ride intensity / type** are missing, **DO NOT call `calculate_fueling_plan` with invented rider defaults (`70 kg`) and DO NOT output full schedules or tables.** Ask **ONE compact batched question** for duration, weight (`kg`), ride type/intensity, expected temperature (`°C`), and — for rides **`> 2 hours`** — usual hourly carbohydrate tolerance (`choToleranceGPerH`, noting a prudent `75 g/h` default if skipped).
+1. [ ] **HARD Missing-Data Gate (Turn-1 `<= ~900` chars):** If **duration**, **body weight**, or **ride intensity / type** are missing, **DO NOT call `calculate_fueling_plan` with invented rider defaults (`70 kg`) and DO NOT output full schedules or tables.** Ask **ONE compact batched question** for duration, weight (`kg`), ride type/intensity (easy Z2 training vs hard race), expected temperature (`°C`), and — for rides **`> 2 hours` or racing** — usual max carb tolerance (`choToleranceGPerH`, clarifying that it is an *upper ceiling* and everyday training already stays at `~30–45 g/h`).
 2. [ ] **Convert imperial inputs to metric** (`lb -> kg`, `°F -> °C`, `ft -> m`, `fl oz -> mL`, `qt -> L`) and state conversions briefly.
 3. [ ] **Sanity-check inputs:** confirm `durationMinutes` represents full ride time (on multi-climb routes, use `estimatedTotalRouteTimeSec / 60`, not climb-only `totalTimeSec`), `choToleranceGPerH > 100` has been trained, and `sweatRateLPerH <= 2.5 L/h` unless measured.
 4. [ ] **Call `calculate_fueling_plan` with full context:** pass `choToleranceGPerH` (if stated; otherwise mention the `75 g/h` default in 1 plain line), and whenever the rider's mechanical output is known (`routeSummary.estimatedAvgPowerW`, target ride watts, or `~0.65–0.75 * ftpWatts`), **pass optional `avgPowerWatts`** so metabolic heat drives realistic sweat and fluid targets even in cool `5–10 °C` weather (`analyze_route_gpx` auto-wires `avgPowerWatts` internally). Inspect `glucoseFructoseRatio`, `eahSafetyCapMlPerH`, `sweatSodiumMgPerL`, `caffeinePlan`, `giDistressRisk`, and `scheduleBlocks[]`. On `-32602` / `isError: true`, read `references/ratios-and-safety.md`, fix the parameter, and retry once.
@@ -38,7 +38,7 @@ Build deterministic nutrition and hydration plans via `calculate_fueling_plan`.
 - **Pass `avgPowerWatts` in cool weather when power is known:** Without `avgPowerWatts`, cool rides (`5–10 °C`) can hit the cold sweat floor; supplying actual/target average watts captures metabolic heat production (`~22.5%` gross efficiency) while honoring the fluid cap.
 - **Sodium spread is huge (`400–1,800 mg/L`):** Default is `900 mg/L`; for low-sweat riders, targets are capped relative to actual sweat sodium loss.
 - **`caffeineSensitivity: "avoid"` always returns `null` (`0 mg`):** Never add caffeine back manually. **`totalDoseMg > 200 mg`** requires split-dose caution aligned with the `200 mg` single-dose reference.
-- **Never jump untrained riders to `90–120 g/h` on race day:** Recommend gut training and report `giDistressRisk.drivers`.
+- **Periodized carbs (`choToleranceGPerH` vs target):** Never present `75 g/h` as a training default. `choToleranceGPerH` is the rider's *upper gut-tolerance ceiling*. Everyday recovery/endurance training scales low (`0 g/h` `< 45 min` easy, `~30–40 g/h` `1–2.5 h`, `~45–55 g/h` `3–5+ h`), while tempo/granfondo/race and gut-training sessions scale toward `60–90+ g/h`.
 - **Cross-checking `analyze_route_gpx` fueling:** `analyze_route_gpx.fuelingEstimate` exposes exact `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` (coupled to `rideContext`: `"solo_training"`, `"group_granfondo"`, or `"competitive_race"`). Pass those matching values plus `avgPowerWatts` into `calculate_fueling_plan` when expanding to full `scheduleBlocks[]`.
 
 ## Output Template (Base vs Advanced — Summary-First)

@@ -4,9 +4,9 @@ title: "Fueling and EAH Safety"
 description: "Dual-transporter carbohydrate ratios, smooth sweat/hydration transitions, hard EAH fluid ceiling, sweat sodium variability, and caffeine limits."
 tags: [cycling, fueling, hydration, sodium, caffeine, eah]
 status: draft
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T12:20:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T14:15:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T12:20:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T14:15:00Z" }
 sources:
   - id: jeukendrup-2014
     resource: https://doi.org/10.1007/s40279-014-0148-z
@@ -37,7 +37,7 @@ sources:
     title: "EFSA NDA Panel (2015) - Scientific Opinion on the safety of caffeine (EFSA Journal 13(5):4102)"
 ---
 
-Carbohydrate guidance scales with duration, intensity, and declared gut tolerance (`30-120 g/h`, default `75 g/h`), selecting `"none"` (`0 g/h`, `< 45 min` easy), `"1:0"` (`1-50 g/h`), `"2:1"` (`51-80 g/h`), or `"1:0.8"` (`81-120 g/h`, prior gut training required).[^jeukendrup-2014][^obrien-2013][^rowlands-2015][^podlogar-2022]
+Carbohydrate guidance periodizes intake by session scenario, duration, intensity, and declared gut-tolerance ceiling (`choToleranceGPerH`, `30-120 g/h`, default ceiling `75 g/h`, never presented as a mandatory training target): everyday `recovery`/`endurance` training scales low (`0 g/h` `< 45 min` easy, `~30-45 g/h` for `1-3 h` base rides, rising toward `~45-55 g/h` on `3-5+ h` aerobic rides), while `tempo`, `gran_fondo`, and `race` scale toward `60-90+ g/h`. Ratios select `"none"` (`0 g/h`, `< 45 min` easy), `"1:0"` (`1-50 g/h`), `"2:1"` (`51-80 g/h`), or `"1:0.8"` (`81-120 g/h`, prior gut training required).[^jeukendrup-2014][^obrien-2013][^rowlands-2015][^podlogar-2022]
 
 To reduce the risk of exercise-associated hyponatremia (EAH), programmed fluid intake never targets 100% sweat replacement and is capped at **`min(950 mL/h, floor(0.85 * sweatRateMlPerH))`**.[^sawka-2007][^hew-butler-2015] When optional `avgPowerWatts` is supplied (and measured `sweatRateLPerH` is omitted), sweat loss is modeled from metabolic heat production at `~22.5%` gross cycling efficiency ($H_{\text{prod}} = P \cdot (1 - 0.225) / 0.225$, latent heat `674 Wh/L`) modulated by ambient temperature, humidity, and altitude respiratory loss so high-wattage cool-weather rides do not collapse onto a low-intensity cold floor; when `avgPowerWatts` is omitted, the empirical mass/intensity/climate fallback applies. Sweat sodium defaults to `900 mg/L` within a wide population spread (`400-1,800 mg/L`)[^baker-2017] and is capped relative to sweat sodium loss for low-sweat athletes.
 

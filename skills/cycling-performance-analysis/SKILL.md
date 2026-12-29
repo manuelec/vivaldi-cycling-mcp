@@ -8,7 +8,7 @@ description: >-
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.2"
+  version: "1.1.3"
 ---
 
 # Cycling Performance & Physiology Analysis

@@ -63,6 +63,22 @@ test("fueling engine computes canonical CHO ratios (none/1:0/2:1/1:0.8), EAH cap
   assert.ok(highRace.giDistressRisk.level === "high" || highRace.giDistressRisk.level === "moderate");
   assert.ok(highRace.scheduleBlocks.length >= 10);
   assert.match(highRace.safetyDisclaimer.en, /hyponatremia/i);
+
+  // v1.1.3 periodized CHO: everyday endurance rides stay ~30-45 g/h (never inflated to default 75 g/h ceiling)
+  const endurance2h = calculateFuelingPlan({
+    durationMinutes: 120,
+    scenario: "endurance",
+    weightKg: 74,
+  });
+  assert.ok(endurance2h.choGPerH >= 30 && endurance2h.choGPerH <= 45, `Expected ~30-45 g/h for 2h endurance, got ${endurance2h.choGPerH}`);
+  const endurance5h = calculateFuelingPlan({
+    durationMinutes: 313,
+    scenario: "endurance",
+    intensityFactor: 0.60,
+    weightKg: 74,
+  });
+  assert.ok(endurance5h.choGPerH >= 40 && endurance5h.choGPerH <= 50, `Expected ~40-50 g/h for 5h Z2, got ${endurance5h.choGPerH}`);
+  assert.equal(endurance5h.glucoseFructoseRatio, "1:0");
   assert.match(highRace.safetyDisclaimer.it, /iponatriemia/i);
 });
 

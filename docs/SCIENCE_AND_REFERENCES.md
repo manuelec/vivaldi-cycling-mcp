@@ -1,6 +1,6 @@
 # Sports Science and Modeling Reference
 
-- **Version:** `1.1.2`
+- **Version:** `1.1.3`
 - **Scope:** Deterministic cycling calculation modules under `src/` (`optimize_climb_pacing`, `analyze_route_gpx`, `calculate_fueling_plan`, `calculate_cycling_physiology`, `generate_training_plan`).
 - **Reproducibility:** Benchmark comparisons use exact trigonometry, humid-air density, and the equations documented below. Citations include DOIs or PMIDs verified against primary literature databases; books and classic pre-DOI papers omit DOIs.
 
