@@ -1,31 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Vivaldi Cycling">
   <title>Vivaldi Cycling</title>
   <defs>
-    <linearGradient id="vc" x1="38" y1="128" x2="218" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#D6FF14"/>
-      <stop offset="28%" stop-color="#9EFF33"/>
-      <stop offset="52%" stop-color="#22FFA8"/>
-      <stop offset="78%" stop-color="#00EEFF"/>
-      <stop offset="100%" stop-color="#00E5FF"/>
+    <linearGradient id="vc-left" x1="34" y1="58" x2="132" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D6FF00"/>
+      <stop offset="32%" stop-color="#C8FF4A"/>
+      <stop offset="68%" stop-color="#5BFFCB"/>
+      <stop offset="100%" stop-color="#00F0FF"/>
     </linearGradient>
-    <mask id="v-gap">
-      <rect width="256" height="256" fill="#fff"/>
-      <path d="M45.5 50 L122.5 200 H133.5 L210.5 50" fill="none" stroke="#000" stroke-width="24" stroke-linejoin="miter" stroke-miterlimit="4"/>
-      <path d="M100 112 L128 167 L156 112" fill="none" stroke="#000" stroke-width="22" stroke-linejoin="miter" stroke-miterlimit="4"/>
-    </mask>
-    <mask id="inner-gap">
-      <rect width="256" height="256" fill="#fff"/>
-      <path d="M128 70 C103 70 88 90 83 118 L79 132" fill="none" stroke="#000" stroke-width="21"/>
-      <path d="M128 70 C153 70 168 90 173 118 L177 132" fill="none" stroke="#000" stroke-width="21"/>
-    </mask>
+    <linearGradient id="vc-right" x1="138" y1="184" x2="218" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00E5FF"/>
+      <stop offset="100%" stop-color="#00F5FF"/>
+    </linearGradient>
   </defs>
   <rect width="256" height="256" fill="#070C17"/>
-  <path d="M38 50 H85 L103 85 L91 93 L76 63 H54 Z" fill="url(#vc)" mask="url(#inner-gap)"/>
-  <path d="M218 50 H171 L153 85 L165 93 L180 63 H202 Z" fill="url(#vc)" mask="url(#inner-gap)"/>
-  <g fill="url(#vc)" mask="url(#v-gap)">
-    <rect x="121" y="42" width="14" height="35"/>
-    <path d="M128 70 C102 70 87 91 82 119 L62.5 190 L70.5 206 L77 190.5 L95.5 123 C99.5 100 111.5 84 128 84 C144.5 84 156.5 100 160.5 123 L179 190.5 L185.5 206 L193.5 190 L174 119 C169 91 154 70 128 70 Z"/>
-  </g>
-  <path d="M38 50 H54 L128 194 L202 50 H218 L138 206 H118 Z" fill="url(#vc)"/>
-  <path d="M106 112 L128 155 L150 112 L157 126 L128 183 L99 126 Z" fill="url(#vc)"/>
+  <path fill="url(#vc-left)" d="M30 56 H60 C77 56 88 67 96 86 L129 166 C136 183 144 194 152 200 H122 C107 200 97 190 90 172 L58 92 C52 75 43 63 30 56 Z"/>
+  <path fill="url(#vc-right)" d="M226 56 H196 C179 56 168 67 160 86 L135.0 146.6 L155.2 195.7 L198 92 C204 75 213 63 226 56 Z"/>
 </svg>
