@@ -7,7 +7,7 @@
  */
 
 export const SERVER_NAME = "vivaldi-cycling-mcp";
-export const SERVER_DISPLAY_NAME = "Vivaldi Cycling Physics";
+export const SERVER_DISPLAY_NAME = "Vivaldi Cycling MCP";
 export const SERVER_VERSION = "1.1.2";
 
 export const MCP_PROTOCOL_MODERN = "2026-07-28";
@@ -25,12 +25,14 @@ export const CACHE_TTL_TOOLS_LIST_MS = 3_600_000; // 1 hour
 // ============================================================================
 
 export const SOURCE_URLS = {
-  home: "https://vivaldi-cycling.app",
-  climbPacing: "https://vivaldi-cycling.app/kyrie",
-  gpxAnalyzer: "https://vivaldi-cycling.app/kyrie",
-  fueling: "https://vivaldi-cycling.app/calcolatori",
-  physiology: "https://vivaldi-cycling.app/calcolatori",
-  trainingPlan: "https://vivaldi-cycling.app",
+  home: "https://vivaldi-cycling.app/en/mcp",
+  homeIt: "https://vivaldi-cycling.app/mcp",
+  brandHome: "https://vivaldi-cycling.app",
+  climbPacing: "https://vivaldi-cycling.app/strumenti/kyrie",
+  gpxAnalyzer: "https://vivaldi-cycling.app/strumenti/kyrie",
+  fueling: "https://vivaldi-cycling.app/en/calcolatori",
+  physiology: "https://vivaldi-cycling.app/en/calcolatori",
+  trainingPlan: "https://vivaldi-cycling.app/strumenti/lyrics",
   privacy: "https://vivaldi-cycling.app/privacy#mcp",
   terms: "https://vivaldi-cycling.app/terms#mcp",
   icon: "https://mcp.vivaldi-cycling.app/icons/icon.svg",

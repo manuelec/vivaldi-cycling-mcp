@@ -1,8 +1,8 @@
 # Vivaldi Cycling MCP
 
-Honest, repeatable cycling math instead of guessed watts and generic fueling advice. Connect it to Antigravity, Claude, ChatGPT, Codex, Cursor, or Gemini CLI to pace climbs and GPX routes, review your rides, plan carbs and hydration, find your training zones, or build a weekly plan that actually fits your life.
+Turn Claude, Cursor, VS Code, Antigravity, ChatGPT, Codex, or Gemini CLI into a grounded **cycling coach and route planner** — stop getting guessed watts, invented climb times, and generic fueling tables. Pace climbs and GPX routes, debrief your rides, dial in carbs and hydration, compute power/HR zones, and build weekly training plans that respect your real schedule.
 
-**Free & Open Source (Apache-2.0)** · **No login, no API key, no tracking** · **Instant cycling physics in plain language**
+**Free & Open Source (Apache-2.0)** · **No login, no API key, no tracking** · **1-Click Web Guide:** [English (`vivaldi-cycling.app/en/mcp`)](https://vivaldi-cycling.app/en/mcp) · [Italiano (`vivaldi-cycling.app/mcp`)](https://vivaldi-cycling.app/mcp)
 
 Your numbers are processed in memory and discarded immediately after every reply — no accounts, no database, and no stored ride history.
 
@@ -48,6 +48,7 @@ Connect over Streamable HTTP with **No login / No authentication**:
 - **Full cycling engine (5 tools):** `https://mcp.vivaldi-cycling.app/physics/mcp`
 - **Training plans only (1 tool):** `https://mcp.vivaldi-cycling.app/training/mcp`
 - **Default alias (5 tools):** `https://mcp.vivaldi-cycling.app/mcp`
+- **1-Click Web Guide (human landing):** [English (`vivaldi-cycling.app/en/mcp`)](https://vivaldi-cycling.app/en/mcp) · [Italiano (`vivaldi-cycling.app/mcp`)](https://vivaldi-cycling.app/mcp)
 - **AI / LLM discovery guide (`llms.txt` v2.1):** [`https://mcp.vivaldi-cycling.app/llms.txt`](https://mcp.vivaldi-cycling.app/llms.txt) · [`/llms-full.txt`](https://mcp.vivaldi-cycling.app/llms-full.txt)
 
 | Client | One-click install or command |

@@ -2,7 +2,7 @@
 
 **Effective date:** December 26, 2026  
 **Hosted endpoints:** `https://mcp.vivaldi-cycling.app/physics/mcp` (5 tools), `/training/mcp` (1 tool), `/mcp` (defaults to `physics`)  
-**Website:** [https://vivaldi-cycling.app](https://vivaldi-cycling.app)  
+**Website & Web Privacy Notice:** [https://vivaldi-cycling.app/en/mcp](https://vivaldi-cycling.app/en/mcp) ([Italiano](https://vivaldi-cycling.app/mcp)) · [https://vivaldi-cycling.app/privacy#mcp](https://vivaldi-cycling.app/privacy#mcp)  
 **Contact:** `vivaldi.cycling@gmail.com`
 
 ## 1. Zero Account, Zero Storage

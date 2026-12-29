@@ -789,9 +789,24 @@ test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) a
     assert.ok(llmsText.includes(heading), `/llms.txt missing section ${heading}`);
   }
   assert.ok(llmsText.includes("docs/METHODOLOGY_AND_BENCHMARK.md"));
+  assert.ok(llmsText.includes("https://vivaldi-cycling.app/en/mcp"));
+  assert.ok(llmsText.includes("https://vivaldi-cycling.app/mcp"));
+  assert.ok(llmsText.includes("https://vivaldi-cycling.app/terms#mcp"));
 
   const llmsFullText = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms-full.txt"))).text();
   assert.ok(llmsFullText.includes(`Version: \`${SERVER_VERSION}\``));
+  assert.ok(llmsFullText.includes("(`Vivaldi Cycling MCP`)"));
+  assert.ok(llmsFullText.includes("https://vivaldi-cycling.app/en/mcp"));
+  assert.ok(llmsFullText.includes("https://vivaldi-cycling.app/mcp"));
+
+  const rootJson = (await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/"))).json()) as {
+    name: string;
+    website: string;
+    websiteIt: string;
+  };
+  assert.equal(rootJson.name, "Vivaldi Cycling MCP");
+  assert.equal(rootJson.website, "https://vivaldi-cycling.app/en/mcp");
+  assert.equal(rootJson.websiteIt, "https://vivaldi-cycling.app/mcp");
 
   // Link: </llms.txt>; rel="describedby" and X-Frame-Options: DENY on GET & HEAD / and /health
   for (const routePath of ["/", "/health"]) {

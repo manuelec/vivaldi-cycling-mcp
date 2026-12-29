@@ -103,7 +103,7 @@ const ICON_SVG_BYTE_LENGTH = TEXT_ENCODER.encode(ICON_SVG).byteLength;
 
 export const LLMS_TXT = `# Vivaldi Cycling MCP
 
-> Free, open-source, stateless cycling physics, GPX route pacing, endurance fueling, physiology, and periodized training-plan MCP server (Apache-2.0, authless Streamable HTTP, zero data storage).
+> Free, open-source AI cycling coach and route engine for Claude, Cursor, VS Code, Antigravity, and Gemini CLI: climb and GPX route pacing, carbs & hydration, power/HR zones, ride analysis, and periodized training plans (Apache-2.0, authless Streamable HTTP, zero data storage).
 
 Base URL: https://mcp.vivaldi-cycling.app/
 
@@ -127,7 +127,9 @@ Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure eras
 
 ## Client Installation
 
-- [One-Click Installers & Client Guides](https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client): Setup commands and deeplinks for Antigravity, Claude, Claude Code, Cursor, VS Code, Gemini CLI, and Codex.
+- [Human Install Hub & 1-Click Links (English)](${SOURCE_URLS.home}): Verified one-click installers for Cursor, VS Code, Antigravity, Claude Code, Claude Connectors, and Gemini CLI, plus 6 ready cycling prompts and telemetry benchmarks.
+- [Pagina di installazione rapida (Italiano)](${SOURCE_URLS.homeIt}): Guida rapida in italiano con installazione in 1 clic, 6 esempi pronti e benchmark.
+- [GitHub Setup Guide](https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client): Full CLI, deeplink, and manual \`mcp.json\` reference.
 - [Official MCP Registry Manifest](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/server.json): Registry identifier \`io.github.manuelec/vivaldi-cycling-mcp\`.
 
 ## Documentation & Benchmark
@@ -141,6 +143,7 @@ Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure eras
 ## Privacy & Safety
 
 - [Privacy Policy (Web)](${SOURCE_URLS.privacy}): Zero storage, transient in-memory processing, and daily rotated hashed rate-limit keys.
+- [Terms of Service (Web)](${SOURCE_URLS.terms}): Free as-is educational sports-science terms, Apache-2.0 attribution, and trademark notice.
 - [Privacy Policy (Repo)](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/PRIVACY.md): Repository privacy guarantees and educational sports-science safety disclaimers.
 `;
 
@@ -200,11 +203,13 @@ Builds deterministic 1-to-12-week periodized cycling plans with Coggan-normalize
 
 ## Client Installation
 
+- Human Install Hub & 1-Click Links (English): ${SOURCE_URLS.home}
+- Pagina di installazione rapida (Italiano): ${SOURCE_URLS.homeIt}
 - Streamable HTTP URL (any MCP client): \`https://mcp.vivaldi-cycling.app/physics/mcp\`
 - Antigravity CLI: \`agy plugin install https://github.com/manuelec/vivaldi-cycling-mcp\`
 - Claude Code: \`/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp\`
 - Gemini CLI: \`gemini extensions install https://github.com/manuelec/vivaldi-cycling-mcp\`
-- Cursor / VS Code one-click installers: https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client
+- GitHub Setup Guide & Cursor / VS Code one-click installers: https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client
 
 ## Documentation & Benchmark
 
@@ -450,6 +455,7 @@ export async function handleRequest(
         png512: "/icons/icon-512.png",
       },
       website: SOURCE_URLS.home,
+      websiteIt: SOURCE_URLS.homeIt,
       privacy: SOURCE_URLS.privacy,
       terms: SOURCE_URLS.terms,
       protocols: SUPPORTED_PROTOCOL_VERSIONS,

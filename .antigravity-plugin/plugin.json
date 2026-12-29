@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "vivaldi-cycling",
   "displayName": "Vivaldi Cycling",
-  "description": "Cycling coach & bike physics: pace climbs and granfondo GPX routes, analyze rides/FTP power, plan nutrition safely, and build training plans (ciclismo).",
+  "description": "AI cycling & bike coach: pace climbs and granfondo GPX routes, analyze rides/FTP power, plan endurance nutrition, and build weekly training plans (ciclismo).",
   "version": "1.1.2",
   "logo": "assets/icon.svg",
   "suggestedPrompts": [
@@ -14,7 +14,7 @@
     "name": "Vivaldi Cycling",
     "url": "https://vivaldi-cycling.app"
   },
-  "homepage": "https://vivaldi-cycling.app",
+  "homepage": "https://vivaldi-cycling.app/en/mcp",
   "repository": "https://github.com/manuelec/vivaldi-cycling-mcp",
   "license": "Apache-2.0",
   "keywords": [

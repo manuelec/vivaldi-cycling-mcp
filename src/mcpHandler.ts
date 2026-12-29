@@ -60,11 +60,12 @@ export function decodeMcpNameHeader(
 }
 
 function getSurfaceMetadata(surface: McpSurface): { name: string; instructions: string } {
+  const physicsInstructions =
+    "Stateless deterministic AI cycling coach and route engine: W'-aware climb pacing and GPX/elevation-profile route analysis (a single call returns all 4 climb effort tiers in climbs[].efforts), post-ride performance debriefs, carbs & EAH-safe hydration plans, power/HR zones & CP/W' physiology calculators, and 1-12 week periodized training plans. Evergreen scientific model; zero user data is stored.";
   if (surface === "physics") {
     return {
       name: "vivaldi-cycling-physics",
-      instructions:
-        "Stateless deterministic cycling physics and training engine: W'-aware climb pacing, GPX or elevation-profile route analysis, fueling & hydration plans, physiology/power calculators, and Coggan/Friel periodized training plans. Evergreen scientific model; zero user data is stored.",
+      instructions: physicsInstructions,
     };
   }
   if (surface === "training") {
@@ -76,8 +77,7 @@ function getSurfaceMetadata(surface: McpSurface): { name: string; instructions: 
   }
   return {
     name: "vivaldi-cycling-physics",
-    instructions:
-      "Stateless deterministic cycling physics and training engine: W'-aware climb pacing, GPX or elevation-profile route analysis, fueling & hydration plans, physiology/power calculators, and Coggan/Friel periodized training plans. Evergreen scientific model; zero user data is stored.",
+    instructions: physicsInstructions,
   };
 }
 

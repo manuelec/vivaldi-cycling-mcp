@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { executeToolCall, TOOL_DEFINITIONS } from "../src/tools.ts";
 import { ICON_SVG } from "../src/index.ts";
+import { SERVER_DISPLAY_NAME, SOURCE_URLS } from "../src/types.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, "..");
@@ -207,6 +208,17 @@ test("all multi-platform manifests, legal files, icon, rules, and skills exist a
   );
   assert.equal(typeof serverJson.name, "string");
   assert.equal((serverJson.name as string).split("/").length, 2, "reverse-DNS name must contain exactly one '/'");
+  assert.equal(serverJson.title, "Vivaldi Cycling MCP");
+  assert.equal(SERVER_DISPLAY_NAME, "Vivaldi Cycling MCP");
+  assert.equal(serverJson.websiteUrl, "https://vivaldi-cycling.app/en/mcp");
+  for (const [urlKey, urlVal] of Object.entries(SOURCE_URLS)) {
+    assert.ok(urlVal.startsWith("https://"), `SOURCE_URLS.${urlKey} must use HTTPS: ${urlVal}`);
+    assert.notEqual(
+      new URL(urlVal).pathname,
+      "/kyrie",
+      `SOURCE_URLS.${urlKey} must not point to gated /kyrie AuthGuard route: ${urlVal}`,
+    );
+  }
   const desc = String(serverJson.description ?? "");
   assert.ok(desc.length >= 1 && desc.length <= 100, `server.json description length (${desc.length}) must be 1..100`);
   assert.ok(Array.isArray(serverJson.remotes) && serverJson.remotes.length >= 1);

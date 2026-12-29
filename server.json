@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.manuelec/vivaldi-cycling-mcp",
-  "title": "Vivaldi Cycling Physics",
+  "title": "Vivaldi Cycling MCP",
   "description": "Cycling & bike coach: climb/granfondo pacing, GPX, FTP power, nutrition, training plans (ciclismo).",
   "version": "1.1.2",
-  "websiteUrl": "https://vivaldi-cycling.app",
+  "websiteUrl": "https://vivaldi-cycling.app/en/mcp",
   "repository": {
     "url": "https://github.com/manuelec/vivaldi-cycling-mcp",
     "source": "github"

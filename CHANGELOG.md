@@ -5,7 +5,11 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Changed
+- Aligned brand identity, copywriting, and landing links across `src/types.ts` (`SERVER_DISPLAY_NAME = "Vivaldi Cycling MCP"`), `server.json`, all 8 plugin/package manifests, `CITATION.cff`, `README.md`, `PRIVACY.md`, `LLMS_TXT`, `LLMS_FULL_TXT`, and `mcpHandler.ts` with the bilingual public MCP hubs (`https://vivaldi-cycling.app/en/mcp` and `https://vivaldi-cycling.app/mcp`).
 - Explicitly disclosed across `optimize_climb_pacing` and `analyze_route_gpx` tool/schema descriptions, `LLMS_FULL_TXT`, OKF v0.3 computation contracts, `skills/cycling-race-pacing/`, and `rules/vivaldi-cycling.md` that a single call already returns all four climb effort tiers (`comfort`, `tempo`, `race`, `max_effort`) in `climbs[].efforts` and `climbs[].raceReserve`, preventing redundant parallel calls across `intent` values in clients that omit `outputSchema`.
+
+### Fixed
+- Replaced gated `/kyrie` (`noindex`) and login-root `/` runtime `sourceUrl` targets in `SOURCE_URLS` (`src/types.ts`) with crawlable, zero-login public pages (`/en/mcp`, `/mcp`, `/strumenti/kyrie`, `/en/calcolatori`, `/strumenti/lyrics`), and exposed `websiteIt` on `GET /` alongside `[Terms of Service (Web)]` in `/llms.txt`.
 
 ### Security
 - Routed multi-climb `optimize_climb_pacing` payloads (`climbs.length >= 5`) into the stricter `RL_GPX` (`10 req/60 s`) rate-limit bucket alongside GPX and heavy `load_tss` requests.
