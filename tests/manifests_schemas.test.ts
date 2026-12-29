@@ -307,6 +307,71 @@ test("all 10 schemas/*.schema.json match src/tools.ts deeply with zero 'override
         `Forbidden 'override(s)' phrasing in ${tool.name} description: ${d}`,
       );
     }
+    assert.equal(
+      /\b(?:always use|must call|must use this tool)\b/i.test(tool.description),
+      false,
+      `Tool description must stay factual, not imperative: ${tool.name}`,
+    );
+  }
+});
+
+test("marketplace 9-term discovery substring probe matches every manifest", () => {
+  const probeTerms = [
+    "cycling",
+    "bike",
+    "ciclismo",
+    "FTP",
+    "power",
+    "granfondo",
+    "training plan",
+    "nutrition",
+    "coach",
+  ];
+
+  const manifests = [
+    ".antigravity-plugin/plugin.json",
+    "plugin.json",
+    "server.json",
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    ".codex-plugin/plugin.json",
+    ".cursor-plugin/plugin.json",
+    "gemini-extension.json",
+    "package.json",
+  ];
+
+  for (const rel of manifests) {
+    const raw = readJson(rel);
+    const parts: string[] = [];
+    const addFields = (obj: Record<string, unknown> | undefined) => {
+      if (!obj) return;
+      for (const key of ["name", "displayName", "title", "description"]) {
+        if (typeof obj[key] === "string") parts.push(obj[key] as string);
+      }
+      if (Array.isArray(obj.keywords)) {
+        for (const kw of obj.keywords) {
+          if (typeof kw === "string") parts.push(kw);
+        }
+      }
+    };
+    addFields(raw);
+    if (raw.metadata && typeof raw.metadata === "object" && !Array.isArray(raw.metadata)) {
+      addFields(raw.metadata as Record<string, unknown>);
+    }
+    if (Array.isArray(raw.plugins)) {
+      for (const p of raw.plugins) {
+        if (p && typeof p === "object" && !Array.isArray(p)) {
+          addFields(p as Record<string, unknown>);
+        }
+      }
+    }
+    const haystack = parts.join(" ").toLowerCase();
+    for (const term of probeTerms) {
+      assert.ok(
+        haystack.includes(term.toLowerCase()),
+        `${rel} missed marketplace probe term '${term}' in searchable metadata`,
+      );
+    }
   }
 });
 

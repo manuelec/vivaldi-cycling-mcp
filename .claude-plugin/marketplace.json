@@ -5,27 +5,47 @@
     "url": "https://vivaldi-cycling.app"
   },
   "metadata": {
-    "description": "Official Vivaldi Cycling public stateless cycling physics, performance analysis, fueling, and periodized training plan plugins.",
-    "version": "1.1.1"
+    "description": "Official Vivaldi Cycling public stateless cycling physics, performance analysis, nutrition, and periodized training plan plugins.",
+    "version": "1.1.2"
   },
   "plugins": [
     {
       "name": "vivaldi-cycling",
       "source": "./",
-      "description": "Real cycling physics and coaching math in plain language: pace climbs and GPX routes, review rides and .fit files, plan carbs and hydration safely, calculate zones, and build realistic weekly training plans.",
-      "version": "1.1.1",
+      "description": "Cycling coach & bike physics: pace climbs and granfondo GPX routes, analyze rides/FTP power, plan nutrition safely, and build training plans (ciclismo).",
+      "version": "1.1.2",
       "license": "Apache-2.0",
       "homepage": "https://vivaldi-cycling.app",
       "repository": "https://github.com/manuelec/vivaldi-cycling-mcp",
       "category": "sports-science",
       "keywords": [
         "cycling",
+        "bike",
+        "road cycling",
+        "gravel",
+        "ftp",
+        "power",
+        "watts",
         "pacing",
+        "race time",
         "gpx",
+        "nutrition",
         "fueling",
+        "training plan",
+        "training-plan",
+        "training zones",
+        "coach",
+        "ciclismo",
+        "bici",
+        "granfondo",
+        "allenamento",
+        "entrenamiento",
+        "cyclisme",
+        "entrainement",
+        "radsport",
+        "training",
         "physiology",
-        "performance-analysis",
-        "training-plan"
+        "endurance"
       ]
     }
   ]

@@ -21,7 +21,10 @@ Your numbers are processed in memory and discarded immediately after every reply
 
 - **Simple first, never overwhelming:** By default you get a crisp 3–4 line headline answer, one compact summary table, plain-language assumptions, and 2–3 follow-up choices so you pull extra detail only when you want it.
 - **Pro depth on demand:** Drop in a `.fit` or `.gpx` file — or mention technical numbers like `W′`, `CP`, `NP`, `TSS`, or `g/h` — to unlock split-by-split diagnostics, deltas, and printable **Top-Tube Roadbook** cards automatically.
+- **Works alongside your own ride data:** Works with your own ride numbers, `.fit`/`.gpx` exports (e.g., from Garmin, Wahoo, Hammerhead, or intervals.icu), or personal ride summaries already loaded in your own AI client through your own connected services (such as the official Strava MCP connector for your personal subscriber data). Vivaldi Cycling MCP is an independent, stateless cycling physics calculator — it makes zero external API calls, stores zero rider data, and is not affiliated with, endorsed by, or sponsored by Strava, Garmin, Wahoo, Hammerhead, or intervals.icu.
 - **Built for road & gravel:** Pacing and speed presets cover road and gravel surfaces. Technical singletrack MTB/XCO sits outside road/gravel speed presets, though post-ride physiology (`load_tss`, `cp_wprime`, `zones`), fueling, and training plans still work great for MTB riders.
+
+*Want to see how the physics holds up on real outdoor telemetry? Read our anonymized [Methodology & Double-Blind Validation Benchmark](docs/METHODOLOGY_AND_BENCHMARK.md) (`0.82%` blind holdout race time MAE; `4.96%` cross-athlete `54 kg` road MAE) or fetch the machine-readable guide at [`https://mcp.vivaldi-cycling.app/llms.txt`](https://mcp.vivaldi-cycling.app/llms.txt).*
 
 ## What It Includes
 
@@ -45,21 +48,21 @@ Connect over Streamable HTTP with **No login / No authentication**:
 - **Full cycling engine (5 tools):** `https://mcp.vivaldi-cycling.app/physics/mcp`
 - **Training plans only (1 tool):** `https://mcp.vivaldi-cycling.app/training/mcp`
 - **Default alias (5 tools):** `https://mcp.vivaldi-cycling.app/mcp`
+- **AI / LLM discovery guide (`llms.txt` v2.1):** [`https://mcp.vivaldi-cycling.app/llms.txt`](https://mcp.vivaldi-cycling.app/llms.txt) · [`/llms-full.txt`](https://mcp.vivaldi-cycling.app/llms-full.txt)
 
-In Claude Code, install directly from this repository's marketplace manifest:
-
-```bash
-/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp
-```
-
-| Client | How to connect |
+| Client | One-click install or command |
 | --- | --- |
-| **Google Antigravity** | Install plugin from this repo (`.antigravity-plugin/plugin.json` and `mcp_config.json`) |
-| **Claude Connectors** | Add custom connector `https://mcp.vivaldi-cycling.app/physics/mcp`, Authentication **None** |
-| **Claude Code** | `.claude-plugin/marketplace.json` and `.claude-plugin/plugin.json` |
+| **Cursor** | [Install in Cursor](https://cursor.com/install-mcp?name=vivaldi-cycling&config=eyJ1cmwiOiJodHRwczovL21jcC52aXZhbGRpLWN5Y2xpbmcuYXBwL3BoeXNpY3MvbWNwIn0%3D) *(native deeplink: `cursor://anysphere.cursor-deeplink/mcp/install?name=vivaldi-cycling&config=eyJ1cmwiOiJodHRwczovL21jcC52aXZhbGRpLWN5Y2xpbmcuYXBwL3BoeXNpY3MvbWNwIn0%3D`)* |
+| **VS Code** | [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522vivaldi-cycling%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.vivaldi-cycling.app%252Fphysics%252Fmcp%2522%257D) · [VS Code Insiders](https://vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522vivaldi-cycling%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.vivaldi-cycling.app%252Fphysics%252Fmcp%2522%257D) · [Registry Lookup](https://vscode.dev/redirect?url=vscode%3Amcp%2Fby-name%2Fio.github.manuelec%2Fvivaldi-cycling-mcp) |
+| **Google Antigravity** | `agy plugin install https://github.com/manuelec/vivaldi-cycling-mcp` |
+| **Claude Code** | `/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp` *(universal 2-step: `/plugin marketplace add manuelec/vivaldi-cycling-mcp` then `/plugin install vivaldi-cycling@vivaldi-cycling-marketplace`)* |
+| **Claude.ai / Claude Desktop** | **Customize → Connectors → `+` → Add custom connector** → `https://mcp.vivaldi-cycling.app/physics/mcp` (Authentication **None**) |
+| **Gemini CLI** | `gemini extensions install https://github.com/manuelec/vivaldi-cycling-mcp` *(run in terminal shell)* |
 | **ChatGPT / OpenAI Codex** | `.codex-plugin/plugin.json`, `mcp.json`, and `skills/` |
-| **Cursor** | `.cursor-plugin/plugin.json`, `plugin.json`, and `mcp.json` |
-| **Gemini CLI** | `gemini-extension.json` |
+
+## About the Author
+
+Built by **Manuele Caddeo** — a competitive amateur road cyclist and software engineer focused on open, repeatable, and transparent endurance sports science. Vivaldi Cycling MCP exists so everyday riders and coaches can run honest cycling physics, realistic nutrition math, and structured training plans directly inside their favorite AI tools without guesswork, subscriptions, or data lock-in.
 
 ---
 
@@ -211,7 +214,7 @@ If you spot a physics flaw, want to suggest a better equation, or run into an MC
 This project is released under the **Apache License 2.0** ([LICENSE](LICENSE)) so anyone can inspect the formulas, run their own server, and contribute improvements for free.
 
 - **Attribution is required (Apache-2.0 Section 4):** if you fork, redistribute, or build something with this code, please keep the copyright notice, `LICENSE`, and `NOTICE`. Click **"Cite this repository"** in GitHub's sidebar (powered by [CITATION.cff](CITATION.cff)) or use:
-  > Caddeo, M. (2026). *Vivaldi Cycling MCP* (Version 1.1.1) [Software]. https://github.com/manuelec/vivaldi-cycling-mcp
+  > Caddeo, M. (2026). *Vivaldi Cycling MCP* (Version 1.1.2) [Software]. https://github.com/manuelec/vivaldi-cycling-mcp
 - **Trademark (Apache-2.0 Section 6):** Apache-2.0 does not grant rights to use the **"Vivaldi Cycling"** name or logo to brand derivative products or imply official endorsement.
 - **Hosted service:** `vivaldi-cycling.app` and `mcp.vivaldi-cycling.app` are operated separately from this repository license. Questions about official branding or partnerships: `vivaldi.cycling@gmail.com`.
 
@@ -221,6 +224,7 @@ This project is released under the **Apache License 2.0** ([LICENSE](LICENSE)) s
 - [knowledge/index.md](knowledge/index.md): OKF v0.3 bundle & `Attested Computation` contracts
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): Endpoints, request lifecycle, module map, limits
 - [docs/FORMULAS_AND_FRAMEWORKS.md](docs/FORMULAS_AND_FRAMEWORKS.md): Equations, power-share chart, presets
+- [docs/METHODOLOGY_AND_BENCHMARK.md](docs/METHODOLOGY_AND_BENCHMARK.md): Anonymized double-blind calibration, cross-athlete validation, recreational guardrails, and honest model limits
 - [docs/SCIENCE_AND_REFERENCES.md](docs/SCIENCE_AND_REFERENCES.md): Sensitivity tables, fueling spec, 43 verified references
 - [docs/ADR-001-okf-and-standards.md](docs/ADR-001-okf-and-standards.md): OKF v0.3, Agent Skills (`agentskills.io`), Phase 2 workout exports (ZWO, MRC/ERG, Intervals.icu text), and TypeScript `5.9.3` hold policy
 - [CHANGELOG.md](CHANGELOG.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [PRIVACY.md](PRIVACY.md)

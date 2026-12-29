@@ -2,13 +2,13 @@
 name: endurance-fueling
 description: >-
   Use this skill when a cyclist asks what to eat or drink — carbs, fluids,
-  sodium, caffeine, GI/EAH safety — on a ride or race ("quanti gel e borracce?",
-  "carbs/h", "cramping"). Not for pacing (cycling-race-pacing) or ride reviews
+  sodium, caffeine, GI/EAH — on a ride ("quanti gel e borracce?", "carbs/h",
+  "cramping"). Not for pacing (cycling-race-pacing) or reviews
   (cycling-performance-analysis).
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.1"
+  version: "1.1.2"
 ---
 
 # Endurance Cycling Fueling and Hydration

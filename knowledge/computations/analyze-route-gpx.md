@@ -18,9 +18,9 @@ parameters:
   - { name: applyAltitudePhysiology, type: boolean, required: false }
   - { name: applyHeatPenalty, type: boolean, required: false }
   - { name: choToleranceGPerH, type: number, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-28T21:30:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T07:35:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-28T21:30:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T07:35:00Z" }
 sources:
   - id: skiba-2012
     resource: https://doi.org/10.1249/MSS.0b013e3182517a80

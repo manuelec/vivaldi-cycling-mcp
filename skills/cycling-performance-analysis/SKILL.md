@@ -1,14 +1,14 @@
 ---
 name: cycling-performance-analysis
 description: >-
-  Use this skill when a cyclist wants to review, benchmark, or compare a past
-  ride/race (.fit/.gpx or spoken stats), check power/HR zones, fit CP/W',
-  FatMax, TSS/NP, or altitude drop ("analizza gara", "perché sono calato?").
-  Not for upcoming pacing (cycling-race-pacing).
+  Use this skill when a cyclist reviews or compares a past ride/race (.fit/.gpx
+  or stats), checks power/HR zones, CP/W', FatMax, TSS/NP, or altitude drop
+  ("analizza gara", "perché sono calato?"). Not for upcoming pacing
+  (cycling-race-pacing).
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.1"
+  version: "1.1.2"
 ---
 
 # Cycling Performance & Physiology Analysis
@@ -30,8 +30,7 @@ Turn post-ride numbers, `.fit`/`.gpx` telemetry, and physiological tests into cl
 
 1. [ ] **Convert imperial inputs to metric** (`mi`, `ft`, `lb`, `°F`, `mph`) before calling tools and state conversions briefly.
 2. [ ] **Classify the analysis intent & pick the tool chain:**
-   - **Post-ride / post-race review (spoken stats):** call `calculate_cycling_physiology` (`mode: "load_tss"` for NP/IF/TSS/kJ/hrTSS; `mode: "climb_vam"` if a key climb is given without a power meter). If the rider faded late or bonked, also run `calculate_fueling_plan` to audit whether intake lagged demand.
-   - **Post-ride / post-race review (uploaded `.fit` or `.gpx`):** extract summary stats (time, distance, gain, avg power, NP, VI, kJ, coasting %, avg temp, climb splits) and a 300–1,200 pt `{ distanceKm, elevationM }` profile locally; call `load_tss` plus `analyze_route_gpx` with matching `intent` (`comfort` = steady endurance ~75–80% CP, `tempo`, `race`, `max_effort`) + `rideContext` (`solo_training`, `group_granfondo`, or `competitive_race`, e.g., solo tempo ride = `intent: "tempo"` + `rideContext: "solo_training"`) for an **actual-vs-model** benchmark (`climbs[].startKm/endKm/endElevationM/workKj`), plus `calculate_fueling_plan` to audit fueling. Never invent missing telemetry fields.
+   - **Post-ride / post-race review (spoken stats, exports, or personal session data):** Works with rider-supplied stats, `.fit`/`.gpx` exports (e.g., Garmin, Wahoo, Hammerhead, intervals.icu), or personal ride summaries already loaded in the user's own AI client via their own connected services (such as the official Strava MCP connector for personal subscriber data; Vivaldi makes zero external API calls and is unaffiliated). Call `load_tss` (and `climb_vam` if no power meter), plus `analyze_route_gpx` with matching `intent` + `rideContext` (`solo_training`, `group_granfondo`, `competitive_race`) when an elevation profile is available, and `calculate_fueling_plan` to audit late-ride fade. Never invent missing telemetry.
    - **A/B result comparison:** compute load/VAM/power deltas on identical units and explain *why* speed or time changed (power, weight, drafting/aero, temperature, pacing variability).
    - **Profile & zone diagnostics:** call `zones`, `cp_wprime` (`2p` or `morton3p`), `substrate_fatmax`, or `altitude_adjustment`.
    - **Limiter-to-improvement diagnosis:** identify the primary bottleneck (aerobic W/kg, `W′`/punch, 2 h durability, fueling deficit, or fatigue/load) and offer a clean handoff to `cycling-training-plan`.

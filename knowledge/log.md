@@ -1,5 +1,9 @@
 # Bundle History
 
+## 2026-12-29
+
+* **v1.1.2 Agent Discovery, `/llms.txt` v2.1 & Public Benchmark**: Refined factual task-centric descriptions across all 5 `knowledge/computations/*.md` contracts (`generated.at` / `verified[0].at` `2026-12-29T07:35:00Z`), tightened all 4 AAIF skill descriptions strictly to `<= 250` chars, expanded multilingual marketplace metadata across plugin manifests, added `/llms.txt` & `/llms-full.txt` plus public anonymized `docs/METHODOLOGY_AND_BENCHMARK.md`, and documented `SEP-2127` deferral & `v1.2` Stateless Rider Digital Twin roadmap in `docs/ADR-001-okf-and-standards.md`. All cards remain `status: draft` (`process:vivaldi-mcp-ci`, `human-actors=0`).
+
 ## 2026-12-28
 
 * **v1.1.1 Physics, OKF §10.2 & Context-Budget Standards**: Updated [Road Power and Atmosphere](concepts/road-power-and-atmosphere.md) with allometric `CdA` scaling (`ref 70 kg`), gradient-relaxed climb drafting (`3.0% → 6.5%`), collision-free `rideContext` (`solo_training`, `group_granfondo`, `competitive_race`), and explicit small-N empirical-heuristic labeling; linked [Physiology and Performance Analysis](concepts/physiology-and-performance-analysis.md) from [Calculate Cycling Physiology](computations/calculate-cycling-physiology.md); migrated to conditional `rules/vivaldi-cycling.md` (`trigger: model_decision`) and trimmed all 4 skill descriptions (`<= 280` chars) for Antigravity context budgets. All cards remain `status: draft` (`process:vivaldi-mcp-ci`, `human-actors=0`).

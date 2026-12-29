@@ -47,9 +47,9 @@ parameters:
   - { name: avgHr, type: number, required: false }
   - { name: maxHr, type: number, required: false }
   - { name: acclimatized, type: boolean, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-28T21:30:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T07:35:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-28T21:30:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T07:35:00Z" }
 sources:
   - id: morton-1996
     resource: https://doi.org/10.1080/00140139608964484

@@ -9,9 +9,9 @@ parameters:
   - { name: athlete, type: object, required: true }
   - { name: goal, type: object, required: true }
   - { name: schedule, type: object, required: true }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-26T10:15:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T07:35:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-26T10:15:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T07:35:00Z" }
 sources:
   - id: seiler-2010
     resource: https://doi.org/10.1123/ijspp.5.3.276

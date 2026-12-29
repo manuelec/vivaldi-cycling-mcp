@@ -18,9 +18,9 @@ parameters:
   - { name: sweatSodiumMgPerL, type: number, required: false }
   - { name: includeCaffeine, type: boolean, required: false }
   - { name: caffeineSensitivity, type: string, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-28T21:30:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T07:35:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-28T21:30:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T07:35:00Z" }
 sources:
   - id: jeukendrup-2014
     resource: https://doi.org/10.1007/s40279-014-0148-z

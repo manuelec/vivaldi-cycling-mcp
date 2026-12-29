@@ -1,14 +1,14 @@
 ---
 name: cycling-race-pacing
 description: >-
-  Use this skill when a cyclist asks how hard to push or how long an upcoming
-  climb, pass, granfondo, race, or GPX route takes ("a quanti watt salgo?",
-  "pace this climb/GPX"). Not for post-ride review (cycling-performance-analysis)
-  or food only (endurance-fueling).
+  Use this skill when a cyclist asks how hard to ride or how long an upcoming
+  climb, granfondo, or GPX route takes ("a quanti watt salgo?", "pace
+  climb/GPX"). Not for ride reviews (cycling-performance-analysis) or food
+  (endurance-fueling).
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.1"
+  version: "1.1.2"
 ---
 
 # Cycling Race and Climb Pacing

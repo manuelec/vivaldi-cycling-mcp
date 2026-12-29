@@ -21,9 +21,11 @@
 | `load_tss` | `movingTimeSec`, `ftpWatts` | `avgWatts`, `wattsSamples[]` (`<= 50,000` 1 Hz pts), `avgHr`, `maxHr`, `hrRest`, `lthr`, `sex` | `avgWatts`, `normalizedPowerW`, `intensityFactor`, `tss`, `tssClamped` (`MAX_TSS = 700`), `kilojoules`, `hrTss`. Canonical NP skips first 29 partial samples. |
 | `altitude_adjustment` | `powerWatts`, `altitudeM` | `acclimatized` (`false` default) | `retentionFactor`, `adjustedPowerW`, `comparison` (acclimatized vs non-acclimatized above `300 m`). |
 
-## Post-Ride / Post-Race Telemetry Review (`.fit` or `.gpx`)
+## Post-Ride / Post-Race Telemetry Review (`.fit`, `.gpx`, or Personal Ride Summaries)
 
-When the user uploads a recorded `.fit` or `.gpx` file in an environment with local file access:
+Vivaldi Cycling MCP is an independent, stateless physics calculator: it makes zero external API calls, stores zero rider data, and is not affiliated with, endorsed by, or sponsored by Strava, Garmin, Wahoo, Hammerhead, or intervals.icu. It works cleanly with user-owned `.fit`/`.gpx` exports (e.g., from Garmin, Wahoo, Hammerhead, or intervals.icu) or personal ride summaries already loaded in the user's own AI client through their own connected services (such as the official Strava MCP connector for their personal subscriber data).
+
+When the user provides a recorded `.fit`/`.gpx` file or personal ride summary:
 
 1. **Extract cleanly (never fabricate missing streams):** Compute distance, moving/elapsed time, avg/max speed, barometric/elevation gain, avg power, canonical 30 s NP, VI (`NP / avgPower`), work (`kJ`), coasting % (`0 W`), avg HR, and avg temperature (`tempC`) if present.
 2. **Build a clean 300–1,200 pt `{ distanceKm, elevationM }` profile** from the recorded track to avoid raw DEM noise and stay well below payload limits.

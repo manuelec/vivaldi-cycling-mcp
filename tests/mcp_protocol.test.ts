@@ -44,7 +44,7 @@ test("MCP 2026-07-28 server/discover, deterministic tools/list, dual tools/call,
   assert.equal(discover.result.resultType, "complete");
   assert.equal(discover.result.cacheScope, "public");
   assert.equal(typeof discover.result.ttlMs, "number");
-  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.1");
+  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.2");
   assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, SERVER_VERSION);
   assert.deepEqual(discover.result.supportedVersions, [MCP_PROTOCOL_MODERN, MCP_PROTOCOL_LEGACY]);
 
@@ -294,7 +294,7 @@ test("MCP 2025-11-25 legacy era omits resultType, ttlMs, and cacheScope", async 
     result: { protocolVersion: string; serverInfo: { version: string } };
   };
   assert.equal(init.result.protocolVersion, MCP_PROTOCOL_LEGACY);
-  assert.equal(init.result.serverInfo.version, "1.1.1");
+  assert.equal(init.result.serverInfo.version, "1.1.2");
   assert.equal("resultType" in init.result, false);
 
   const notifRes = await handleRequest(
@@ -573,6 +573,8 @@ test("HTTP HEAD returns 200 with identical headers and Content-Length on /icons/
     "/icons/icon-48.png",
     "/icons/icon-96.png",
     "/icons/icon-512.png",
+    "/llms.txt",
+    "/llms-full.txt",
     "/health",
     "/",
   ];
@@ -732,6 +734,76 @@ test("v1.1.1 MCP 2026-07-28 compliance: isError omits structuredContent, Mcp-Nam
     );
     assert.equal(res.status, 400, `Expected 400 for Mcp-Name=${badHeader}`);
     assert.equal(((await res.json()) as { error: { code: number } }).error.code, -32020);
+  }
+});
+
+test("v1.1.2 discovery: GET/HEAD /llms.txt & /llms-full.txt (llmstxt.org v2.1) and Link rel=describedby on / & /health", async () => {
+  const toolNames = [
+    "optimize_climb_pacing",
+    "analyze_route_gpx",
+    "calculate_fueling_plan",
+    "calculate_cycling_physiology",
+    "generate_training_plan",
+  ];
+  const forbiddenPlatformRe = new RegExp(`\\b(?:str` + `ava|garmin|wahoo|zwift)\\b`, "i");
+  const removedCalPath = "/calendar" + "/mcp";
+
+  for (const routePath of ["/llms.txt", "/llms-full.txt"]) {
+    const url = `https://mcp.vivaldi-cycling.app${routePath}`;
+    const getRes = await handleRequest(new Request(url, { method: "GET" }));
+    const headRes = await handleRequest(new Request(url, { method: "HEAD" }));
+    assert.equal(getRes.status, 200);
+    assert.equal(headRes.status, 200);
+    assert.equal(getRes.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(headRes.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(getRes.headers.get("cache-control"), "public, max-age=3600");
+    assert.equal(headRes.headers.get("cache-control"), "public, max-age=3600");
+    assert.equal(getRes.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+    assert.equal(headRes.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+
+    const text = await getRes.text();
+    const byteLen = Buffer.byteLength(text, "utf8");
+    assert.equal(getRes.headers.get("content-length"), String(byteLen));
+    assert.equal(headRes.headers.get("content-length"), String(byteLen));
+    assert.equal((await headRes.arrayBuffer()).byteLength, 0);
+
+    // llmstxt.org v2.1 structural markers
+    assert.match(text, /^# Vivaldi Cycling MCP/);
+    assert.match(text, /\n> .+/);
+    assert.ok(text.includes("\nBase URL: https://mcp.vivaldi-cycling.app/\n"));
+    for (const toolName of toolNames) {
+      assert.ok(text.includes(toolName), `${routePath} must mention tool ${toolName}`);
+    }
+    assert.equal(forbiddenPlatformRe.test(text), false, `${routePath} must not mention third-party platforms`);
+    assert.equal(text.includes(removedCalPath), false, `${routePath} must not mention removed calendar route`);
+  }
+
+  const llmsText = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms.txt"))).text();
+  for (const heading of [
+    "## Endpoints",
+    "## Deterministic Tools (5)",
+    "## Client Installation",
+    "## Documentation & Benchmark",
+    "## Privacy & Safety",
+  ]) {
+    assert.ok(llmsText.includes(heading), `/llms.txt missing section ${heading}`);
+  }
+  assert.ok(llmsText.includes("docs/METHODOLOGY_AND_BENCHMARK.md"));
+
+  const llmsFullText = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms-full.txt"))).text();
+  assert.ok(llmsFullText.includes(`Version: \`${SERVER_VERSION}\``));
+
+  // Link: </llms.txt>; rel="describedby" on GET & HEAD / and /health
+  for (const routePath of ["/", "/health"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const res = await handleRequest(new Request(`https://mcp.vivaldi-cycling.app${routePath}`, { method }));
+      assert.equal(res.status, 200);
+      assert.equal(
+        res.headers.get("link"),
+        '</llms.txt>; rel="describedby"',
+        `${method} ${routePath} must emit Link: </llms.txt>; rel="describedby"`,
+      );
+    }
   }
 });
 

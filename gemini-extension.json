@@ -1,7 +1,7 @@
 {
   "name": "vivaldi-cycling",
-  "version": "1.1.1",
-  "description": "Real cycling physics and coaching math in plain language: pace climbs and GPX routes, review rides and .fit files, plan carbs and hydration safely, calculate zones, and build realistic weekly training plans.",
+  "version": "1.1.2",
+  "description": "Cycling & bike physics coach (ciclismo): pace climbs and granfondo GPX routes, analyze rides and FTP power, plan safe nutrition, and build weekly training plans.",
   "mcpServers": {
     "physics": {
       "httpUrl": "https://mcp.vivaldi-cycling.app/physics/mcp"

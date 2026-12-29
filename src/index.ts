@@ -7,12 +7,14 @@
  * - POST /training/mcp                    -> standalone periodized training plan surface (1 tool: generate_training_plan)
  * - OPTIONS /mcp, /physics/mcp, /training/mcp -> CORS preflight (allowlisted Origins only)
  * - GET/HEAD/DELETE on MCP endpoints      -> 405 Method Not Allowed (Allow: POST, OPTIONS)
- * - GET/HEAD /health                      -> health check (s-maxage=60)
+ * - GET/HEAD /health                      -> health check (s-maxage=60, Link: </llms.txt>; rel="describedby")
+ * - GET/HEAD /llms.txt                    -> llmstxt.org v2.1 machine-readable index (text/plain, max-age=3600, sandbox CSP)
+ * - GET/HEAD /llms-full.txt               -> single-file technical reference of all 5 tools & install commands (text/plain)
  * - GET/HEAD /icons/icon.svg              -> same-origin Vivaldi Cycling SVG icon (s-maxage=86400, sandbox CSP)
  * - GET/HEAD /icons/icon-{48,96,512}.png  -> same-origin Vivaldi Cycling PNG icons (s-maxage=86400, sandbox CSP)
  * - GET /.well-known/openai-apps-challenge-> raw text/plain token from env.OPENAI_APPS_CHALLENGE
  * - GET /.well-known/mcp-registry-auth    -> raw text/plain proof from env.MCP_REGISTRY_AUTH_PROOF
- * - GET/HEAD /                            -> minimal discovery JSON
+ * - GET/HEAD /                            -> minimal discovery JSON (Link: </llms.txt>; rel="describedby")
  *
  * Zero secrets, zero external SDK imports, zero node:* imports.
  */
@@ -91,11 +93,136 @@ export const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25
 `;
 
 const ICON_CSP = "default-src 'none'; sandbox";
+const LLMS_LINK_HEADER = '</llms.txt>; rel="describedby"';
 const MCP_VARY = "Origin, MCP-Protocol-Version, Mcp-Method";
 const HEAVY_PAYLOAD_BYTES = 200_000;
 const HEAVY_WATTS_SAMPLES_THRESHOLD = 5_000;
 const TEXT_ENCODER = new TextEncoder();
 const ICON_SVG_BYTE_LENGTH = TEXT_ENCODER.encode(ICON_SVG).byteLength;
+
+export const LLMS_TXT = `# Vivaldi Cycling MCP
+
+> Free, open-source, stateless cycling physics, GPX route pacing, endurance fueling, physiology, and periodized training-plan MCP server (Apache-2.0, authless Streamable HTTP, zero data storage).
+
+Base URL: https://mcp.vivaldi-cycling.app/
+
+Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure erasable TypeScript with zero external API calls, zero accounts, and zero persistence. It speaks Streamable HTTP JSON-RPC (MCP \`2026-07-28\` and \`2025-11-25\`) and exposes 5 read-only, idempotent tools backed by peer-reviewed sports science and double-blind road-telemetry calibration.
+
+## Endpoints
+
+- [Primary Physics & Training MCP](https://mcp.vivaldi-cycling.app/physics/mcp): Streamable HTTP JSON-RPC endpoint exposing all 5 cycling tools (authless, \`POST\` only).
+- [Training-Only MCP Surface](https://mcp.vivaldi-cycling.app/training/mcp): Streamable HTTP JSON-RPC endpoint exposing only \`generate_training_plan\`.
+- [Default MCP Alias](https://mcp.vivaldi-cycling.app/mcp): Alias defaulting to the 5-tool \`physics\` surface.
+- [Health Check](https://mcp.vivaldi-cycling.app/health): JSON status, active server version, and supported protocol versions.
+- [Full Technical Reference](https://mcp.vivaldi-cycling.app/llms-full.txt): Single-file plain-text reference of all 5 tools, input parameters, presets, and client installation commands.
+
+## Deterministic Tools (5)
+
+- [optimize_climb_pacing](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/schemas/optimize_climb_pacing.input.schema.json): Computes climb power targets, summit times, mechanical work (kJ), and W'-balance trajectories for single or multi-climb pacing across effort intents and riding contexts.
+- [analyze_route_gpx](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/schemas/analyze_route_gpx.input.schema.json): Parses inline UTF-8 GPX 1.1 or compact \`elevationProfile\` arrays statelessly in memory for climb detection, full-route pacing, route-quality warnings, and coupled fueling estimates.
+- [calculate_fueling_plan](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/schemas/calculate_fueling_plan.input.schema.json): Calculates hourly carbohydrates (g/h and glucose:fructose ratio), sweat rate, hyponatremia-safe fluid targets (<=950 mL/h and <=85% sweat loss), sodium, optional EFSA-capped caffeine, GI distress risk, and 20-30 minute schedule blocks.
+- [calculate_cycling_physiology](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/schemas/calculate_cycling_physiology.input.schema.json): Six-mode cycling physiology calculator covering power/HR zones, bidirectional climb VAM and feasibility, 2P/Morton 3P CP/W' curve fitting, FatMax/substrate oxidation, canonical NP/TSS/hrTSS, and altitude power adjustment.
+- [generate_training_plan](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/schemas/generate_training_plan.input.schema.json): Builds 1-to-12-week periodized cycling plans with Coggan-normalized watt intervals, daily Banister/Coggan PMC simulation (CTL/ATL/TSB), fatigue/readiness deloads, weekday caps, and 10-invariant validation.
+
+## Client Installation
+
+- [One-Click Installers & Client Guides](https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client): Setup commands and deeplinks for Antigravity, Claude, Claude Code, Cursor, VS Code, Gemini CLI, and Codex.
+- [Official MCP Registry Manifest](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/server.json): Registry identifier \`io.github.manuelec/vivaldi-cycling-mcp\`.
+
+## Documentation & Benchmark
+
+- [README](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/README.md): Overview, Passo dello Stelvio worked example, installation guides, and license details.
+- [Methodology & Benchmark](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/METHODOLOGY_AND_BENCHMARK.md): Anonymized double-blind telemetry validation results, recreational guardrails, and honest model boundaries.
+- [Science & References](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/SCIENCE_AND_REFERENCES.md): Peer-reviewed physiology, nutrition, hydration, and periodization literature.
+- [Formulas & Frameworks](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/FORMULAS_AND_FRAMEWORKS.md): Exact road-grade trigonometry, humid air density, W'-balance DP, and Banister PMC math.
+- [OKF v0.3 Knowledge Bundle](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/knowledge/index.md): Machine-readable cycling physics concepts and attested computation contracts.
+
+## Privacy & Safety
+
+- [Privacy Policy (Web)](${SOURCE_URLS.privacy}): Zero storage, transient in-memory processing, and daily rotated hashed rate-limit keys.
+- [Privacy Policy (Repo)](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/PRIVACY.md): Repository privacy guarantees and educational sports-science safety disclaimers.
+`;
+
+export const LLMS_FULL_TXT = `# Vivaldi Cycling MCP — Full Reference
+
+> Complete single-file reference for the Vivaldi Cycling Public Stateless MCP Server (v${SERVER_VERSION}, Apache-2.0, zero auth, zero storage).
+
+Base URL: https://mcp.vivaldi-cycling.app/
+
+## Server Summary
+
+- Server Name: \`${SERVER_NAME}\` (\`${SERVER_DISPLAY_NAME}\`)
+- Version: \`${SERVER_VERSION}\`
+- Supported MCP Protocols: \`${SUPPORTED_PROTOCOL_VERSIONS.join("`, `")}\`
+- Transport: Stateless Streamable HTTP JSON-RPC (\`POST\` only; \`GET\`/\`DELETE\` return \`405\`)
+- Authentication: None required
+- Primary Endpoint (5 tools): \`https://mcp.vivaldi-cycling.app/physics/mcp\`
+- Training-Only Endpoint (1 tool): \`https://mcp.vivaldi-cycling.app/training/mcp\`
+- Default Alias (5 tools): \`https://mcp.vivaldi-cycling.app/mcp\`
+- Health Endpoint: \`https://mcp.vivaldi-cycling.app/health\`
+- Discovery Index: \`https://mcp.vivaldi-cycling.app/llms.txt\`
+
+## Deterministic Tools (5)
+
+### 1. \`optimize_climb_pacing\`
+Computes deterministic climb power targets, summit finish times, mechanical work (kJ), and post-climb W' reserve trajectories for a single climb or ordered sequence of climbs using exact sin/cos road-grade trigonometry, humid-air density at altitude, allometric body-mass CdA scaling (\`(weightKg / 70)^0.4\` clamped to \`[0.85, 1.18]\` when \`cdaM2\` is omitted), and W'-balance dynamic programming.
+- Required: \`athlete\` (\`{ ftpWatts, weightKg, cpWatts?, wPrimeJ? }\`) plus either \`climbs[]\` or flat single-climb fields (\`lengthKm\`, \`gainM\`, \`avgGradientPct?\`, \`startElevationM?\`).
+- Key options:
+  - \`intent\`: \`comfort\` (steady endurance ~75-80% CP), \`tempo\`, \`race\` (default), \`max_effort\` (all-out DP).
+  - \`rideContext\`: \`solo_training\` (default, draft \`1.00\`), \`group_granfondo\` (draft \`0.82\`), \`competitive_race\` (draft \`0.75\`). Implicit drafting tapers linearly from \`3.0%\` to \`1.00\` solo at \`>= 6.5%\`; explicit \`draftFactor\` stays unrelaxed.
+  - \`environment\`: \`tempC\` (ambient at altitude, default \`18\`), \`altitudeM\`, \`humidityPct\` (\`50\`), \`barometricPressureHpa\` (QFE), \`windMs\`, \`windYawDeg\`.
+  - \`equipment\`: \`bikeProfile\` (\`tt_aero\`, \`pro_aero_road\`, \`race_road_drops\`, \`standard_road_hoods\`, \`endurance_upright\`, \`gravel_upright\`), \`roadSurface\` (\`velodrome_tt_slick\`, \`smooth_race_tarmac\`, \`standard_road_tarmac\`, \`rough_tarmac_chipseal\`, \`training_tires\`, \`cobbles_pave\`, \`fine_gravel\`, \`rough_gravel\`), \`cdaM2\`, \`crr\`, \`bikeMassKg\`, \`gearMassKg\` (\`1.5\`), \`waterMassKg\` (\`1.2\`), \`drivetrainEff\` (\`0.97\`).
+  - \`totalDistanceKm\`: optional full-route distance for non-climb transit estimate.
+
+### 2. \`analyze_route_gpx\`
+Parses either an inline UTF-8 GPX 1.1 XML string (max \`2 MB\`, max \`50,000\` points, zero entity expansion, zero external fetches) or a compact \`elevationProfile\` array (\`[{ distanceKm, elevationM }]\`) statelessly in memory. Detects climbs (\`more_climbs\` default min 0.3 km, or \`major_climbs\` min 2.2 km), runs W'-aware climb pacing, computes calibrated 200 m segment physics (grade-binned non-climb power curves, >2 h durability drift, technical descent cornering/speed caps, 4th-power terrain NP + quadrature surge VI), flags extreme steep walls or DEM jitter in \`routeQualityWarnings\`, and returns a route-coupled \`fuelingEstimate\`.
+- Required: \`athlete\` + exactly one of \`gpxXml\` or \`elevationProfile\`.
+- Key options: \`intent\`, \`rideContext\`, \`climbPreset\`, \`environment\`, \`equipment\`, \`draftFactor\`, \`applyAltitudePhysiology\`, \`applyHeatPenalty\`, \`choToleranceGPerH\`.
+
+### 3. \`calculate_fueling_plan\`
+Calculates hourly exogenous carbohydrate targets (\`g/h\` and \`none\` / \`1:0\` / \`2:1\` / \`1:0.8\` glucose:fructose ratio), sweat rate (\`L/h\`), EAH-safe fluid ceilings (\`min(950 mL/h, floor(0.85 * sweatRateMlPerH))\`), sodium (\`mg/h\`), optional EFSA-capped caffeine dosing (\`<=400 mg/day\`, \`<=6 mg/kg\`, split above \`200 mg\`, strictly \`0 mg / null\` when \`avoid\`), monotonic GI distress risk index (\`0-100\`), and reconciled 20-30 min \`scheduleBlocks\`.
+- Required: \`durationMinutes\` (\`15..1440\`), \`weightKg\` (\`35..160\`).
+- Key options: \`scenario\` (\`recovery\`, \`endurance\`, \`tempo\`, \`gran_fondo\` default, \`race\`), \`intensityFactor\` (\`0.4..1.2\`), \`choToleranceGPerH\` (\`30..120\`, default \`75\`), \`tempC\`, \`humidityPct\`, \`altitudeM\`, \`sweatRateLPerH\`, \`sweatSodiumMgPerL\` (\`900\`), \`includeCaffeine\`, \`caffeineSensitivity\` (\`low\`, \`moderate\`, \`high\`, \`avoid\`).
+
+### 4. \`calculate_cycling_physiology\`
+Pure physiological and mechanical calculator discriminated on \`mode\`:
+- \`zones\`: Coggan 7-zone power, Tanaka HRmax, LTHR, and Karvonen HR reserve zones.
+- \`climb_vam\`: Bidirectional climb solver (time from \`powerWatts\` or watts from \`timeMinutes\`), VAM, allometric CdA scaling, and optional CP/W' feasibility with altitude/heat toggles.
+- \`cp_wprime\`: Power-space 2-parameter hyperbolic or Morton 3-parameter Critical Power and W' curve fit from 2-12 maximal efforts.
+- \`substrate_fatmax\`: Jeukendrup & Wallis / Cheneviere SIN FatMax and carbohydrate/fat oxidation curve (\`fasted\` or \`fed\`).
+- \`load_tss\`: Post-ride canonical 30 s rolling Normalized Power, Intensity Factor, TSS (capped at \`700\`), mechanical work (kJ), and Banister TRIMPexp \`hrTSS\`.
+- \`altitude_adjustment\`: Aerobic power decrement above 300 m (acclimatized vs unacclimatized).
+
+### 5. \`generate_training_plan\`
+Builds deterministic 1-to-12-week periodized cycling plans with Coggan-normalized structured interval blocks, exact watt targets, daily Banister/Coggan PMC simulation (\`CTL\`, \`ATL\`, \`TSB\`), automatic readiness/fatigue deloads (\`TSB < -25\`, \`returning_from_break\`, \`off_season_transition\`), hard weekday duration caps (\`maxSessionMinutesByDay\`), cross-week HIT spacing (\`>=48 h\`), EAH-safe fueling hints, and a 10-invariant validation audit.
+- Required: \`athlete\` (\`ftpWatts\`, \`weightKg\`, optional \`cpWatts\`, \`currentCtl\`, \`currentAtl\`, \`riderProfile\`, \`readinessState\`), \`goal\` (\`mesocycleType\`, \`numWeeks\`, \`mode: "hours" | "tss"\`, XOR \`weeklyHours\` / \`weeklyTss\`, optional \`targetRaceDayIndex\`), \`schedule\` (\`availableDays[7]\`, optional \`trainingDaysPerWeek\`, \`preferredLongDay\`, \`maxSessionMinutesByDay[7]\`).
+
+## Client Installation
+
+- Streamable HTTP URL (any MCP client): \`https://mcp.vivaldi-cycling.app/physics/mcp\`
+- Antigravity CLI: \`agy plugin install https://github.com/manuelec/vivaldi-cycling-mcp\`
+- Claude Code: \`/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp\`
+- Gemini CLI: \`gemini extensions install https://github.com/manuelec/vivaldi-cycling-mcp\`
+- Cursor / VS Code one-click installers: https://github.com/manuelec/vivaldi-cycling-mcp#connect-your-ai-client
+
+## Documentation & Benchmark
+
+- README: https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/README.md
+- Methodology & Benchmark: https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/METHODOLOGY_AND_BENCHMARK.md
+- Science & References: https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/SCIENCE_AND_REFERENCES.md
+- Formulas & Frameworks: https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/docs/FORMULAS_AND_FRAMEWORKS.md
+- OKF v0.3 Knowledge Bundle: https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/knowledge/index.md
+
+## Privacy & Safety
+
+- Zero storage: GPX files, power values, body mass, and training parameters are processed transiently in memory and discarded immediately after each response.
+- Educational sports-science estimates only, not medical advice. Hydration targets enforce a hard exercise-associated hyponatremia (EAH) safety ceiling (<=950 mL/h and <=85% sweat loss); drink to thirst.
+- Privacy Policy: ${SOURCE_URLS.privacy}
+- Terms: ${SOURCE_URLS.terms}
+`;
+
+const LLMS_TXT_BYTE_LENGTH = TEXT_ENCODER.encode(LLMS_TXT).byteLength;
+const LLMS_FULL_TXT_BYTE_LENGTH = TEXT_ENCODER.encode(LLMS_FULL_TXT).byteLength;
 
 const PNG_ICON_BASE64: Readonly<Record<string, string>> = {
   "/icons/icon-48.png": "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",
@@ -241,6 +368,32 @@ export async function handleRequest(
     }
   }
 
+  if (path === "/llms.txt" && (method === "GET" || method === "HEAD")) {
+    const headers = buildSecurityHeaders({
+      contentType: "text/plain; charset=utf-8",
+      cacheControl: "public, max-age=3600",
+      contentSecurityPolicy: ICON_CSP,
+    });
+    headers.set("Content-Length", String(LLMS_TXT_BYTE_LENGTH));
+    return new Response(method === "HEAD" ? null : LLMS_TXT, {
+      status: 200,
+      headers,
+    });
+  }
+
+  if (path === "/llms-full.txt" && (method === "GET" || method === "HEAD")) {
+    const headers = buildSecurityHeaders({
+      contentType: "text/plain; charset=utf-8",
+      cacheControl: "public, max-age=3600",
+      contentSecurityPolicy: ICON_CSP,
+    });
+    headers.set("Content-Length", String(LLMS_FULL_TXT_BYTE_LENGTH));
+    return new Response(method === "HEAD" ? null : LLMS_FULL_TXT, {
+      status: 200,
+      headers,
+    });
+  }
+
   if (path === "/health" && (method === "GET" || method === "HEAD")) {
     const body = JSON.stringify({
       status: "ok",
@@ -258,6 +411,7 @@ export async function handleRequest(
       contentType: "application/json; charset=utf-8",
       cacheControl: "public, s-maxage=60",
     });
+    headers.set("Link", LLMS_LINK_HEADER);
     headers.set("Content-Length", String(TEXT_ENCODER.encode(body).byteLength));
     return new Response(method === "HEAD" ? null : body, {
       status: 200,
@@ -296,6 +450,7 @@ export async function handleRequest(
       contentType: "application/json; charset=utf-8",
       cacheControl: "public, s-maxage=3600",
     });
+    headers.set("Link", LLMS_LINK_HEADER);
     headers.set("Content-Length", String(TEXT_ENCODER.encode(body).byteLength));
     return new Response(method === "HEAD" ? null : body, {
       status: 200,

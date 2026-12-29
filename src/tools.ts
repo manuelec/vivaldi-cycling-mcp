@@ -404,7 +404,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "optimize_climb_pacing",
     title: "Optimize Climb Pacing (W' Balance)",
     description:
-      "Computes deterministic climb power targets, durations, and post-climb W' reserve trajectories for a single climb or sequence of climbs using exact road-grade trigonometry, humid-air density at altitude, dynamic programming, and configurable bike, surface, weather, and drafting parameters.",
+      "Computes deterministic climb power targets, summit finish times, work (kJ), and post-climb W' reserve trajectories for a single climb or sequence of climbs. Use when pacing a climb, estimating time-to-summit or multi-climb race/granfondo targets, or testing bike, road-surface, wind, altitude, heat, and drafting effects via exact road-grade trigonometry, humid-air density, and W'-balance dynamic programming.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -554,7 +554,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "analyze_route_gpx",
     title: "Analyze GPX Cycling Route",
     description:
-      "Analyzes either an inline UTF-8 GPX 1.1 string (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or a compact elevationProfile array ({ distanceKm, elevationM }) statelessly in memory to detect climbs using canonical smoothing, compute W'-aware climb pacing and raceReserve percentages, estimate rider-specific total route time/speed/work via segment physics, and estimate fueling needs.",
+      "Analyzes an inline UTF-8 GPX 1.1 route (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or compact elevationProfile array ({ distanceKm, elevationM }) statelessly in memory. Use for full-route pacing, climb detection, route-quality checks, rider-specific finish-time/speed/work estimates across solo_training, group_granfondo, or competitive_race contexts, and route-coupled hourly fueling estimates.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -734,7 +734,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "calculate_fueling_plan",
     title: "Calculate Cycling Fueling & Hydration Plan",
     description:
-      "Calculates deterministic exogenous carbohydrate (g/h, none/1:0/2:1/1:0.8 ratio), sweat rate (L/h), hyponatremia-safe fluid targets (ml/h), sodium (mg/h), optional caffeine dosing (0 mg when avoid), GI distress risk index, and 20–30 minute intake blocks.",
+      "Calculates deterministic hourly carbohydrate targets (g/h and none/1:0/2:1/1:0.8 glucose:fructose ratio), sweat rate (L/h), hyponatremia-safe fluid ceilings (<=950 mL/h and <=85% sweat loss), sodium (mg/h), optional EFSA-capped caffeine dosing (0 mg when avoid), GI distress risk index, and 20-30 minute intake blocks. Use when planning on-bike nutrition, hydration, electrolytes, or caffeine for any ride duration and climate.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -906,7 +906,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "calculate_cycling_physiology",
     title: "Calculate Cycling Physiology & Power Metrics",
     description:
-      "Runs pure physiological and mechanical cycling calculators across six modes: zones (Coggan power/HR, Tanaka, Karvonen), climb_vam (bidirectional climb time from power or required power from target time, VAM, and optional CP/W' feasibility), cp_wprime (power-space 2-param and Morton 3-param fits), substrate_fatmax (Jeukendrup & Wallis / Cheneviere SIN), load_tss (canonical NP, TSS clamped at 700, hrTSS), and altitude_adjustment.",
+      "Runs pure physiological and mechanical cycling calculators across six modes: zones (Coggan power and HR/LTHR/Karvonen zones), climb_vam (bidirectional climb time from watts or watts from target time, VAM, and CP/W' feasibility), cp_wprime (2-parameter and Morton 3-parameter CP/W' curve fitting), substrate_fatmax (Jeukendrup & Wallis / Cheneviere SIN FatMax and oxidation), load_tss (post-ride canonical 30 s NP, IF, TSS clamped at 700, hrTSS), and altitude_adjustment (aerobic power scaling at elevation). Use for post-ride load/performance analysis, threshold/zone setup, or standalone cycling physiology checks.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -1063,7 +1063,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "generate_training_plan",
     title: "Generate Periodized Cycling Training Plan",
     description:
-      "Builds a deterministic, periodized cycling training plan (1-12 weeks) with Coggan-normalized structured interval blocks, exact watt targets from FTP, daily Banister/Coggan PMC simulation (CTL, ATL, TSB), readiness and acute fatigue deloads (TSB < -25, return from break, off-season transition), hard weekday duration caps, cross-week HIT spacing (>=48 h), and a 10-invariant validation report.",
+      "Builds a deterministic 1-to-12-week periodized cycling training plan with Coggan-normalized structured interval blocks, exact watt targets from FTP, daily Banister/Coggan PMC simulation (CTL, ATL, TSB), readiness and acute fatigue deloads (TSB < -25, return from break, off-season transition), hard weekday duration caps, cross-week HIT spacing (>=48 h), and a 10-invariant validation report. Use when creating a structured weekly cycling schedule, granfondo/race preparation block, polarized/sweet-spot/VO2max mesocycle, or taper.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",

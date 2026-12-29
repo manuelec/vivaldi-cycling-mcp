@@ -4,6 +4,20 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-29
+
+### Added
+- `GET` and `HEAD` `/llms.txt` (`llmstxt.org` v2.1 format) and `/llms-full.txt` (`text/plain; charset=utf-8`, sandbox CSP, exact `Content-Length`) plus `Link: </llms.txt>; rel="describedby"` header on `/` and `/health`.
+- Public strictly anonymized validation benchmark (`docs/METHODOLOGY_AND_BENCHMARK.md`) documenting Athlete A double-blind holdout progression (`0.82%` race time MAE), Athlete B cross-athlete `54 kg` validation (`4.96%` default MAE), synthetic `220 W / 75 kg` recreational guardrails, `0 s` cross-tool parity, and explicit scientific limits.
+- Live-verified one-click install matrix in `README.md` (Cursor HTTPS wrapper, VS Code Stable/Insiders + Registry lookup, Antigravity CLI, Claude Code 1-step & 2-step, Claude Connectors, Gemini CLI) plus "About the Author" section and automated 9-term marketplace search probe tests across all manifests.
+
+### Changed
+- Expanded multilingual ASCII discovery `keywords` (EN/IT/ES/FR/DE) and user-language `description`s across `server.json` (99 chars), `.antigravity-plugin/plugin.json` (152 chars), `gemini-extension.json` (161 chars), `plugin.json`, `.claude-plugin/{plugin,marketplace}.json`, `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, and `package.json` so every manifest hits 9/9 search probes (`cycling`, `bike`, `ciclismo`, `FTP`, `power`, `granfondo`, `training plan`, `nutrition`, `coach`).
+- Refined top-level tool `description`s across all 5 tools in `src/tools.ts`, `schemas/*.schema.json`, and `knowledge/computations/*.md` to factual, task-centric "when to use" guidance (zero `override(s)` phrasing, zero third-party platform names in `src/`).
+- Trimmed all 4 `skills/*/SKILL.md` descriptions strictly to `<= 250` chars (`240–241` chars) and tightened the `tests/okf_and_skills.test.ts` context-budget ceiling to `<= 250` chars.
+- Added plain-text, non-affiliated complementary activity-data positioning in `README.md`, `rules/vivaldi-cycling.md`, and `skills/cycling-performance-analysis/` (covering user-owned `.fit`/`.gpx` exports and user-connected personal services with explicit non-affiliation disclaimer).
+- Documented `SEP-2127` / `ext-server-card` deferral (Experimental/Beta pre-release rejecting `/.well-known/mcp/*`) and `v1.2` Stateless Rider Digital Twin roadmap in `docs/ADR-001-okf-and-standards.md`.
+
 ## [1.1.1] - 2026-12-28
 
 ### Added

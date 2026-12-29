@@ -64,8 +64,9 @@ test("DR-1: Cloudflare Worker entrypoint, verification routes, /health, icon, an
     catalog?: unknown;
   };
   assert.equal(health.status, "ok");
-  assert.equal(health.version, "1.1.1");
+  assert.equal(health.version, "1.1.2");
   assert.equal(health.version, SERVER_VERSION);
+  assert.equal(healthRes.headers.get("link"), '</llms.txt>; rel="describedby"');
   assert.equal(health.primaryLaunchEndpoint, "/physics/mcp");
   assert.deepEqual(health.endpoints, {
     default: "/mcp",
@@ -73,6 +74,17 @@ test("DR-1: Cloudflare Worker entrypoint, verification routes, /health, icon, an
     training: "/training/mcp",
   });
   assert.equal(health.catalog, undefined, "Health response must not expose calendar catalog metadata");
+
+  // / and /llms.txt and /llms-full.txt discovery routes
+  const rootRes = await worker.fetch(new Request(`${BASE}/`), {}, ctx);
+  assert.equal(rootRes.status, 200);
+  assert.equal(rootRes.headers.get("link"), '</llms.txt>; rel="describedby"');
+  for (const llmsPath of ["/llms.txt", "/llms-full.txt"]) {
+    const res = await worker.fetch(new Request(`${BASE}${llmsPath}`), {}, ctx);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+  }
 
   // Removed calendar route returns 404
   const calPath = "/calendar" + "/mcp";

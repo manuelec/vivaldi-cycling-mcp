@@ -35,7 +35,7 @@ Because OKF requires zero SDK, zero schema registry, and zero runtime backend, i
 | Route input | **GPX 1.1** (`topografix.com/GPX/1/1`) | Universal XML interchange supported across cycling head units and route planners. |
 | Tool contracts | **JSON Schema Draft 2020-12** | Default schema dialect in MCP `2026-07-28`; aligned with OpenAPI 3.1/3.2. |
 | Protocol | **MCP `2026-07-28` + `2025-11-25`** | Dual-era stateless Streamable HTTP supporting modern `server/discover` and legacy `initialize` clients. |
-| Server discovery | **MCP Registry `2025-12-11` (`server.json`)** | Upstream schema for remote-only `streamable-http` metadata. |
+| Server discovery | **MCP Registry `2025-12-11` (`server.json`) + `llms.txt` v2.1** | Upstream schema for remote-only `streamable-http` metadata, paired with `/llms.txt`, `/llms-full.txt`, and `Link: </llms.txt>; rel="describedby"` on discovery endpoints. |
 | Agent workflows | **Agent Skills (`agentskills.io`, AAIF)** | Stewarded by the Agentic AI Foundation (Linux Foundation) since October 22, 2026; portable `SKILL.md` format with progressive disclosure. |
 | Licensing | **Apache License 2.0** | Permissive OSI license with Section 3 patent grant, Section 5 inbound=outbound contributions, and Section 6 trademark reservation. |
 
@@ -47,9 +47,12 @@ To keep `src/` zero-dependency and lightweight inside Cloudflare Workers, Phase 
 - **MRC / ERG:** Plain-text tabular trainer course files (`[COURSE HEADER]` / `[COURSE DATA]` in decimal minutes and percent FTP or watts).
 - **Intervals.icu plain-text syntax:** Human- and LLM-readable structured interval notation (`- 10m 80% 90rpm`, `Ramp 60-80%`).
 - **Antigravity MCP Apps (`v1.2` interactive UI roadmap):** Optional `io.modelcontextprotocol/ui` + `com.google.antigravity/ui` `aux_pane` Top-Tube Roadbook widget and dedicated `.gpx` viewer, while preserving full plain-text/Markdown fallback across every MCP client.
+- **Stateless Rider Digital Twin & Activity-Data Pairing (`v1.2` roadmap):** Optional stateless tools `calibrate_rider_profile` (derive personal `CdA_eff`, climb efficiency, and durability drift from user-supplied ride summaries) and `assess_training_load` (stateless Banister CTL/ATL/TSB readiness snapshot + prediction confidence bands such as `2:45 ± 4 min`), paired strictly in the user's AI client with user-owned `.fit`/`.gpx` exports or personal activity connectors (zero external API calls, zero OAuth, zero storage). Per OKF honesty rules, `knowledge/computations/` stays strictly limited to implemented, executable tools until `v1.2` ships.
 - **OKF receipt attester (optional Phase 2):** Bundle deterministic receipt-verification scripts under `knowledge/references/attesters/` returning `{ ok, reason }` so `Attested Computation` entries can graduate from contract-only to runtime-attested.
 
-**Deferred formats (outside v1.0):**
+**Deferred formats & specs (outside v1.1.x):**
+
+- **MCP Server Cards / `.well-known` discovery (`SEP-1649` → `SEP-2127` / `modelcontextprotocol/ext-server-card`):** Live audit on 2026-12-29 confirmed `SEP-1649` (`/.well-known/mcp/*`) was closed as Draft (`2026-01-26`), and its successor `SEP-2127` (`modelcontextprotocol/ext-server-card`) remains marked **Experimental / Beta pre-release** (and explicitly rejects `/.well-known/mcp/*` in favor of `GET <streamable-http-url>/server-card` + `/.well-known/ai-catalog.json`). Deferred until `ext-server-card` reaches stable status rather than shipping a speculative non-standard endpoint.
 
 - **Garmin FIT (SDK `21.223.0` as of December 2026):** Binary format with CRCs and message definitions; unnecessary weight for a stateless text/JSON calculator server.
 - **TCX (`TrainingCenterDatabase/v2`):** Legacy verbose XML format with inconsistent import quirks.

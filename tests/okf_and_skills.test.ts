@@ -378,8 +378,8 @@ test("all 4 AAIF Agent Skills (SKILL.md + references + eval_queries.json) are va
     assert.ok(fm.name.length >= 1 && fm.name.length <= 64);
     assert.ok(fm.description.startsWith("Use this skill when"), `skills/${skill} description must be imperative`);
     assert.ok(
-      fm.description.length <= 320,
-      `skills/${skill} description (${fm.description.length} chars) exceeds 320-char context-budget ceiling`,
+      fm.description.length <= 250,
+      `skills/${skill} description (${fm.description.length} chars) exceeds 250-char context-budget ceiling`,
     );
     assert.equal(fm.license, "Apache-2.0");
 
