@@ -37,6 +37,9 @@ parameters:
   - { name: wPrimeJ, type: number, required: false }
   - { name: efforts, type: array, required: false }
   - { name: model, type: string, required: false }
+  - { name: effortSource, type: string, required: false }
+  - { name: knownFtpWatts, type: number, required: false }
+  - { name: knownCpWatts, type: number, required: false }
   - { name: vo2maxMlKgMin, type: number, required: false }
   - { name: profile, type: string, required: false }
   - { name: sex, type: string, required: false }
@@ -47,9 +50,9 @@ parameters:
   - { name: avgHr, type: number, required: false }
   - { name: maxHr, type: number, required: false }
   - { name: acclimatized, type: boolean, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T17:20:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T23:10:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T17:20:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T23:10:00Z" }
 sources:
   - id: morton-1996
     resource: https://doi.org/10.1080/00140139608964484
@@ -90,7 +93,7 @@ x-vivaldi-surface: /physics/mcp
 
 Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
 
-The input schema is a 6-branch `oneOf` discriminated on `mode`: `zones` (Tanaka HRmax[^tanaka-2001], Coggan 7-zone power, LTHR, Karvonen), `climb_vam` (bidirectional solver — inverse required watts and altitude/heat CP/W' feasibility for a target `timeMinutes`, or time from `powerWatts` — with allometric body-mass `CdA` scaling `(weightKg / 70)^0.4` when `cdaM2` is omitted, decoupled `waterMassKg`, and optional `applyHeatPenalty`, `applyAltitudePhysiology`, and `acclimatized` (`false` default `~6.3%/1,000 m` vs `true` altitude-camp adaptation `~4.0%/1,000 m` above `300 m`, floor `0.65`)), `cp_wprime` (power-space 2P hyperbolic optimal over `2–20 min` fresh maximal trials and bounded Morton 3P[^morton-1996]; emits caveats for `R² < 0.90` / `SEE > 15 W`, `> 30 min` mass-start race intervals, and labels `durability2hEstimate` as a theoretical Clark et al. 2018 literature projection rather than a ride measurement; omni-domain `OmPD` is roadmap-only and not implemented in v1.x), `substrate_fatmax` (Jeukendrup & Wallis stoichiometry,[^jeukendrup-wallis-2005] Chenevière SIN curve,[^cheneviere-2009] fed-state shift[^achten-2003]), `load_tss` (canonical 30-sample NP from 1 Hz `wattsSamples` or `avgWatts`, `MAX_TSS = 700`), and `altitude_adjustment`.[^wehrlin-2006]
+The input schema is a 6-branch `oneOf` discriminated on `mode`: `zones` (Tanaka HRmax[^tanaka-2001], Coggan 7-zone power, LTHR, Karvonen), `climb_vam` (bidirectional solver — inverse required watts and altitude/heat CP/W' feasibility for a target `timeMinutes`, or time from `powerWatts` — with allometric body-mass `CdA` scaling `(weightKg / 70)^0.4` when `cdaM2` is omitted, decoupled `waterMassKg`, and optional `applyHeatPenalty`, `applyAltitudePhysiology`, and `acclimatized` (`false` default `~6.3%/1,000 m` vs `true` altitude-camp adaptation `~4.0%/1,000 m` above `300 m`, floor `0.65`)), `cp_wprime` (power-space 2P hyperbolic optimal over `2–20 min` fresh maximal trials and bounded Morton 3P;[^morton-1996] accepts optional `effortSource` (`"fresh_exhaustive_tests"` default vs `"single_ride_or_race"`), `knownFtpWatts`, and `knownCpWatts`; enforces an anti-double-discount `estimatedFtpWatts` floor (`>= max(round(cp * 0.96), 0.95 * P_20m, P_60m)` with `doNotApplyAdditional095Discount: true`), sets `isLowerBoundOnly` and `lowerBoundGuidance` so single-ride/race peaks never downgrade a higher declared FTP/CP, returns `recommendedPacingBaseline` when `knownFtpWatts` or `knownCpWatts` is supplied, emits caveats for `R² < 0.90` / `SEE > 15 W` and `> 30 min` mass-start race intervals, and labels `durability2hEstimate` as a theoretical Clark et al. 2018 literature projection rather than a ride measurement; omni-domain `OmPD` is roadmap-only and not implemented in v1.x), `substrate_fatmax` (Jeukendrup & Wallis stoichiometry,[^jeukendrup-wallis-2005] Chenevière SIN curve,[^cheneviere-2009] fed-state shift[^achten-2003]), `load_tss` (canonical 30-sample NP from 1 Hz `wattsSamples` or `avgWatts`, `MAX_TSS = 700`), and `altitude_adjustment`.[^wehrlin-2006]
 
 See [Physiology and Performance Analysis](../concepts/physiology-and-performance-analysis.md), [W' Balance and Altitude](../concepts/w-prime-and-altitude.md), and [Periodization and PMC](../concepts/periodization-and-pmc.md).
 

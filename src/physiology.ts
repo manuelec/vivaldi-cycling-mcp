@@ -64,6 +64,8 @@ export interface ZoneBand {
 // DISCRIMINATED INPUT TYPES
 // ============================================================================
 
+export type CpEffortSource = "fresh_exhaustive_tests" | "single_ride_or_race";
+
 export type PhysiologyInput =
   | {
       mode: "zones";
@@ -106,6 +108,9 @@ export type PhysiologyInput =
       efforts: Array<{ durationSec: number; watts: number }>;
       model?: "2p" | "morton3p";
       weightKg?: number;
+      effortSource?: CpEffortSource;
+      knownFtpWatts?: number;
+      knownCpWatts?: number;
     }
   | {
       mode: "substrate_fatmax";
@@ -570,9 +575,100 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
     throw new RangeError(`Invalid model '${String(model)}'. Expected '2p' or 'morton3p'.`);
   }
   if (!input.model) defaultsApplied.push("model=2p");
+  const effortSource: CpEffortSource = input.effortSource ?? "fresh_exhaustive_tests";
+  if (effortSource !== "fresh_exhaustive_tests" && effortSource !== "single_ride_or_race") {
+    throw new RangeError(
+      `Invalid effortSource '${String(effortSource)}'. Expected 'fresh_exhaustive_tests' or 'single_ride_or_race'.`,
+    );
+  }
+  if (!input.effortSource) defaultsApplied.push("effortSource=fresh_exhaustive_tests");
   if (input.weightKg !== undefined && (!Number.isFinite(input.weightKg) || input.weightKg <= 0)) {
     throw new RangeError("weightKg must be a finite positive number.");
   }
+  if (input.knownFtpWatts !== undefined && (!Number.isFinite(input.knownFtpWatts) || input.knownFtpWatts <= 0)) {
+    throw new RangeError("knownFtpWatts must be a finite positive number.");
+  }
+  if (input.knownCpWatts !== undefined && (!Number.isFinite(input.knownCpWatts) || input.knownCpWatts <= 0)) {
+    throw new RangeError("knownCpWatts must be a finite positive number.");
+  }
+
+  const buildSafetyFields = (
+    fittedCp: number,
+    usedPts: ReadonlyArray<{ durationSec: number; watts: number }>,
+  ) => {
+    const cpRounded = Math.round(fittedCp);
+    let best20mWatts: number | null = null;
+    let best60mWatts: number | null = null;
+    for (const pt of usedPts) {
+      if (pt.durationSec >= 1080 && pt.durationSec <= 1800) {
+        if (best20mWatts === null || pt.watts > best20mWatts) best20mWatts = pt.watts;
+      }
+      if (pt.durationSec >= 3000 && pt.durationSec <= 4500) {
+        if (best60mWatts === null || pt.watts > best60mWatts) best60mWatts = pt.watts;
+      }
+    }
+    const impliedMinFtpFrom20mW = best20mWatts !== null ? Math.round(0.95 * best20mWatts) : null;
+    const impliedMinFtpFrom60mW = best60mWatts !== null ? Math.round(best60mWatts) : null;
+    const estimatedFtpWatts = Math.max(
+      Math.round(fittedCp * 0.96),
+      impliedMinFtpFrom20mW ?? 0,
+      impliedMinFtpFrom60mW ?? 0,
+    );
+    const maxDurSec = usedPts[usedPts.length - 1]?.durationSec ?? 0;
+    const isLowerBoundOnly =
+      effortSource === "single_ride_or_race" ||
+      maxDurSec > 1_800 ||
+      (input.knownFtpWatts !== undefined && input.knownFtpWatts > estimatedFtpWatts) ||
+      (input.knownCpWatts !== undefined && input.knownCpWatts > cpRounded);
+
+    const lowerBoundGuidance =
+      "Fitted cpWatts already subtracts anaerobic W'/t, so multiplying cpWatts by 0.95 double-discounts W' below 0.95 × P_20min (use estimatedFtpWatts instead). Peak windows from a single ride or race (even with R² >= 0.98) are strictly a physiological LOWER BOUND under pacing, drafting, and accumulated-kJ fatigue and must never downgrade a higher declared or multi-test FTP/CP.";
+
+    caveats.push(
+      `Do not apply an additional 0.95× discount to fitted cpWatts (${cpRounded} W): the hyperbolic model already removes W'/t, so 0.95 × CP double-discounts W' below 0.95 × 20-min power (use estimatedFtpWatts=${estimatedFtpWatts} W).`,
+    );
+    if (isLowerBoundOnly) {
+      caveats.push(
+        `Single-ride / lower-bound fit (effortSource=${effortSource}): peak windows reflect race pacing, drafting, and accumulated kJ fatigue — never downgrade a higher declared or multi-test fresh FTP/CP baseline.`,
+      );
+    }
+
+    let recommendedPacingBaseline:
+      | {
+          ftpWatts: number;
+          cpWatts: number;
+          retainDeclaredBaseline: boolean;
+          summary: string;
+        }
+      | undefined;
+
+    if (input.knownFtpWatts !== undefined || input.knownCpWatts !== undefined) {
+      const declaredFtp =
+        input.knownFtpWatts !== undefined
+          ? Math.round(input.knownFtpWatts)
+          : Math.round(input.knownCpWatts! * 0.95);
+      const declaredCp =
+        input.knownCpWatts !== undefined
+          ? Math.round(input.knownCpWatts)
+          : ftpToCp(input.knownFtpWatts!);
+      const ftpWatts = Math.max(declaredFtp, estimatedFtpWatts);
+      const cpWatts = Math.max(declaredCp, cpRounded);
+      const retainDeclaredBaseline = ftpWatts > estimatedFtpWatts || cpWatts > cpRounded;
+      const summary = retainDeclaredBaseline
+        ? `Single-activity peaks (fitted CP ${cpRounded} W, estimated FTP ${estimatedFtpWatts} W) validate and stay within the athlete's higher fresh baseline; retain FTP ${ftpWatts} W / CP ${cpWatts} W for forward pacing rather than downgrading.`
+        : `Submitted efforts meet or exceed the declared baseline; use FTP ${ftpWatts} W / CP ${cpWatts} W for forward pacing.`;
+      recommendedPacingBaseline = { ftpWatts, cpWatts, retainDeclaredBaseline, summary };
+    }
+
+    return {
+      effortSource,
+      isLowerBoundOnly,
+      estimatedFtpWatts,
+      doNotApplyAdditional095Discount: true as const,
+      lowerBoundGuidance,
+      ...(recommendedPacingBaseline ? { recommendedPacingBaseline } : {}),
+    };
+  };
 
   const validAll = (input.efforts ?? [])
     .filter((e) => Number.isFinite(e.durationSec) && Number.isFinite(e.watts) && e.durationSec > 0 && e.watts > 0)
@@ -658,6 +754,8 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
       `Theoretical literature projection (Clark et al. 2018 — NOT measured from the submitted efforts/activity): after ~2h of heavy riding, effective CP typically drops ~8% (${Math.round(cp * 0.92)} W) and W' ~20% (${Math.round(wPrimeJ * 0.8)} J).`,
     );
 
+    const safety2p = buildSafetyFields(cp, pts);
+
     return {
       mode: "cp_wprime",
       result: {
@@ -673,6 +771,7 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
           wPrimeJ: Math.round(wPrimeJ * 0.8),
         },
         pointCount: pts.length,
+        ...safety2p,
       },
       assumptionsUsed,
       defaultsApplied,
@@ -822,6 +921,8 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
     `Theoretical literature projection (Clark et al. 2018 — NOT measured from the submitted efforts/activity): after ~2h of heavy riding, effective CP typically drops ~8% (${Math.round(cp * 0.92)} W) and W' ~20% (${Math.round(wPrimeJ * 0.8)} J).`,
   );
 
+  const safety3p = buildSafetyFields(cp, validAll);
+
   return {
     mode: "cp_wprime",
     result: {
@@ -838,6 +939,7 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
         wPrimeJ: Math.round(wPrimeJ * 0.8),
       },
       pointCount: validAll.length,
+      ...safety3p,
     },
     assumptionsUsed,
     defaultsApplied,

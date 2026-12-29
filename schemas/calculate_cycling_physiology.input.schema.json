@@ -280,6 +280,27 @@
           "minimum": 35,
           "maximum": 160,
           "description": "Optional rider body mass in kilograms to compute W/kg metrics."
+        },
+        "effortSource": {
+          "type": "string",
+          "enum": [
+            "fresh_exhaustive_tests",
+            "single_ride_or_race"
+          ],
+          "default": "fresh_exhaustive_tests",
+          "description": "Provenance of submitted effort peaks: fresh_exhaustive_tests (default, dedicated maximal time-trial tests) or single_ride_or_race (peak windows extracted from a single ride or mass-start race, treated strictly as a physiological lower bound)."
+        },
+        "knownFtpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 700,
+          "description": "Optional rider declared or multi-test fresh FTP in watts; used to build recommendedPacingBaseline without downgrading a higher baseline from single-ride lower-bound peaks."
+        },
+        "knownCpWatts": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 750,
+          "description": "Optional rider declared or multi-test fresh Critical Power in watts; used to build recommendedPacingBaseline without downgrading a higher baseline from single-ride lower-bound peaks."
         }
       }
     },

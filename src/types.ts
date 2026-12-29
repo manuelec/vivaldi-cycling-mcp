@@ -237,6 +237,8 @@ export interface ClimbInput {
   startKm?: number;
   endKm?: number;
   category?: string;
+  /** Internal GPX/profile 4-point boundary elevations [e0, e1, e2, e3] for 3-sector terrain splits (not exposed in JSON inputSchema). */
+  sectorElevationsM?: readonly [number, number, number, number];
 }
 
 export interface SensitivityHint {

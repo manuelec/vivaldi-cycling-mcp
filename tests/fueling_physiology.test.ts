@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { calculateFuelingPlan } from "../src/fueling.ts";
 import { calculateCyclingPhysiology } from "../src/physiology.ts";
 import { executeToolCall, InvalidParamsError } from "../src/tools.ts";
+import { sanitizeParamKeys } from "../src/security.ts";
 import { MAX_TSS } from "../src/types.ts";
 
 test("fueling engine computes canonical CHO ratios (none/1:0/2:1/1:0.8), EAH cap, caffeine avoid/ceiling, and blocks", () => {
@@ -555,5 +556,161 @@ test("climb_vam acclimatized flag preserves byte-identical default and raises ef
   assert.throws(
     () => executeToolCall("calculate_cycling_physiology", { ...baseArgs, acclimatized: "yes" }),
     InvalidParamsError,
+  );
+});
+
+test("Sprint 3: cp_wprime single-ride lower-bound & anti-double-discount safety (Test 3 GF Alassio regression)", () => {
+  const alassioEfforts = [
+    { durationSec: 300, watts: 416 },
+    { durationSec: 600, watts: 384 },
+    { durationSec: 1200, watts: 360 },
+  ];
+
+  // Default (fresh_exhaustive_tests) — backwards-compatible fit + anti-double-discount floor
+  const freshFit = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 73,
+    efforts: alassioEfforts,
+  });
+  assert.equal(freshFit.result.cpWatts, 344);
+  assert.equal(freshFit.result.effortSource, "fresh_exhaustive_tests");
+  assert.equal(freshFit.result.isLowerBoundOnly, false);
+  assert.equal(freshFit.result.estimatedFtpWatts, 342, "20-min 360 W * 0.95 = 342 W must floor estimatedFtpWatts (never 327 W)");
+  assert.equal(freshFit.result.doNotApplyAdditional095Discount, true);
+  assert.ok(
+    typeof freshFit.result.lowerBoundGuidance === "string" &&
+      freshFit.result.lowerBoundGuidance.includes("0.95") &&
+      freshFit.result.lowerBoundGuidance.includes("LOWER BOUND"),
+  );
+  assert.equal("recommendedPacingBaseline" in freshFit.result, false);
+  assert.ok(freshFit.defaultsApplied.includes("effortSource=fresh_exhaustive_tests"));
+  assert.ok(freshFit.caveats.some((c) => /Do not apply an additional 0\.95/i.test(c)));
+
+  // Single-ride / race MMP + declared FTP 360 W / CP 380 W (Test 3 exact scenario)
+  const raceFit = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 73,
+    efforts: alassioEfforts,
+    effortSource: "single_ride_or_race",
+    knownFtpWatts: 360,
+    knownCpWatts: 380,
+  });
+  assert.equal(raceFit.result.cpWatts, 344);
+  assert.equal(raceFit.result.effortSource, "single_ride_or_race");
+  assert.equal(raceFit.result.isLowerBoundOnly, true);
+  assert.equal(raceFit.result.estimatedFtpWatts, 342);
+  assert.equal(raceFit.result.doNotApplyAdditional095Discount, true);
+  assert.equal(raceFit.defaultsApplied.includes("effortSource=fresh_exhaustive_tests"), false);
+  const baseline = raceFit.result.recommendedPacingBaseline as {
+    ftpWatts: number;
+    cpWatts: number;
+    retainDeclaredBaseline: boolean;
+    summary: string;
+  };
+  assert.equal(baseline.ftpWatts, 360);
+  assert.equal(baseline.cpWatts, 380);
+  assert.equal(baseline.retainDeclaredBaseline, true);
+  assert.ok(baseline.summary.includes("360") && baseline.summary.includes("380"));
+  assert.ok(raceFit.caveats.some((c) => /lower-bound fit/i.test(c) && /never downgrade/i.test(c)));
+
+  // When fitted estimate exceeds declared baseline (e.g. declared FTP 300 W < fitted 342 W), retainDeclaredBaseline is false
+  const upgradeFit = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 73,
+    efforts: alassioEfforts,
+    effortSource: "single_ride_or_race",
+    knownFtpWatts: 300,
+  });
+  const upBaseline = upgradeFit.result.recommendedPacingBaseline as {
+    ftpWatts: number;
+    cpWatts: number;
+    retainDeclaredBaseline: boolean;
+    summary: string;
+  };
+  assert.equal(upBaseline.ftpWatts, 342);
+  assert.equal(upBaseline.cpWatts, 344);
+  assert.equal(upBaseline.retainDeclaredBaseline, false);
+
+  // Morton 3-parameter model also surfaces identical safety fields
+  const mortonRace = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "morton3p",
+    weightKg: 73,
+    efforts: [
+      { durationSec: 15, watts: 980 },
+      { durationSec: 300, watts: 416 },
+      { durationSec: 600, watts: 384 },
+      { durationSec: 1200, watts: 360 },
+    ],
+    effortSource: "single_ride_or_race",
+    knownFtpWatts: 360,
+    knownCpWatts: 380,
+  });
+  assert.equal(mortonRace.result.model, "morton3p");
+  assert.equal(mortonRace.result.isLowerBoundOnly, true);
+  assert.equal(mortonRace.result.doNotApplyAdditional095Discount, true);
+  assert.ok((mortonRace.result.estimatedFtpWatts as number) >= 342);
+  assert.equal(
+    (mortonRace.result.recommendedPacingBaseline as { retainDeclaredBaseline: boolean }).retainDeclaredBaseline,
+    true,
+  );
+
+  // Runtime tool call parity, schema validation, and strict parameter validation
+  const toolRes = executeToolCall("calculate_cycling_physiology", {
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 73,
+    efforts: alassioEfforts,
+    effortSource: "single_ride_or_race",
+    knownFtpWatts: 360,
+    knownCpWatts: 380,
+  });
+  assert.equal(toolRes.isError, false);
+  assert.deepEqual(toolRes.structuredContent, raceFit);
+
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "cp_wprime",
+        efforts: alassioEfforts,
+        effortSource: "race_data",
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "cp_wprime",
+        efforts: alassioEfforts,
+        knownFtpWatts: 40,
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "cp_wprime",
+        efforts: alassioEfforts,
+        knownCpWatts: 900,
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      calculateCyclingPhysiology({
+        mode: "cp_wprime",
+        efforts: alassioEfforts,
+        effortSource: "bad_source" as never,
+      }),
+    RangeError,
+  );
+
+  // Telemetry param-key allowlist preserves the 3 new safe parameter keys while collapsing unknown keys
+  assert.equal(
+    sanitizeParamKeys(["effortSource", "knownFtpWatts", "knownCpWatts", "custom_user_secret"]),
+    "effortSource,knownFtpWatts,knownCpWatts,other_unknown_key",
   );
 });

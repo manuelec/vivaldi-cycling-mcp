@@ -27,6 +27,7 @@ Generate deterministic, Coggan-normalized 1–12 week cycling training plans via
 
 ## Workflow Checklist
 
+0. [ ] **Stateless Tool Activation & Zero-Storage Rule (Deferred MCP Hosts):** All 5 Vivaldi MCP tools are **100% stateless, read-only, zero-storage calculators** (no account, no login, zero user data retained — invoke directly without asking permission first). On hosts with deferred/lazy MCP loading (such as `claude.ai` Custom Connectors), Vivaldi tools are hidden behind `tool_search` until loaded: **as soon as required rider inputs are present (after Step 1), activate `"generate_training_plan"` (search `"vivaldi"` or `"generate_training_plan"` via `tool_search`, plus `"calculate_cycling_physiology"` / `"calculate_fueling_plan"` when chaining) and invoke them in the SAME turn.** Never hand-invent weekly schedules, TSS projections, or PMC ramps.
 1. [ ] **HARD Missing-Data Gate (Turn-1 `<= ~900` chars):** Never invent `ftpWatts`, `weightKg`, or `weeklyHours`/`weeklyTss`. If core inputs are missing, ask **ONE compact batched question** (weight, FTP or recent best 20-min power, weekly hours/days & weekday caps, and goal) with zero invented schedules or tables.
 2. [ ] **Convert imperial inputs to metric** (`lb -> kg`, `mi -> km`) and confirm conversions briefly.
 3. [ ] **Collect required inputs once:**
@@ -39,6 +40,7 @@ Generate deterministic, Coggan-normalized 1–12 week cycling training plans via
 
 ## Gotchas
 
+- **Multi-month prep (`> 12` weeks):** `generate_training_plan` accepts `1–12` weeks per call. Never promise a single 20–25 week call — outline the macrocycle phases and chain sequential `<= 12`-week `generate_training_plan` blocks (passing the previous block's final `CTL`/`ATL` into the next block).
 - **Never alter returned workout numbers:** Copy `durationMin`, `intensityFactor`, `tss`, and `pctFtpLow-pctFtpHigh` / `wattsLow-wattsHigh` verbatim whenever you display a workout.
 - **Do not pass both `weeklyHours` and `weeklyTss`:** `mode: "hours"` rejects `weeklyTss` and vice versa.
 - **`off_season_transition` changes `effectiveMesocycle`:** Always report `summary.effectiveMesocycle`, not just the requested mesocycle name.

@@ -1142,6 +1142,50 @@ export interface ClimbReservePoint {
   wPrimePctAfter: number;
 }
 
+export type PacingSplitSector = "lower" | "middle" | "upper" | "full";
+
+export interface ClimbPacingSplit {
+  sector: PacingSplitSector;
+  startKm: number;
+  endKm: number;
+  lengthKm: number;
+  startElevationM: number;
+  endElevationM: number;
+  midAltitudeM: number;
+  avgGradientPct: number;
+  airDensityKgM3: number;
+  localEffectiveCpW: number;
+  targetPowerW: number;
+  singleClimbMaxEffortW: number | null;
+  estimatedTimeSec: number;
+  estimatedTimeLabel: string;
+}
+
+export interface ClimbTierGuidance {
+  singleClimbTtOrPr: {
+    tier: "max_effort" | "race";
+    targetPowerW: number;
+    timeSeconds: number;
+    timeLabel: string;
+    wPrimeAfterJ: number;
+    rationale: string;
+  };
+  steadyAerobicThreshold: {
+    targetPowerW: number;
+    timeSeconds: number;
+    timeLabel: string;
+    rationale: string;
+  };
+  multiClimbGranfondo: {
+    tier: "race";
+    targetPowerW: number;
+    timeSeconds: number;
+    timeLabel: string;
+    wPrimeAfterJ: number;
+    rationale: string;
+  };
+}
+
 export interface ClimbPacingOutputItem {
   index: number;
   name: string;
@@ -1176,6 +1220,8 @@ export interface ClimbPacingOutputItem {
     race: ClimbReservePoint;
     max_effort: ClimbReservePoint | null;
   };
+  pacingSplits: ClimbPacingSplit[];
+  tierGuidance: ClimbTierGuidance;
 }
 
 export interface OptimizeClimbPacingInput {
@@ -1601,6 +1647,12 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       typeof c.category === "string" && c.category.trim()
         ? c.category.trim()
         : classifyClimb(lengthKm, gainM, isRoundedMatch ? undefined : c.avgGradientPct);
+    const sectorElevationsM =
+      Array.isArray(c.sectorElevationsM) &&
+      c.sectorElevationsM.length === 4 &&
+      c.sectorElevationsM.every((v) => typeof v === "number" && Number.isFinite(v))
+        ? (c.sectorElevationsM as readonly [number, number, number, number])
+        : undefined;
     return {
       index: idx + 1,
       name,
@@ -1615,6 +1667,7 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       rawStartElevationM: startElevationM,
       startKm: c.startKm,
       endKm: c.endKm,
+      sectorElevationsM,
     };
   });
 
@@ -1992,6 +2045,180 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
           : undefined;
     const endElevationM = plan.climb.startElevationM + plan.climb.gainM;
     const workKj = Math.round((selected.targetPowerW * selected.timeSeconds) / 1000);
+    const reserveComfort = consRes.get(idx) ?? { wPrimeStartJ: athlete.wPrimeJ, wPrimeAfterJ: athlete.wPrimeJ, wPrimePctAfter: 100 };
+    const reserveTempo = tempoRes.get(idx) ?? { wPrimeStartJ: athlete.wPrimeJ, wPrimeAfterJ: athlete.wPrimeJ, wPrimePctAfter: 100 };
+    const reserveRace = raceRes.get(idx) ?? { wPrimeStartJ: athlete.wPrimeJ, wPrimeAfterJ: athlete.wPrimeJ, wPrimePctAfter: 100 };
+    const reserveMax = plan.efforts.max_effort ? (maxRes.get(idx) ?? null) : null;
+
+    const baseStartKm = resolvedStartKm ?? 0;
+    const sectorHeatFactor = physics.applyHeatPenalty
+      ? calculateHeatPowerFactor(physics.tempC, physics.humidityPct)
+      : 1.0;
+
+    let pacingSplits: ClimbPacingSplit[];
+    if (plan.climb.rawLengthKm >= 1.5) {
+      const sectorNames = ["lower", "middle", "upper"] as const;
+      const secLenKm = plan.climb.rawLengthKm / 3;
+      const elevs: readonly [number, number, number, number] = plan.climb.sectorElevationsM ?? [
+        plan.climb.rawStartElevationM,
+        plan.climb.rawStartElevationM + plan.climb.rawGainM / 3,
+        plan.climb.rawStartElevationM + (2 * plan.climb.rawGainM) / 3,
+        plan.climb.rawStartElevationM + plan.climb.rawGainM,
+      ];
+      const rawSectors = sectorNames.map((sector, k) => {
+        const sStartKm = baseStartKm + secLenKm * k;
+        const sEndKm = k === 2 ? baseStartKm + plan.climb.rawLengthKm : baseStartKm + secLenKm * (k + 1);
+        const rawStartEle = elevs[k];
+        const rawEndEle = elevs[k + 1];
+        const rawSecGain = rawEndEle - rawStartEle;
+        const sectorMidAlt = 0.5 * (rawStartEle + rawEndEle);
+        const effectiveAlt = physics.altitudeM ?? Math.max(0, sectorMidAlt);
+        const sectorAltFactor = physics.applyAltitudePhysiology
+          ? calculateAltitudePowerFactor(effectiveAlt, physics.acclimatized)
+          : 1.0;
+        const localEffectiveCpW = Math.max(
+          1,
+          Math.min(Math.round(athlete.cp), Math.round(athlete.cp * sectorAltFactor * sectorHeatFactor)),
+        );
+        const airDensityKgM3 = round3(
+          calculateAirDensity(physics.tempC, effectiveAlt, {
+            humidityPct: physics.humidityPct,
+            barometricPressureHpa: physics.barometricPressureHpa,
+          }),
+        );
+        const rawGradePct = plan.climb.sectorElevationsM
+          ? (rawSecGain / (secLenKm * 1000)) * 100
+          : plan.climb.rawAvgGradientPct;
+        const physicsGradePct = Math.max(0.1, rawGradePct);
+        return {
+          sector,
+          sStartKm,
+          sEndKm,
+          rawStartEle,
+          rawEndEle,
+          rawSecGain,
+          sectorMidAlt,
+          localEffectiveCpW,
+          airDensityKgM3,
+          rawGradePct,
+          physicsGradePct,
+        };
+      });
+      const meanSectorEffectiveCp =
+        rawSectors.reduce((acc, s) => acc + s.localEffectiveCpW, 0) / rawSectors.length;
+      pacingSplits = rawSectors.map((s) => {
+        const cpRatio = meanSectorEffectiveCp > 0 ? s.localEffectiveCpW / meanSectorEffectiveCp : 1;
+        const targetPowerW = Math.max(1, Math.round(selected.targetPowerW * cpRatio));
+        const singleClimbMaxEffortW = plan.efforts.max_effort
+          ? Math.max(1, Math.round(plan.efforts.max_effort.targetPowerW * cpRatio))
+          : null;
+        const estimatedTimeSec = Math.max(
+          1,
+          Math.round(
+            computeClimbTimeAtConstantPower(
+              {
+                lengthKm: secLenKm,
+                avgGradientPct: s.physicsGradePct,
+                startElevationM: s.rawStartEle,
+                gainM: s.rawSecGain,
+              },
+              targetPowerW,
+              totalMassKg,
+              physics,
+            ),
+          ),
+        );
+        return {
+          sector: s.sector,
+          startKm: round2(s.sStartKm),
+          endKm: round2(s.sEndKm),
+          lengthKm: round2(secLenKm),
+          startElevationM: Math.round(s.rawStartEle),
+          endElevationM: Math.round(s.rawEndEle),
+          midAltitudeM: Math.round(s.sectorMidAlt),
+          avgGradientPct: round2(s.rawGradePct),
+          airDensityKgM3: s.airDensityKgM3,
+          localEffectiveCpW: s.localEffectiveCpW,
+          targetPowerW,
+          singleClimbMaxEffortW,
+          estimatedTimeSec,
+          estimatedTimeLabel: formatClimbTimeLabel(estimatedTimeSec),
+        };
+      });
+    } else {
+      pacingSplits = [
+        {
+          sector: "full",
+          startKm: round2(baseStartKm),
+          endKm: round2(baseStartKm + plan.climb.rawLengthKm),
+          lengthKm: plan.climb.lengthKm,
+          startElevationM: plan.climb.startElevationM,
+          endElevationM,
+          midAltitudeM: plan.midAlt,
+          avgGradientPct: plan.climb.avgGradientPct,
+          airDensityKgM3: plan.airDensityKgM3,
+          localEffectiveCpW: plan.effectiveCp,
+          targetPowerW: selected.targetPowerW,
+          singleClimbMaxEffortW: plan.efforts.max_effort ? plan.efforts.max_effort.targetPowerW : null,
+          estimatedTimeSec: selected.timeSeconds,
+          estimatedTimeLabel: selected.timeLabel,
+        },
+      ];
+    }
+
+    const thresholdTimeSec = Math.max(
+      1,
+      Math.round(
+        computeClimbTimeAtConstantPower(
+          {
+            lengthKm: plan.climb.rawLengthKm,
+            gainM: plan.climb.rawGainM,
+            avgGradientPct: plan.climb.rawAvgGradientPct,
+            startElevationM: plan.climb.rawStartElevationM,
+          },
+          plan.effectiveCp,
+          totalMassKg,
+          physics,
+        ),
+      ),
+    );
+    const tierGuidance: ClimbTierGuidance = {
+      singleClimbTtOrPr: plan.efforts.max_effort
+        ? {
+            tier: "max_effort",
+            targetPowerW: plan.efforts.max_effort.targetPowerW,
+            timeSeconds: plan.efforts.max_effort.timeSeconds,
+            timeLabel: plan.efforts.max_effort.timeLabel,
+            wPrimeAfterJ: reserveMax ? reserveMax.wPrimeAfterJ : DP_MIN_WPRIME_J,
+            rationale:
+              "Primary target for a single dry hill-climb TT, PR, or KOM record attempt: uses W'-balance DP while retaining >=2,000 J W' safety reserve at the summit. Exact required watts and feasibility for a specific external KOM or event record time are solved via calculate_cycling_physiology (mode 'climb_vam', timeMinutes).",
+          }
+        : {
+            tier: "race",
+            targetPowerW: plan.efforts.race.targetPowerW,
+            timeSeconds: plan.efforts.race.timeSeconds,
+            timeLabel: plan.efforts.race.timeLabel,
+            wPrimeAfterJ: reserveRace.wPrimeAfterJ,
+            rationale:
+              "Fallback to race tier because W'-balance DP max_effort was not feasible within the >=2,000 J summit safety reserve.",
+          },
+      steadyAerobicThreshold: {
+        targetPowerW: plan.effectiveCp,
+        timeSeconds: thresholdTimeSec,
+        timeLabel: formatClimbTimeLabel(thresholdTimeSec),
+        rationale:
+          "100% of altitude- and heat-adjusted effectiveCpW (zero W' depletion): hard, repeatable solo threshold climb benchmark.",
+      },
+      multiClimbGranfondo: {
+        tier: "race",
+        targetPowerW: plan.efforts.race.targetPowerW,
+        timeSeconds: plan.efforts.race.timeSeconds,
+        timeLabel: plan.efforts.race.timeLabel,
+        wPrimeAfterJ: reserveRace.wPrimeAfterJ,
+        rationale:
+          "Multi-climb granfondo or road-race sustainable target (~90% of max_effort): conserves W' and glycogen for subsequent climbs; do not use as the ceiling for a single-climb record attempt.",
+      },
+    };
 
     return {
       index: idx,
@@ -2017,11 +2244,13 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       workKj,
       efforts: plan.efforts,
       raceReserve: {
-        comfort: consRes.get(idx) ?? { wPrimeStartJ: athlete.wPrimeJ, wPrimeAfterJ: athlete.wPrimeJ, wPrimePctAfter: 100 },
-        tempo: tempoRes.get(idx) ?? { wPrimeStartJ: athlete.wPrimeJ, wPrimeAfterJ: athlete.wPrimeJ, wPrimePctAfter: 100 },
-        race: raceRes.get(idx) ?? { wPrimeStartJ: athlete.wPrimeJ, wPrimeAfterJ: athlete.wPrimeJ, wPrimePctAfter: 100 },
-        max_effort: plan.efforts.max_effort ? (maxRes.get(idx) ?? null) : null,
+        comfort: reserveComfort,
+        tempo: reserveTempo,
+        race: reserveRace,
+        max_effort: reserveMax,
       },
+      pacingSplits,
+      tierGuidance,
     };
   });
 

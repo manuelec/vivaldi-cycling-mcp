@@ -129,7 +129,9 @@
           "recommendedTimeLabel",
           "workKj",
           "efforts",
-          "raceReserve"
+          "raceReserve",
+          "pacingSplits",
+          "tierGuidance"
         ],
         "properties": {
           "index": {
@@ -539,6 +541,210 @@
                     "type": "null"
                   }
                 ]
+              }
+            }
+          },
+          "pacingSplits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sector",
+                "startKm",
+                "endKm",
+                "lengthKm",
+                "startElevationM",
+                "endElevationM",
+                "midAltitudeM",
+                "avgGradientPct",
+                "airDensityKgM3",
+                "localEffectiveCpW",
+                "targetPowerW",
+                "singleClimbMaxEffortW",
+                "estimatedTimeSec",
+                "estimatedTimeLabel"
+              ],
+              "properties": {
+                "sector": {
+                  "type": "string",
+                  "enum": [
+                    "lower",
+                    "middle",
+                    "upper",
+                    "full"
+                  ]
+                },
+                "startKm": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "endKm": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "lengthKm": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "startElevationM": {
+                  "type": "integer"
+                },
+                "endElevationM": {
+                  "type": "integer"
+                },
+                "midAltitudeM": {
+                  "type": "integer"
+                },
+                "avgGradientPct": {
+                  "type": "number"
+                },
+                "airDensityKgM3": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "localEffectiveCpW": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "targetPowerW": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "singleClimbMaxEffortW": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "estimatedTimeSec": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "estimatedTimeLabel": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "tierGuidance": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "singleClimbTtOrPr",
+              "steadyAerobicThreshold",
+              "multiClimbGranfondo"
+            ],
+            "properties": {
+              "singleClimbTtOrPr": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "tier",
+                  "targetPowerW",
+                  "timeSeconds",
+                  "timeLabel",
+                  "wPrimeAfterJ",
+                  "rationale"
+                ],
+                "properties": {
+                  "tier": {
+                    "type": "string",
+                    "enum": [
+                      "max_effort",
+                      "race"
+                    ]
+                  },
+                  "targetPowerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "timeSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "timeLabel": {
+                    "type": "string"
+                  },
+                  "wPrimeAfterJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "rationale": {
+                    "type": "string"
+                  }
+                }
+              },
+              "steadyAerobicThreshold": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "targetPowerW",
+                  "timeSeconds",
+                  "timeLabel",
+                  "rationale"
+                ],
+                "properties": {
+                  "targetPowerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "timeSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "timeLabel": {
+                    "type": "string"
+                  },
+                  "rationale": {
+                    "type": "string"
+                  }
+                }
+              },
+              "multiClimbGranfondo": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "tier",
+                  "targetPowerW",
+                  "timeSeconds",
+                  "timeLabel",
+                  "wPrimeAfterJ",
+                  "rationale"
+                ],
+                "properties": {
+                  "tier": {
+                    "type": "string",
+                    "enum": [
+                      "race"
+                    ]
+                  },
+                  "targetPowerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "timeSeconds": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "timeLabel": {
+                    "type": "string"
+                  },
+                  "wPrimeAfterJ": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "rationale": {
+                    "type": "string"
+                  }
+                }
               }
             }
           }

@@ -10,7 +10,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 20,
-      "description": "Ordered list of climbs. Alternatively pass flat single-climb fields (lengthKm, gainM, avgGradientPct, startElevationM).",
+      "description": "Ordered list of climbs. Alternatively pass flat single-climb fields (lengthKm, gainM, avgGradientPct, startElevationM). Modeled climb time is sensitive to exact side-specific lengthKm, gainM, and startElevationM; verifying named climbs against public altimetry when not supplied by the rider avoids ~2-4 min memory-recall error.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -31,7 +31,8 @@
           "gainM": {
             "type": "number",
             "minimum": 10,
-            "maximum": 4500
+            "maximum": 4500,
+            "description": "Climb elevation gain in meters; exact side-specific gainM (verified against public altimetry when not supplied by the rider) prevents ~2-4 min timing error."
           },
           "avgGradientPct": {
             "type": "number",
@@ -72,7 +73,7 @@
       "type": "number",
       "minimum": 10,
       "maximum": 4500,
-      "description": "Single-climb elevation gain in meters."
+      "description": "Single-climb elevation gain in meters; exact side-specific gainM (verified against public altimetry when not supplied by the rider) prevents ~2-4 min timing error."
     },
     "avgGradientPct": {
       "type": "number",
@@ -129,7 +130,7 @@
         "max_effort"
       ],
       "default": "race",
-      "description": "Headline effort intensity tier on climbs and non-climb transit: comfort (aerobic endurance ~65-75% CP in solo_training; steady sportive endurance ~75-80% CP in group_granfondo/competitive_race), tempo (structured ~76-87% CP in solo_training; ~80-95% CP in events), race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race)."
+      "description": "Headline effort intensity tier on climbs and non-climb transit: comfort (aerobic endurance ~65-75% CP in solo_training; steady sportive endurance ~75-80% CP in group_granfondo/competitive_race), tempo (structured ~76-87% CP in solo_training; ~80-95% CP in events), race (~90% of max_effort, conserving W' and glycogen across multi-climb granfondos or road races), or max_effort (headline tier for a single dry hill-climb TT, PR, or KOM attempt using W'-balance DP while retaining >=2,000 J W' summit reserve). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, plus climbs[].pacingSplits and climbs[].tierGuidance, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race)."
     },
     "rideContext": {
       "type": "string",

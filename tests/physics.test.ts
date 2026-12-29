@@ -588,3 +588,119 @@ test("environment.acclimatized defaults to byte-identical false and applies ~4.0
     InvalidParamsError,
   );
 });
+
+test("Sprint 3: 3-sector altitude/terrain-coupled pacingSplits, tierGuidance, short-climb full sector, and zero-drift Stelvio Prato", () => {
+  const stelvioBormio = {
+    name: "Passo dello Stelvio (Bormio)",
+    lengthKm: 21.63,
+    gainM: 1549,
+    startElevationM: 1201,
+  };
+  const athlete = { ftpWatts: 360, cpWatts: 380, weightKg: 73 };
+
+  for (const acclimatized of [false, true]) {
+    const out = optimizeClimbPacing({
+      climbs: [stelvioBormio],
+      athlete,
+      intent: "max_effort",
+      environment: { tempC: 14, humidityPct: 50, acclimatized },
+      equipment: { bikeProfile: "race_road_drops", bikeMassKg: 7.8, waterMassKg: 0.75 },
+    });
+    const climb = out.climbs[0];
+    assert.equal(climb.pacingSplits.length, 3, "Long climb (>=1.5 km) must emit 3 sectors");
+    const [lower, middle, upper] = climb.pacingSplits;
+    assert.deepEqual(
+      climb.pacingSplits.map((s) => s.sector),
+      ["lower", "middle", "upper"],
+    );
+
+    // Elevation rises monotonically, air density & localEffectiveCpW drop monotonically, power tapers downward
+    assert.ok(lower.startElevationM < lower.endElevationM);
+    assert.ok(lower.endElevationM <= middle.endElevationM && middle.endElevationM < upper.endElevationM);
+    assert.ok(lower.airDensityKgM3 > middle.airDensityKgM3 && middle.airDensityKgM3 > upper.airDensityKgM3);
+    assert.ok(lower.localEffectiveCpW > middle.localEffectiveCpW && middle.localEffectiveCpW > upper.localEffectiveCpW);
+    assert.ok(
+      lower.targetPowerW > middle.targetPowerW && middle.targetPowerW > upper.targetPowerW,
+      `Expected downward altitude power taper (acclimatized=${acclimatized}), got ${lower.targetPowerW}/${middle.targetPowerW}/${upper.targetPowerW} W`,
+    );
+    assert.ok(
+      lower.singleClimbMaxEffortW > middle.singleClimbMaxEffortW &&
+        middle.singleClimbMaxEffortW > upper.singleClimbMaxEffortW,
+      "singleClimbMaxEffortW must taper downward with altitude",
+    );
+    for (const s of climb.pacingSplits) {
+      assert.ok(s.estimatedTimeSec > 0 && /^\d+:\d{2}(:\d{2})?$/.test(s.estimatedTimeLabel));
+      assert.ok(s.lengthKm > 0 && s.endKm > s.startKm);
+    }
+
+    // tierGuidance distinguishes single-climb TT/PR (max_effort), steady aerobic threshold (effectiveCpW), and multi-climb granfondo (race)
+    assert.equal(climb.tierGuidance.singleClimbTtOrPr.tier, "max_effort");
+    assert.equal(climb.tierGuidance.singleClimbTtOrPr.targetPowerW, climb.efforts.max_effort.targetPowerW);
+    assert.equal(climb.tierGuidance.singleClimbTtOrPr.timeSeconds, climb.efforts.max_effort.timeSeconds);
+    assert.ok(climb.tierGuidance.singleClimbTtOrPr.wPrimeAfterJ >= DP_MIN_WPRIME_J);
+    assert.equal(climb.tierGuidance.steadyAerobicThreshold.targetPowerW, climb.effectiveCpW);
+    assert.equal(climb.tierGuidance.multiClimbGranfondo.tier, "race");
+    assert.equal(climb.tierGuidance.multiClimbGranfondo.targetPowerW, climb.efforts.race.targetPowerW);
+    assert.ok(
+      climb.tierGuidance.multiClimbGranfondo.targetPowerW < climb.tierGuidance.singleClimbTtOrPr.targetPowerW,
+    );
+  }
+
+  // Short climb (< 1.5 km) collapses cleanly into 1 "full" sector
+  const shortOut = optimizeClimbPacing({
+    climbs: [{ name: "Short Ramp", lengthKm: 1.0, gainM: 80, startElevationM: 400 }],
+    athlete,
+    intent: "race",
+  });
+  assert.equal(shortOut.climbs[0].pacingSplits.length, 1);
+  assert.equal(shortOut.climbs[0].pacingSplits[0].sector, "full");
+  assert.equal(shortOut.climbs[0].pacingSplits[0].targetPowerW, shortOut.climbs[0].recommendedTargetW);
+
+  // GPX / elevationProfile multi-gradient climb reflects real terrain variation per sector (not uniform grade)
+  // Build a 6 km climb starting after 1 km flat:
+  //   0..1 km flat @ 500 m
+  //   1..3 km steep lower third @ 10% (+200 m -> 700 m)
+  //   3..5 km gentler middle third @ 3.5% (+70 m -> 770 m)
+  //   5..7 km steep upper third @ 9.5% (+190 m -> 960 m)
+  //   7..8 km descent to 900 m
+  const multiGradeProfile: Array<{ distanceKm: number; elevationM: number }> = [];
+  for (let i = 0; i <= 160; i++) {
+    const d = (i / 160) * 8.0;
+    let ele: number;
+    if (d <= 1.0) ele = 500;
+    else if (d <= 3.0) ele = 500 + (d - 1.0) * 100;
+    else if (d <= 5.0) ele = 700 + (d - 3.0) * 35;
+    else if (d <= 7.0) ele = 770 + (d - 5.0) * 95;
+    else ele = 960 - (d - 7.0) * 60;
+    multiGradeProfile.push({ distanceKm: Number(d.toFixed(4)), elevationM: Number(ele.toFixed(2)) });
+  }
+  const gpxMulti = analyzeRouteGpx({
+    elevationProfile: multiGradeProfile,
+    athlete,
+    intent: "max_effort",
+    climbPreset: "major_climbs",
+  });
+  assert.equal(gpxMulti.climbs.length, 1, `Expected 1 major climb, got ${gpxMulti.climbs.length}`);
+  const gSplits = gpxMulti.climbs[0].pacingSplits;
+  assert.equal(gSplits.length, 3);
+  assert.ok(
+    gSplits[0].avgGradientPct > gSplits[1].avgGradientPct + 3 &&
+      gSplits[2].avgGradientPct > gSplits[1].avgGradientPct + 3,
+    `Expected steep-gentle-steep terrain gradients in GPX pacingSplits, got ${gSplits.map((s) => s.avgGradientPct).join("%, ")}%`,
+  );
+
+  // Zero-drift regression on canonical README Stelvio Prato example
+  const readmeStelvio = optimizeClimbPacing({
+    athlete: { ftpWatts: 280, weightKg: 70 },
+    climbs: [{ name: "Passo dello Stelvio (Prato)", lengthKm: 24.3, gainM: 1808, startElevationM: 950 }],
+    intent: "race",
+    environment: { tempC: 16, humidityPct: 55 },
+    equipment: { bikeProfile: "race_road_drops", roadSurface: "standard_road_tarmac" },
+  });
+  assert.equal(readmeStelvio.totalTimeSec, 6529);
+  assert.equal(readmeStelvio.rideContext, "solo_training");
+  assert.equal(readmeStelvio.climbs[0].recommendedTargetW, 242);
+  assert.equal(readmeStelvio.climbs[0].effectiveCpW, 266);
+  assert.equal(readmeStelvio.climbs[0].airDensityKgM3, 0.971);
+  assert.equal(readmeStelvio.athleteSummary.totalMassKg, 80.1);
+});

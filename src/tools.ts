@@ -336,6 +336,88 @@ const RESERVE_POINT_SCHEMA = {
   },
 } as const;
 
+const PACING_SPLIT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "sector",
+    "startKm",
+    "endKm",
+    "lengthKm",
+    "startElevationM",
+    "endElevationM",
+    "midAltitudeM",
+    "avgGradientPct",
+    "airDensityKgM3",
+    "localEffectiveCpW",
+    "targetPowerW",
+    "singleClimbMaxEffortW",
+    "estimatedTimeSec",
+    "estimatedTimeLabel",
+  ],
+  properties: {
+    sector: { type: "string", enum: ["lower", "middle", "upper", "full"] },
+    startKm: { type: "number", minimum: 0 },
+    endKm: { type: "number", minimum: 0 },
+    lengthKm: { type: "number", minimum: 0 },
+    startElevationM: { type: "integer" },
+    endElevationM: { type: "integer" },
+    midAltitudeM: { type: "integer" },
+    avgGradientPct: { type: "number" },
+    airDensityKgM3: { type: "number", minimum: 0 },
+    localEffectiveCpW: { type: "number", minimum: 0 },
+    targetPowerW: { type: "number", minimum: 0 },
+    singleClimbMaxEffortW: { anyOf: [{ type: "number", minimum: 0 }, { type: "null" }] },
+    estimatedTimeSec: { type: "integer", minimum: 1 },
+    estimatedTimeLabel: { type: "string" },
+  },
+} as const;
+
+const TIER_GUIDANCE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["singleClimbTtOrPr", "steadyAerobicThreshold", "multiClimbGranfondo"],
+  properties: {
+    singleClimbTtOrPr: {
+      type: "object",
+      additionalProperties: false,
+      required: ["tier", "targetPowerW", "timeSeconds", "timeLabel", "wPrimeAfterJ", "rationale"],
+      properties: {
+        tier: { type: "string", enum: ["max_effort", "race"] },
+        targetPowerW: { type: "number", minimum: 0 },
+        timeSeconds: { type: "integer", minimum: 1 },
+        timeLabel: { type: "string" },
+        wPrimeAfterJ: { type: "number", minimum: 0 },
+        rationale: { type: "string" },
+      },
+    },
+    steadyAerobicThreshold: {
+      type: "object",
+      additionalProperties: false,
+      required: ["targetPowerW", "timeSeconds", "timeLabel", "rationale"],
+      properties: {
+        targetPowerW: { type: "number", minimum: 0 },
+        timeSeconds: { type: "integer", minimum: 1 },
+        timeLabel: { type: "string" },
+        rationale: { type: "string" },
+      },
+    },
+    multiClimbGranfondo: {
+      type: "object",
+      additionalProperties: false,
+      required: ["tier", "targetPowerW", "timeSeconds", "timeLabel", "wPrimeAfterJ", "rationale"],
+      properties: {
+        tier: { type: "string", enum: ["race"] },
+        targetPowerW: { type: "number", minimum: 0 },
+        timeSeconds: { type: "integer", minimum: 1 },
+        timeLabel: { type: "string" },
+        wPrimeAfterJ: { type: "number", minimum: 0 },
+        rationale: { type: "string" },
+      },
+    },
+  },
+} as const;
+
 const CLIMB_PACING_ITEM_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -361,6 +443,8 @@ const CLIMB_PACING_ITEM_SCHEMA = {
     "workKj",
     "efforts",
     "raceReserve",
+    "pacingSplits",
+    "tierGuidance",
   ],
   properties: {
     index: { type: "integer", minimum: 1 },
@@ -410,6 +494,13 @@ const CLIMB_PACING_ITEM_SCHEMA = {
         },
       },
     },
+    pacingSplits: {
+      type: "array",
+      minItems: 1,
+      maxItems: 3,
+      items: PACING_SPLIT_SCHEMA,
+    },
+    tierGuidance: TIER_GUIDANCE_SCHEMA,
   },
 } as const;
 
@@ -439,7 +530,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "optimize_climb_pacing",
     title: "Optimize Climb Pacing (W' Balance)",
     description:
-      "Computes deterministic climb power targets, summit finish times, work (kJ), and post-climb W' reserve trajectories for a single climb or sequence of climbs from known rider FTP/CP and body weight. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve, while intent selects the headline tier for recommendedTargetW, totalTimeSec, optional estimatedTotalRouteTimeSec non-climb transit, and sensitivityHints. Solves forward summit times and power tiers from rider FTP/CP; inverse target-time-to-required-watts and PR/KOM feasibility checks live in calculate_cycling_physiology (mode 'climb_vam'). Use when pacing a climb, estimating time-to-summit or multi-climb race/granfondo targets, or testing bike, road-surface, wind, altitude, heat, and drafting effects via exact road-grade trigonometry, humid-air density, and W'-balance dynamic programming.",
+      "Stateless read-only climb pacing calculator (zero user data stored, no account linkage). Computes deterministic climb power targets, summit finish times, work (kJ), post-climb W' reserve trajectories, 3-sector elevation-coupled climbs[].pacingSplits (tapering power with altitude across lower/middle/upper thirds), and single-climb vs multi-climb climbs[].tierGuidance from known rider FTP/CP and body weight. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve, while intent selects the headline tier for recommendedTargetW, totalTimeSec, optional estimatedTotalRouteTimeSec non-climb transit, and sensitivityHints. Models elevation-band humid-air QFE density, acclimatized vs non-acclimatized hypoxic CP(z) decay, exact sin/cos road-grade trigonometry, allometric CdA scaling, and W'-balance dynamic programming that simple m*g*h scripts omit. Inverse target-time-to-required-watts and PR/KOM feasibility checks live in calculate_cycling_physiology (mode 'climb_vam').",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -450,7 +541,8 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           type: "array",
           minItems: 1,
           maxItems: 20,
-          description: "Ordered list of climbs. Alternatively pass flat single-climb fields (lengthKm, gainM, avgGradientPct, startElevationM).",
+          description:
+            "Ordered list of climbs. Alternatively pass flat single-climb fields (lengthKm, gainM, avgGradientPct, startElevationM). Modeled climb time is sensitive to exact side-specific lengthKm, gainM, and startElevationM; verifying named climbs against public altimetry when not supplied by the rider avoids ~2-4 min memory-recall error.",
           items: {
             type: "object",
             additionalProperties: false,
@@ -458,7 +550,13 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             properties: {
               name: { type: "string", maxLength: 100 },
               lengthKm: { type: "number", minimum: 0.1, maximum: 100 },
-              gainM: { type: "number", minimum: 10, maximum: 4500 },
+              gainM: {
+                type: "number",
+                minimum: 10,
+                maximum: 4500,
+                description:
+                  "Climb elevation gain in meters; exact side-specific gainM (verified against public altimetry when not supplied by the rider) prevents ~2-4 min timing error.",
+              },
               avgGradientPct: {
                 type: "number",
                 minimum: 0.5,
@@ -473,7 +571,13 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         },
         name: { type: "string", maxLength: 100, description: "Single-climb name when climbs array is omitted." },
         lengthKm: { type: "number", minimum: 0.1, maximum: 100, description: "Single-climb length in km." },
-        gainM: { type: "number", minimum: 10, maximum: 4500, description: "Single-climb elevation gain in meters." },
+        gainM: {
+          type: "number",
+          minimum: 10,
+          maximum: 4500,
+          description:
+            "Single-climb elevation gain in meters; exact side-specific gainM (verified against public altimetry when not supplied by the rider) prevents ~2-4 min timing error.",
+        },
         avgGradientPct: {
           type: "number",
           minimum: 0.5,
@@ -487,7 +591,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           enum: [...PACING_INTENT_ENUM],
           default: "race",
           description:
-            "Headline effort intensity tier on climbs and non-climb transit: comfort (aerobic endurance ~65-75% CP in solo_training; steady sportive endurance ~75-80% CP in group_granfondo/competitive_race), tempo (structured ~76-87% CP in solo_training; ~80-95% CP in events), race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race).",
+            "Headline effort intensity tier on climbs and non-climb transit: comfort (aerobic endurance ~65-75% CP in solo_training; steady sportive endurance ~75-80% CP in group_granfondo/competitive_race), tempo (structured ~76-87% CP in solo_training; ~80-95% CP in events), race (~90% of max_effort, conserving W' and glycogen across multi-climb granfondos or road races), or max_effort (headline tier for a single dry hill-climb TT, PR, or KOM attempt using W'-balance DP while retaining >=2,000 J W' summit reserve). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, plus climbs[].pacingSplits and climbs[].tierGuidance, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race).",
         },
         rideContext: {
           type: "string",
@@ -599,7 +703,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "analyze_route_gpx",
     title: "Analyze GPX Cycling Route",
     description:
-      "Analyzes an inline UTF-8 GPX 1.1 route (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching, zero storage) or a compact elevationProfile array ({ distanceKm, elevationM }) — including elevation/distance tracks extracted locally from .fit or .tcx ride files (e.g. 300-1,200 points) for automatic climb detection and full-route benchmarking — statelessly in memory. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve for every detected climb, alongside full-route pacing (routeSummary) and coupled fuelingEstimate for the selected intent. Use for full-route pacing, climb detection, route-quality checks, rider-specific finish-time/speed/work estimates across solo_training, group_granfondo, or competitive_race contexts, and route-coupled hourly fueling estimates.",
+      "Stateless read-only GPX and elevation-profile route analyzer (zero user data stored, no account linkage). Processes an inline UTF-8 GPX 1.1 route (max 2 MB, max 50,000 points, zero entity expansion, no URL fetching) or a compact elevationProfile array ({ distanceKm, elevationM }) — including elevation/distance tracks extracted locally from .fit or .tcx ride files (e.g. 300-1,200 points) — for automatic climb detection (hysteresis algorithm), technical descent cornering/speed-cap physics, elevation-band humid-air QFE density, acclimatized/non-acclimatized hypoxic CP(z) decay, terrain-coupled 3-sector climbs[].pacingSplits, climbs[].tierGuidance, route-quality checks, and route-coupled fueling. A single call returns all four climb effort tiers (comfort, tempo, race, max_effort) in climbs[].efforts and climbs[].raceReserve for every detected climb, alongside full-route pacing (routeSummary) and coupled fuelingEstimate for the selected intent across solo_training, group_granfondo, or competitive_race contexts.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -782,7 +886,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "calculate_fueling_plan",
     title: "Calculate Cycling Fueling & Hydration Plan",
     description:
-      "Calculates deterministic hourly carbohydrate targets (g/h and none/1:0/2:1/1:0.8 glucose:fructose ratio), sweat rate (L/h), hyponatremia-safe fluid ceilings (<=950 mL/h and <=85% sweat loss), sodium (mg/h), optional EFSA-capped caffeine dosing (0 mg when avoid), GI distress risk index, and 20-30 minute intake blocks. Use when planning on-bike nutrition, hydration, electrolytes, or caffeine for any ride duration and climate.",
+      "Stateless read-only endurance nutrition and hydration calculator (zero user data stored, no account linkage). Computes periodized hourly carbohydrate targets (g/h and none/1:0/2:1/1:0.8 glucose:fructose ratio), metabolic-heat sweat rate (L/h via avgPowerWatts or climate/intensity model), hyponatremia-safe fluid ceilings (<=950 mL/h and <=85% sweat loss), sodium (mg/h), optional EFSA-capped caffeine dosing (strictly 0 mg / null when avoid), monotonic GI distress risk index, and reconciled 20-30 minute intake blocks for any ride duration, intensity, and climate.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -960,7 +1064,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "calculate_cycling_physiology",
     title: "Calculate Cycling Physiology & Power Metrics",
     description:
-      "Runs pure physiological and mechanical cycling calculators across six modes: zones (Coggan power and HR/LTHR/Karvonen zones), climb_vam (inverse required watts and altitude/heat CP/W' feasibility for a target climb time such as KOM/PR checks, or climb time from constant watts, plus VAM), cp_wprime (2-parameter hyperbolic fit for 2-20 min fresh maximal efforts and Morton 3-parameter fit; mass-start race 60-min MMP biases CP low), substrate_fatmax (Jeukendrup & Wallis / Cheneviere SIN FatMax and oxidation), load_tss (post-ride canonical 30 s NP, IF, TSS clamped at 700, hrTSS from 1 Hz wattsSamples extracted from .fit/.tcx files or avgWatts), and altitude_adjustment (aerobic power scaling at elevation). Use for post-ride load/performance analysis, inverse climb target-time feasibility, threshold/zone setup, or standalone cycling physiology checks.",
+      "Stateless read-only cycling physiology and power calculator (zero user data stored, no account linkage) across six modes: zones (Coggan 7-zone power and HR/LTHR/Karvonen zones), climb_vam (inverse required pedal watts and acclimatized/non-acclimatized altitude/heat CP/W' feasibility for a target climb time such as KOM/PR checks, or climb time from constant watts, plus VAM and allometric CdA), cp_wprime (power-space 2-parameter hyperbolic and bounded Morton 3-parameter CP/W' fits with single-ride lower-bound protection via effortSource='single_ride_or_race', knownFtpWatts/knownCpWatts baseline retention, and anti-double-discount estimatedFtpWatts), substrate_fatmax (Jeukendrup & Wallis / Cheneviere SIN FatMax oxidation), load_tss (canonical 30 s rolling NP, IF, TSS clamped at 700, mechanical kJ, and Banister TRIMPexp hrTSS from 1 Hz wattsSamples extracted from .fit/.tcx files or avgWatts), and altitude_adjustment (acclimatized vs non-acclimatized aerobic power scaling at elevation).",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -1046,6 +1150,27 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
               maximum: 160,
               description: "Optional rider body mass in kilograms to compute W/kg metrics.",
             },
+            effortSource: {
+              type: "string",
+              enum: ["fresh_exhaustive_tests", "single_ride_or_race"],
+              default: "fresh_exhaustive_tests",
+              description:
+                "Provenance of submitted effort peaks: fresh_exhaustive_tests (default, dedicated maximal time-trial tests) or single_ride_or_race (peak windows extracted from a single ride or mass-start race, treated strictly as a physiological lower bound).",
+            },
+            knownFtpWatts: {
+              type: "number",
+              minimum: 50,
+              maximum: 700,
+              description:
+                "Optional rider declared or multi-test fresh FTP in watts; used to build recommendedPacingBaseline without downgrading a higher baseline from single-ride lower-bound peaks.",
+            },
+            knownCpWatts: {
+              type: "number",
+              minimum: 50,
+              maximum: 750,
+              description:
+                "Optional rider declared or multi-test fresh Critical Power in watts; used to build recommendedPacingBaseline without downgrading a higher baseline from single-ride lower-bound peaks.",
+            },
           },
         },
         {
@@ -1108,7 +1233,8 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         },
         result: {
           type: "object",
-          description: "Mode-specific calculator output. For mode 'climb_vam', includes altitudeFactor and heatFactor (0..1) alongside airDensityKgM3, modeledPowerW, vamMPerH, and optional feasibility (including feasibility.altitudeFactor and feasibility.heatFactor).",
+          description:
+            "Mode-specific calculator output. For mode 'climb_vam', includes altitudeFactor and heatFactor (0..1) alongside airDensityKgM3, modeledPowerW, vamMPerH, and optional feasibility. For mode 'cp_wprime', includes effortSource, isLowerBoundOnly, estimatedFtpWatts, doNotApplyAdditional095Discount, lowerBoundGuidance, and optional recommendedPacingBaseline.",
         },
         assumptionsUsed: { type: "array", items: { type: "string" } },
         defaultsApplied: { type: "array", items: { type: "string" } },
@@ -1123,7 +1249,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "generate_training_plan",
     title: "Generate Periodized Cycling Training Plan",
     description:
-      "Builds a deterministic 1-to-12-week periodized cycling training plan with Coggan-normalized structured interval blocks, exact watt targets from FTP, daily Banister/Coggan PMC simulation (CTL, ATL, TSB), readiness and acute fatigue deloads (TSB < -25, return from break, off-season transition), hard weekday duration caps, cross-week HIT spacing (>=48 h), and a 10-invariant validation report. Use when creating a structured weekly cycling schedule, granfondo/race preparation block, polarized/sweet-spot/VO2max mesocycle, or taper.",
+      "Stateless read-only periodized cycling training-plan generator (zero user data stored, no account linkage). Builds deterministic 1-to-12-week plans (chain sequential blocks for longer prep) with Coggan-normalized structured interval blocks, exact watt targets from FTP, daily Banister/Coggan PMC simulation (CTL, ATL, TSB), readiness and acute fatigue deloads (TSB < -25, return from break, off-season transition), hard weekday duration caps, cross-week HIT spacing (>=48 h), EAH-safe fueling hints, and a 10-invariant validation report.",
     inputSchema: {
       $schema: SCHEMA_DRAFT,
       type: "object",
@@ -1614,7 +1740,7 @@ const ALLOWED_PHYS_CLIMB_VAM_KEYS = new Set([
   "cpWatts",
   "wPrimeJ",
 ]);
-const ALLOWED_PHYS_CP_KEYS = new Set(["mode", "efforts", "model", "weightKg"]);
+const ALLOWED_PHYS_CP_KEYS = new Set(["mode", "efforts", "model", "weightKg", "effortSource", "knownFtpWatts", "knownCpWatts"]);
 const ALLOWED_PHYS_EFFORT_KEYS = new Set(["durationSec", "watts"]);
 const ALLOWED_PHYS_SUBSTRATE_KEYS = new Set([
   "mode",
@@ -1831,6 +1957,12 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
         efforts,
         model: asOptionalEnum(args.model, "model", ["2p", "morton3p"]),
         weightKg: asOptionalNumber(args.weightKg, "weightKg", 35, 160),
+        effortSource: asOptionalEnum(args.effortSource, "effortSource", [
+          "fresh_exhaustive_tests",
+          "single_ride_or_race",
+        ]),
+        knownFtpWatts: asOptionalNumber(args.knownFtpWatts, "knownFtpWatts", 50, 700),
+        knownCpWatts: asOptionalNumber(args.knownCpWatts, "knownCpWatts", 50, 750),
       };
     }
 

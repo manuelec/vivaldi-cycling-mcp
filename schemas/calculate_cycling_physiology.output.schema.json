@@ -25,7 +25,7 @@
     },
     "result": {
       "type": "object",
-      "description": "Mode-specific calculator output. For mode 'climb_vam', includes altitudeFactor and heatFactor (0..1) alongside airDensityKgM3, modeledPowerW, vamMPerH, and optional feasibility (including feasibility.altitudeFactor and feasibility.heatFactor)."
+      "description": "Mode-specific calculator output. For mode 'climb_vam', includes altitudeFactor and heatFactor (0..1) alongside airDensityKgM3, modeledPowerW, vamMPerH, and optional feasibility. For mode 'cp_wprime', includes effortSource, isLowerBoundOnly, estimatedFtpWatts, doNotApplyAdditional095Discount, lowerBoundGuidance, and optional recommendedPacingBaseline."
     },
     "assumptionsUsed": {
       "type": "array",

@@ -1313,10 +1313,22 @@ function buildParsedFromElevationProfile(input: ElevationProfilePointInput[]): P
   };
 }
 
-function canonicalClimbsToInputs(rawClimbs: CanonicalClimb[]): ClimbInput[] {
+function canonicalClimbsToInputs(
+  rawClimbs: CanonicalClimb[],
+  smoothedProfile?: Array<[number, number]>,
+): ClimbInput[] {
   return rawClimbs.map((c, idx) => {
     const lengthKm = Math.round((c.length / 1000) * 100) / 100;
     const gainM = Math.round(c.gain);
+    let sectorElevationsM: readonly [number, number, number, number] | undefined;
+    if (smoothedProfile && smoothedProfile.length >= 2 && c.length >= 1500) {
+      sectorElevationsM = [
+        getElevationAtDistance(smoothedProfile, c.startDistance),
+        getElevationAtDistance(smoothedProfile, c.startDistance + c.length / 3),
+        getElevationAtDistance(smoothedProfile, c.startDistance + (2 * c.length) / 3),
+        getElevationAtDistance(smoothedProfile, c.endDistance),
+      ] as const;
+    }
     return {
       name: `Climb ${idx + 1}`,
       lengthKm,
@@ -1326,6 +1338,7 @@ function canonicalClimbsToInputs(rawClimbs: CanonicalClimb[]): ClimbInput[] {
       startKm: Math.round((c.startDistance / 1000) * 100) / 100,
       endKm: Math.round((c.endDistance / 1000) * 100) / 100,
       category: classifyClimb(lengthKm, gainM),
+      ...(sectorElevationsM ? { sectorElevationsM } : {}),
     };
   });
 }
@@ -1345,7 +1358,7 @@ export function detectClimbsFromPoints(
   const cfg = CLIMB_DETECTION_PRESETS[preset];
   const profile: Array<[number, number]> = points.map((p) => [p.distM, p.ele]);
   const detected = detectClimbsCanonical(profile, cfg.minDistanceM);
-  return canonicalClimbsToInputs(detected);
+  return canonicalClimbsToInputs(detected, profile);
 }
 
 // ============================================================================
@@ -1614,7 +1627,7 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
   const rawClimbs = parsed.missingElevation
     ? []
     : detectClimbsCanonical(parsed.smoothedProfile, cfg.minDistanceM);
-  const detectedClimbs = canonicalClimbsToInputs(rawClimbs);
+  const detectedClimbs = canonicalClimbsToInputs(rawClimbs, parsed.smoothedProfile);
 
   if (Date.now() - startMs > GPX_MAX_CPU_MS) {
     throw new GpxSecurityError("GPX route analysis exceeded CPU execution budget.");
