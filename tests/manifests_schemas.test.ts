@@ -486,6 +486,11 @@ test("live runtime outputs of all 5 tools (including caffeine avoid/high, all 6 
       args: { durationMinutes: 30, intensityFactor: 0.5, scenario: "recovery", weightKg: 70 },
     },
     {
+      label: "fueling cool weather metabolic avgPowerWatts",
+      tool: "calculate_fueling_plan",
+      args: { durationMinutes: 300, intensityFactor: 0.72, scenario: "endurance", weightKg: 74, tempC: 5.5, avgPowerWatts: 240 },
+    },
+    {
       label: "physiology zones",
       tool: "calculate_cycling_physiology",
       args: { mode: "zones", ftpWatts: 260, age: 38, hrRest: 50, lthr: 168 },

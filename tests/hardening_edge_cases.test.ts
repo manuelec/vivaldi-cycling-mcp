@@ -2018,5 +2018,48 @@ test("v1.1.1 physics & fueling upgrades: allometric CdA (#7), climb draft taper 
     wallRes.routeQualityWarnings.some((w) => /paved wall|Sormano|Angliru/i.test(w) && /switchback/i.test(w)),
     `Expected neutral wall + switchback warning, got ${JSON.stringify(wallRes.routeQualityWarnings)}`,
   );
+
+  // 6. analyzeRouteGpx exposes estimatedAvgPowerW, forwards it into cool-weather sweat modeling, and emits >30 km constant-headwind note once
+  const hilly100 = [
+    { distanceKm: 0, elevationM: 200 },
+    { distanceKm: 25, elevationM: 200 },
+    { distanceKm: 35, elevationM: 700 },
+    { distanceKm: 50, elevationM: 200 },
+    { distanceKm: 70, elevationM: 200 },
+    { distanceKm: 80, elevationM: 700 },
+    { distanceKm: 100, elevationM: 200 },
+  ];
+  const strongCold = analyzeRouteGpx({
+    elevationProfile: hilly100,
+    athlete: { ftpWatts: 360, weightKg: 74 },
+    intent: "comfort",
+    rideContext: "solo_training",
+    environment: { tempC: 5.5, windMs: 1.5, windYawDeg: 0 },
+  });
+  const easyCold = analyzeRouteGpx({
+    elevationProfile: hilly100,
+    athlete: { ftpWatts: 180, weightKg: 74 },
+    intent: "comfort",
+    rideContext: "solo_training",
+    environment: { tempC: 5.5, windMs: 0 },
+  });
+  assert.ok(
+    Math.abs(
+      strongCold.routeSummary.estimatedAvgPowerW -
+        Math.round((strongCold.routeSummary.estimatedWorkKj * 1000) / strongCold.routeSummary.estimatedTotalTimeSec),
+    ) <= 1,
+  );
+  assert.ok(
+    strongCold.fuelingEstimate.fluidMlPerH > easyCold.fuelingEstimate.fluidMlPerH,
+    `360 W rider (${strongCold.fuelingEstimate.fluidMlPerH} mL/h) must exceed 180 W rider (${easyCold.fuelingEstimate.fluidMlPerH} mL/h) at 5.5 C via metabolic-heat sweat model`,
+  );
+  const headwindNotes = strongCold.assumptionsUsed.filter((a) =>
+    a.includes("applied as a constant headwind across the entire route"),
+  );
+  assert.equal(headwindNotes.length, 1, "Expected exactly one >30 km constant-headwind assumption note");
+  assert.equal(
+    easyCold.assumptionsUsed.some((a) => a.includes("applied as a constant headwind across the entire route")),
+    false,
+  );
 });
 

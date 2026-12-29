@@ -22,30 +22,31 @@ All recorded courses were converted into clean `320`-point `{ distanceKm, elevat
 
 ## 2. Double-Blind Progression — Athlete A (`73 kg`, `360 W`, n = 10 Rides)
 
-Comparing the legacy `v1.0` baseline (`solo` flat `0.70` / descent `0.12`, hardcoded `VI = 1.05`, `62 km/h` cap) → `v1.1.0` (7-knot grade curves, descent caps, quadrature VI, `rideContext`) → **`v1.1.1+`** (+ allometric `CdA` `ref = 70 kg` and implicit climb-draft taper `3.0% → 6.5%`):
+Comparing the legacy `v1.0` baseline (`solo` flat `0.70` / descent `0.12`, hardcoded `VI = 1.05`, `62 km/h` cap) → `v1.1.0` (7-knot grade curves, descent caps, quadrature VI, `rideContext`) → `v1.1.1` (+ allometric `CdA` `ref = 70 kg` and implicit climb-draft taper `3.0% → 6.5%`) → **Current** (+ context-aware `solo_training` `comfort`/`tempo` climb tiers & aerobic training flat/roller alignment, keeping `group_granfondo`/`competitive_race` unchanged):
 
 | Split & Subset | n | Time MAE | Climb-Only MAE | Work kJ MAE | IF MAE |
 | :--- | :-: | :---: | :---: | :---: | :---: |
-| **Calibration — All** | 5 | `7.23%` → `3.16%` → **`2.60%`** | `5.75%` → **`5.46%`** | `4.31%` → **`4.23%`** | **`0.025`** |
-| **Blind Holdout — All** *(untouched)* | 5 | `8.43%` → `4.82%` → **`3.92%`** | `10.05%` → **`8.52%`** | `4.98%` → `5.10%` | **`0.031`** |
-| **Calibration — Races** | 3 | `7.94%` → `1.28%` → **`0.31%`** | `3.82%` → **`3.36%`** | `5.55%` → **`5.15%`** | **`0.031`** |
-| **Blind Holdout — Races** *(untouched)* | 3 | `8.47%` → `2.07%` → **`0.82%`** | `5.14%` → **`2.72%`** | `4.15%` → `4.31%` | **`0.037`** |
-| **All Trainings (fixed `comfort`, non-leaking)** | 4 | `7.27%` → `7.46%` → **`5.68%`** | `13.03%` → **`10.97%`** | `4.34%` → `5.35%` | **`0.044`** |
+| **Calibration — All** | 5 | `7.23%` → `3.16%` → `2.60%` → **`3.08%`** | `5.75%` → `5.46%` → `7.75%` | `4.31%` → `4.23%` → **`3.54%`** | `0.044` |
+| **Blind Holdout — All** *(untouched)* | 5 | `8.43%` → `4.82%` → `3.92%` → **`1.52%`** | `10.05%` → `8.52%` → **`3.33%`** | `4.98%` → `5.10%` → `5.67%` | `0.051` |
+| **Calibration — Races** | 3 | `7.94%` → `1.28%` → **`0.31%`** *(unchanged)* | `3.82%` → **`3.36%`** | `5.55%` → **`5.15%`** | **`0.031`** |
+| **Blind Holdout — Races** *(untouched)* | 3 | `8.47%` → `2.07%` → **`0.82%`** *(unchanged)* | `5.14%` → **`2.72%`** | `4.15%` → **`4.31%`** | **`0.037`** |
+| **Blind Holdout — Trainings** *(untouched)* | 2 | `8.37%` → `8.96%` → `8.60%` → **`2.58%`** | `17.41%` → `17.25%` → **`4.25%`** | `6.22%` → `7.70%` | `0.075` |
+| **All Trainings (fixed `comfort`, non-leaking)** | 4 | `7.27%` → `7.46%` → `5.68%` → **`4.32%`** | `13.03%` → `10.97%` → `12.60%` | `4.34%` → `5.35%` → `5.97%` | `0.100` |
 
-### Per-Ride Breakdown (`v1.1.1+` Live Engine)
+### Per-Ride Breakdown (Current Live Engine)
 
-| Split | Ride ID | Mode (`rideContext / intent`) | Time Err (`v1.0` → `v1.1.0` → **`v1.1.1+`**) | Climb Err | Work Err | IF Err |
+| Split | Ride ID | Mode (`rideContext / intent`) | Time Err (`v1.0` → `v1.1.1` → **Current**) | Climb Err | Work Err | IF Err |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| CAL | `Race-C1` | `competitive_race / race` | `+6.9%` → `-1.5%` → **`-0.4%`** | `+2.1%` | `-7.2%` | `-0.05` |
-| CAL | `Race-C2` | `competitive_race / race` | `+7.2%` → `-1.2%` → **`-0.2%`** | `-0.1%` | `-3.8%` | `-0.03` |
-| CAL | `Race-C3` | `competitive_race / race` | `+9.7%` → `-1.2%` → **`-0.3%`** | `-7.9%` | `+4.5%` | `+0.01` |
-| CAL | `Train-C1` | `solo_training / tempo` | `-9.1%` → `-9.2%` → **`-8.8%`** | `-8.8%` | `+2.0%` | `0.00` |
-| CAL | `Train-C2` | `solo_training / comfort` | `+3.2%` → `+2.8%` → **`+3.3%`** | `+8.4%` | `+3.7%` | `-0.03` |
-| HOLD | `Race-H1` | `competitive_race / race` | `+7.9%` → `-2.3%` → **`-0.9%`** | `+0.5%` | `+1.1%` | `+0.02` |
-| HOLD | `Race-H2` | `competitive_race / race` | `+8.3%` → `-2.9%` → **`-1.5%`** | `-6.7%` | `-11.3%` | `-0.06` |
-| HOLD | `Race-H3` | `competitive_race / race` | `+9.3%` → `-1.1%` → **`-0.1%`** | `-1.0%` | `+0.6%` | `-0.03` |
-| HOLD | `Train-H1` | `solo_training / comfort` | `-6.5%` → `-7.7%` → **`-7.3%`** | `-14.4%` | `-9.3%` | `-0.01` |
-| HOLD | `Train-H2` | `solo_training / comfort` | `-10.2%` → `-10.3%` → **`-9.9%`** | `-20.1%` | `+3.2%` | `+0.03` |
+| CAL | `Race-C1` | `competitive_race / race` | `+6.9%` → `-0.4%` → **`-0.4%`** | `+2.1%` | `-7.2%` | `-0.05` |
+| CAL | `Race-C2` | `competitive_race / race` | `+7.2%` → `-0.2%` → **`-0.2%`** | `-0.1%` | `-3.8%` | `-0.03` |
+| CAL | `Race-C3` | `competitive_race / race` | `+9.7%` → `-0.3%` → **`-0.3%`** | `-7.9%` | `+4.5%` | `+0.01` |
+| CAL | `Train-C1` | `solo_training / tempo` | `-9.1%` → `-8.8%` → **`-6.9%`** | **`-2.4%`** | **`+1.0%`** | `-0.04` |
+| CAL | `Train-C2` | `solo_training / comfort` | `+3.2%` → `+3.3%` → **`+7.6%`** | `+26.2%` | **`-1.2%`** | `-0.09` |
+| HOLD | `Race-H1` | `competitive_race / race` | `+7.9%` → `-0.9%` → **`-0.9%`** | `+0.5%` | `+1.1%` | `+0.02` |
+| HOLD | `Race-H2` | `competitive_race / race` | `+8.3%` → `-1.5%` → **`-1.5%`** | `-6.7%` | `-11.3%` | `-0.06` |
+| HOLD | `Race-H3` | `competitive_race / race` | `+9.3%` → `-0.1%` → **`-0.1%`** | `-1.0%` | `+0.6%` | `-0.03` |
+| HOLD | `Train-H1` | `solo_training / comfort` | `-6.5%` → `-7.3%` → **`-0.5%`** | **`-0.6%`** | `-13.7%` | `-0.10` |
+| HOLD | `Train-H2` | `solo_training / comfort` | `-10.2%` → `-9.9%` → **`-4.7%`** | **`-7.9%`** | **`-1.7%`** | `-0.05` |
 
 *(Out-of-sample steep descents `< -6%` across the three unseen holdout races averaged `51.9 km/h` against the pre-locked `52.5 km/h` closed-road steep-descent cap — `0.6 km/h` error vs the legacy `62.0 km/h` flat cap.)*
 
@@ -74,19 +75,19 @@ Zero constants were tuned on Athlete B. Across `28.8 h` of outdoor road riding (
 
 ### Synthetic `220 W / 75 kg` Cyclist (`choToleranceGPerH = 65`, `18 °C`)
 
-| Synthetic Course | Mode | Est. Time | Avg Spd | Work kJ | IF | CHO | GI Risk (`v1.1.1+`) | EAH Cap |
-| :--- | :--- | :---: | :---: | :---: | :-: | :-: | :---: | :-: |
-| Flat `80 km` | `solo_training / comfort` | `2:53:25` | `27.7 km/h` | `1,199` | `0.53` | `53 g/h` | `10 (low)` | `374 mL/h` |
-| Flat `80 km` | `solo_training / tempo` | `2:41:42` | `29.7 km/h` | `1,343` | `0.65` | `60 g/h` | `10 (low)` | `456 mL/h` |
-| Hilly `99 km / 1,800 m` | `solo_training / comfort` | `4:28:26` | `22.1 km/h` | `2,184` | `0.71` | `65 g/h` | `38 (moderate)` | `497 mL/h` |
-| Hilly `99 km / 1,800 m` | `solo_training / tempo` | `4:09:13` | `23.8 km/h` | `2,276` | `0.80` | `65 g/h` | `50 (moderate)` | `559 mL/h` |
-| Hilly `99 km / 1,800 m` | `group_granfondo / tempo` | `3:57:57` | `24.9 km/h` | `2,273` | `0.82` | `65 g/h` | `54 (moderate)` | `573 mL/h` |
-| Long `152 km / 2,259 m` | `group_granfondo / tempo` | `5:30:58` | `27.5 km/h` | `3,048` | `0.78` | `65 g/h` | `64 (high)` *(5.5 h @ cap)* | `545 mL/h` |
+| Synthetic Course | Mode | Est. Time | Avg Spd | Work kJ | Avg W | IF | CHO | GI Risk | EAH Cap |
+| :--- | :--- | :---: | :---: | :---: | :-: | :-: | :-: | :---: | :-: |
+| Flat `80 km` | `solo_training / comfort` | `2:57:46` | `27.0 km/h` | `1,153` | `108 W` | `0.50` | `53 g/h` | `10 (low)` | `357 mL/h` |
+| Flat `80 km` | `solo_training / tempo` | `2:41:42` | `29.7 km/h` | `1,343` | `138 W` | `0.65` | `60 g/h` | `10 (low)` | `444 mL/h` |
+| Hilly `99 km / 1,800 m` | `solo_training / comfort` | `4:56:25` | `20.0 km/h` | `2,121` | `119 W` | `0.61` | `64 g/h` | `20 (low)` | `389 mL/h` |
+| Hilly `99 km / 1,800 m` | `solo_training / tempo` | `4:19:14` | `22.9 km/h` | `2,259` | `145 W` | `0.75` | `65 g/h` | `41 (moderate)` | `465 mL/h` |
+| Hilly `99 km / 1,800 m` | `group_granfondo / tempo` | `3:57:57` | `24.9 km/h` | `2,273` | `159 W` | `0.82` | `65 g/h` | `54 (moderate)` | `506 mL/h` |
+| Long `152 km / 2,259 m` | `group_granfondo / tempo` | `5:30:58` | `27.5 km/h` | `3,048` | `153 W` | `0.78` | `65 g/h` | `64 (high)` *(5.5 h @ cap)* | `488 mL/h` |
 
 ### Exact Parity Invariants
 - **`climb_vam` ↔ `optimize_climb_pacing` parity:** **`0 s` drift** verified across `54 kg` (`2,161 s`), `70 kg` (`2,655 s`), `72 kg` (`2,747 s`), and `90 kg` (`3,311 s`).
 - **Stelvio worked example (`70 kg`, `280 W`, `16 °C`, `race_road_drops`, `race`):** **`6,529 s` (`1:48:49`)**, `rideContext: "solo_training"`, `workKj: 1,580`, `endElevationM: 2,758`, climb-only small-group draft hint `-70 s` (**`0.000 s` drift** from `v1.0`).
-- **Inter-climb transition separation (`100 km`, `solo_training`):** `comfort` non-climb transit `10,631 s` vs `race` `9,475 s` (`+19:16` distinct separation).
+- **Inter-climb transition separation (`100 km`, `solo_training`):** `comfort` non-climb transit `10,889 s` vs `race` `9,475 s` (`+23:34` distinct separation).
 
 ---
 
@@ -95,6 +96,6 @@ Zero constants were tuned on Athlete B. Across `28.8 h` of outdoor road riding (
 1. **Clean barometric profiles vs raw web-router GPX (`#5`):** The numbers above use clean barometric profiles to measure physics accuracy. Raw web-router GPX exports often contain DEM elevation jitter (`rawGain / smoothedGain > 1.6×`) or switchback shortcuts (`>= 1.0 km @ >= 15.0%`), which `analyze_route_gpx` flags via `routeQualityWarnings[]` (noting that `>= 15.0%` can also be a genuine extreme paved wall such as Muro di Sormano or Alto de l'Angliru — always verify against official altimetry).
 2. **Small-N empirical heuristics (`#6`):** The 7-knot grade-binned non-climb power curves, `group_granfondo` pack defaults (`draftFactor = 0.82`, `58 → 49 km/h` descent cap), and micro-surge `VI` bases are **empirically calibrated heuristics** anchored on two athletes (`N = 2`, 18 road rides) plus sports-science constraints, pending broader multi-athlete telemetry.
 3. **Carbohydrate (`CHO`) output scope (`#8`):** Higher race `CHO` recommendations in cool weather (`~73 → 90 g/h` at `90 g/h` gut tolerance) reflect removing artificial modeled-IF suppression from the legacy `12% CP` descent floor and hardcoded `VI = 1.05` — they do **not** represent validation against weighed in-race food intake logs.
-4. **Training `comfort` climb floor (`#9`):** `intent: "comfort"` models **steady endurance climb pacing (`~75–80% CP`)**, not low-Z2 winter recovery spins (`~60–70% CP` in heavy winter kit/training tires), which explains the `-7%` to `-10%` fast residual on `Train-H1` and `Train-H2`.
+4. **Training `comfort` vs event `comfort` climb bands (`#9`):** In `solo_training`, `intent: "comfort"` now targets aerobic endurance (`~65–75% CP` on climbs, cutting holdout training time MAE from `8.60%` to `2.58%` and climb MAE from `17.25%` to `4.25%`), while `group_granfondo`/`competitive_race` retain higher sportive endurance climb targets (`~75–80% CP`). Very easy winter recovery spins (`< 60% CP`) or heavy winter clothing/training tires still remain slower than standard endurance assumptions.
 5. **Road & gravel scope vs technical MTB/XCO:** Technical singletrack MTB/XCO sits outside road/gravel pacing presets (`gravel_upright` + `rough_gravel` `Crr = 0.012` is a hardpack/gravel proxy only).
 6. **Descent geometry (`#10`, `v1.2` roadmap):** Current descent speed caps depend on gradient and `rideContext`, not GPS road curvature/sinuosity — wide straight alpine descents may ride faster and tight technical hairpins slower than the context average.

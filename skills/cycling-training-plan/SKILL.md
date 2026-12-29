@@ -23,18 +23,19 @@ Generate deterministic, Coggan-normalized 1–12 week cycling training plans via
 
 - Do not generate training load for acute illness, fever, active injury rehabilitation, chest pain, fainting, or medical clearance questions; advise consulting a clinician first.
 - Do not use for running/swimming/triathlon plans, live race results, or event calendars.
-- For single-ride/climb pacing, use `cycling-race-pacing`; for ride nutrition only, use `endurance-fueling`; for post-ride review, zones-only, CP/W′, TSS, or FatMax diagnostics, use `cycling-performance-analysis`.
+- For a single training ride or GPX pacing (*"allenamento domani su questo giro"*), use `cycling-race-pacing` (paired with `calculate_cycling_physiology` `mode: "zones"` — never emit 4-tier race tables or `max_effort` for training rides); for ride nutrition only, use `endurance-fueling`; for post-ride review, zones-only, CP/W′, TSS, or FatMax diagnostics, use `cycling-performance-analysis`.
 
 ## Workflow Checklist
 
-1. [ ] **Convert imperial inputs to metric** (`lb -> kg`, `mi -> km`) and confirm conversions briefly.
-2. [ ] **Collect required inputs once** (never invent FTP, weight, or hours):
+1. [ ] **HARD Missing-Data Gate (Turn-1 `<= ~900` chars):** Never invent `ftpWatts`, `weightKg`, or `weeklyHours`/`weeklyTss`. If core inputs are missing, ask **ONE compact batched question** (weight, FTP or recent best 20-min power, weekly hours/days & weekday caps, and goal) with zero invented schedules or tables.
+2. [ ] **Convert imperial inputs to metric** (`lb -> kg`, `mi -> km`) and confirm conversions briefly.
+3. [ ] **Collect required inputs once:**
    - `athlete`: `ftpWatts`, `weightKg` (optional `cpWatts`, `currentCtl`, `currentAtl`, `riderProfile`, `readinessState`).
    - `goal`: `mesocycleType`, `numWeeks` (`1..12`), and **either** `mode: "hours"` with `weeklyHours` **or** `mode: "tss"` with `weeklyTss`.
    - `schedule`: `availableDays` (7 booleans `[Mon..Sun]`), optional `trainingDaysPerWeek`, `preferredLongDay`, `maxSessionMinutesByDay`.
-3. [ ] **Sanity-check contradictions:** flag `400 W` FTP for a `60 kg` beginner, `> 25 h/wk` for a novice, or `maxSessionMinutesByDay` caps whose sum is far below requested weekly hours.
-4. [ ] **Call `generate_training_plan`** and inspect `summary.effectiveMesocycle`, `adjustmentsApplied`, `validation.valid`, and `validation.warnings`. On `-32602` / `isError: true`, read `references/intake-and-debugging.md`, fix the parameter, and retry once.
-5. [ ] **Chain companion tools when helpful:** `calculate_cycling_physiology` (`mode: "zones"`) for power/HR anchors; `calculate_fueling_plan` for key sessions `>= 150 min`; `optimize_climb_pacing` for a target mountain climb.
+4. [ ] **Sanity-check contradictions:** flag `400 W` FTP for a `60 kg` beginner, `> 25 h/wk` for a novice, or `maxSessionMinutesByDay` caps whose sum is far below requested weekly hours.
+5. [ ] **Call `generate_training_plan`** and inspect `summary.effectiveMesocycle`, `adjustmentsApplied`, `validation.valid`, and `validation.warnings`. On `-32602` / `isError: true`, read `references/intake-and-debugging.md`, fix the parameter, and retry once.
+6. [ ] **Chain companion tools when helpful:** `calculate_cycling_physiology` (`mode: "zones"`) for power/HR anchors; `calculate_fueling_plan` (passing `avgPowerWatts` + `choToleranceGPerH`) for key sessions `>= 150 min`; `optimize_climb_pacing` (`solo_training`) for a target mountain climb.
 
 ## Gotchas
 
@@ -50,7 +51,7 @@ Respond concisely in the user's language. **Never dump an unrequested 4-to-12-we
 
 - **Default — Base Cyclist Mode** (casual/general requests):
   1. **Hero Answer (3–4 lines):** Plan focus (`effectiveMesocycle`), duration, weekly rhythm (easy vs hard days), and headline goal.
-  2. **1 Compact Weekly Overview Table (MAX 4–5 columns):** `Week | Focus | Hours | Key Sessions` (plus `Week 1` quick day list if `numWeeks <= 4`). Keep labels plain; avoid unexplained `CTL`/`ATL`/`TSB`/`IF` jargon.
+  2. **At most 1 Compact Weekly Overview Table (MAX 4–5 columns):** `Week | Focus | Hours | Key Sessions` (plus `Week 1` quick day list if `numWeeks <= 4`). Keep labels plain; strictly ban unexplained `CTL`/`ATL`/`TSB`/`IF`/`CP`/`W′`/`EAH` jargon.
   3. **1-Line Assumptions & Guardrails:** Mention any automatic deloads, weekday-cap shortfalls, or easy comeback adjustments plainly.
   4. **Safety Line:** Educational sports-science plan, not medical advice; stop for chest pain, dizziness, fainting, fever, or persistent fatigue.
   5. **2–3 Tailored Next Steps:** Offer: (1) full day-by-day interval targets for every week, (2) power & HR zone cheat sheet, or (3) long-ride fueling plan for weekend sessions.

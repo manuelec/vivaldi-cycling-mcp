@@ -17,46 +17,48 @@ Produce deterministic, W′-aware pacing plans using `optimize_climb_pacing` and
 
 ## Progressive Disclosure References
 
-- Read `references/presets-and-errors.md` for `rideContext` defaults, allometric `CdA` scaling, `Crr`/bike/draft presets, `CdA_eff` & MTB/XCO guardrails, imperial conversions, and error-recovery loops (`-32602`, `413`, `max_effort: null`, GPX parse errors).
+- Read `references/presets-and-errors.md` for `rideContext` defaults, allometric `CdA` scaling, `Crr`/bike/draft presets, `CdA_eff` & MTB/XCO guardrails, loop-wind rules, imperial conversions, and error-recovery loops (`-32602`, `413`, `max_effort: null`, GPX parse errors).
 
 ## When NOT to Use This Skill
 
 - Do not call pacing tools for non-cycling sports, live race results, event calendars, or medical clearance (chest pain, dizziness, acute illness).
 - Post-ride/race analysis, `.fit` review vs model, A/B comparisons, or zones/CP/W′/TSS/FatMax: use `cycling-performance-analysis`.
-- Standalone nutrition/hydration: use `endurance-fueling`. Multi-week training plans: use `cycling-training-plan`.
+- Standalone nutrition/hydration: use `endurance-fueling`. Multi-week training schedules: use `cycling-training-plan`.
 
 ## Workflow Checklist
 
-1. [ ] **Convert units to metric** (`mi`, `ft`, `lb`, `°F`, `mph`) before calling tools and state conversions concisely.
-2. [ ] **Sanity-check inputs:** flag implausible W/kg (`> 6.5 W/kg` for a beginner), `avgGradientPct` mismatching `gainM / (lengthKm * 1000) * 100`, or `startElevationM + gainM > 4,500 m`.
-3. [ ] **Disambiguate `intent` vs `rideContext`** (clarify high-impact unknowns in at most 1 short batch; for fast estimates, call immediately with defaults):
-   - **`intent`** = effort intensity: `comfort` (steady endurance `~75–80% CP`, not easy winter Z2 recovery), `tempo`, `race` (hard sustainable), `max_effort` (all-out DP).
-   - **`rideContext`** = pack/road context: `solo_training` (default, `1.00` draft), `group_granfondo` (`0.82` pack), `competitive_race` (`0.75` front group). Example: a tempo sportive uses `intent: "tempo"` + `rideContext: "group_granfondo"`; a solo TT uses `intent: "race"` + `rideContext: "solo_training"`.
+1. [ ] **HARD Missing-Data Gate (Turn-1 `<= ~900` chars):** If **body weight**, **FTP (or recent best 20-min/climb power)**, or **ride context / session goal** are missing, **DO NOT call pacing or fueling tools with invented defaults (`70 kg`, `250 W`) and DO NOT output tables, watt/time plans, or Top-Tube Roadbooks.** Give at most a **2-line route summary** (distance `km`, `D+`, main climb count — zero tables, zero guessed watts/times) plus **ONE compact batched question** for: (a) weight (`kg`) & `FTP` (or best recent 20-min/climb watts); (b) session goal — if training (*"allenamento / uscita / giro di fondo"*), **endurance long ride (fondo lungo Z2)** vs **climbing work (medio / sweet spot / soglia)**, or if an event, **group granfondo** vs **competitive race**; (c) expected temperature (`°C`); and (d) for rides **`> 2 hours`**, usual hourly carb tolerance (`choToleranceGPerH`, noting a prudent `75 g/h` default if skipped).
+2. [ ] **Convert units & sanity-check inputs:** Convert imperial units (`mi`, `ft`, `lb`, `°F`, `mph`) to metric concisely; flag implausible W/kg (`> 6.5 W/kg` for a beginner), gradient mismatching `gainM / lengthKm`, or `startElevationM + gainM > 4,500 m`.
+3. [ ] **Map Training vs Race (`intent` + `rideContext` + `windMs`):**
+   - **Training / *"allenamento / uscita / giro di fondo"*:** Use `rideContext: "solo_training"` (unless explicitly a fast group ride). Map **Z2 endurance long ride** → `intent: "comfort"` (`~65–75% CP` climb ceiling) and **climbing work (medio/sweet spot)** → `intent: "tempo"` (`~76–87% CP`). **MANDATORY:** Also call `calculate_cycling_physiology` (`mode: "zones"`, passing `ftpWatts` + HR if given) so you provide flat/valley Z2 watts from `zones` + climb watt ceiling + expected duration + fueling. **Show ONLY the matching tier** (or compare `comfort` vs `tempo` if undecided) — **NEVER emit a 4-tier race table or `max_effort` on a training ride unless the rider explicitly asks for an all-out KOM/TT test!**
+   - **Race / Granfondo:** `rideContext: "group_granfondo"` (`0.82` pack) or `"competitive_race"` (`0.75` front group); `comfort` = `~75–80% CP` steady sportive endurance, `tempo`, `race` (default), `max_effort`. Example: steady sportive = `intent: "tempo"` + `rideContext: "group_granfondo"`; solo TT = `intent: "race"` + `rideContext: "solo_training"`.
+   - **Loop & qualitative "light wind" rule:** For **loop / out-and-back courses** (start ≈ finish), unspecified direction, or *"poco vento" / "light wind" / "brezza"*, **ALWAYS pass `windMs: 0`** (or `windYawDeg: 90`). Only pass `windMs > 0` / `< 0` when wind direction is explicitly stated on a one-way climb or point-to-point route.
 4. [ ] **Select the right tool (single call per scenario):**
-   - No GPX: make **ONE** `optimize_climb_pacing` call with the primary `intent` (default `"race"` when unspecified, or `"tempo"`/`"comfort"` if the rider specifies a steady/endurance goal), plus `rideContext` and `totalDistanceKm` on multi-climb routes. A single call already returns all 4 climb effort tiers (`climbs[].efforts.{comfort, tempo, race, max_effort}`) and `climbs[].raceReserve` for every climb — **never emit multiple or parallel calls across `intent` values to build climb tier tables**.
-   - GPX XML (`<= 2 MB` UTF-8): make **ONE** `analyze_route_gpx` call (for large local GPX `> 30 KB`, extract `300–1,200` `{ distanceKm, elevationM }` points into `elevationProfile`). A single call likewise returns all 4 climb effort tiers in `climbs[].efforts` and `climbs[].raceReserve` for every detected climb, while `routeSummary.estimatedTotalTimeSec` and `fuelingEstimate` reflect the selected `intent`; only issue a second call if the rider explicitly asks to compare full-route non-climb transit / `fuelingEstimate` or `equipment`/`environment`/`rideContext` variations.
+   - No GPX: make **ONE** `optimize_climb_pacing` call with primary `intent`, `rideContext`, and `totalDistanceKm`. A single call already returns all 4 climb effort tiers (`climbs[].efforts.{comfort, tempo, race, max_effort}`) and `climbs[].raceReserve` — **never emit multiple or parallel calls across `intent` values to build climb tier tables**.
+   - GPX XML (`<= 2 MB` UTF-8): make **ONE** `analyze_route_gpx` call (for large local GPX `> 30 KB`, extract `300–1,200` `{ distanceKm, elevationM }` points into `elevationProfile`). A single call likewise returns all 4 climb effort tiers in `climbs[].efforts` and `climbs[].raceReserve`, while `routeSummary.estimatedTotalTimeSec` and `fuelingEstimate` reflect the selected `intent`.
    - Target time → watts ("sub-55 min?"): pair `calculate_cycling_physiology` (`mode: "climb_vam"`) with one `optimize_climb_pacing` call.
-5. [ ] **Validate output:** check `defaultsApplied`, `routeSummary.rideContext`, top-level `routeQualityWarnings` (always surface; note `>= 1 km @ >= 15%` can also be a real extreme paved wall like Muro di Sormano — verify against official profile), `climbs[]` (`startKm`, `endKm`, `endElevationM`, `workKj`), `climbs[].efforts` (`comfort`, `tempo`, `race`, `max_effort`), `sensitivityHints` (`Climb-only delta:`), and `raceReserve` %.
-6. [ ] **Chain fueling for rides `>= 75 min`:** pass `Math.round((estimatedTotalRouteTimeSec ?? totalTimeSec) / 60)` into `calculate_fueling_plan.durationMinutes`, aligned with `analyze_route_gpx.fuelingEstimate` (`scenario`, `intensityFactor`, `eahSafetyCapMlPerH`).
+5. [ ] **Validate output & chain fueling (`>= 75 min`):** Check `defaultsApplied`, `routeSummary.rideContext`, `routeQualityWarnings` (note `>= 1 km @ >= 15%` can also be a genuine extreme paved wall like Muro di Sormano — verify against official profile), `climbs[]` (`startKm`, `endKm`, `endElevationM`, `workKj`), `sensitivityHints` (`Climb-only delta:`), and `raceReserve` %. Chain `Math.round((estimatedTotalRouteTimeSec ?? totalTimeSec) / 60)`, `choToleranceGPerH` (or state `75 g/h` default in 1 line), and `avgPowerWatts` (`routeSummary.estimatedAvgPowerW` or target watts, for realistic cool-weather metabolic-heat sweat/fluids) into `calculate_fueling_plan`.
 
 ## Gotchas
 
-- **Auto `CdA` & climb draft taper:** Omitting `cdaM2` automatically applies allometric body-mass scaling `(weightKg / 70)^0.4` (`0 s` drift at `70 kg`). Implicit `rideContext` climb drafting relaxes linearly `3.0% → 6.5%` to solo `1.00`; explicit `draftFactor` is honored unrelaxed. Avoid blindly stacking `pro_aero_road` with `draftFactor <= 0.65` on rolling terrain.
-- **Off-road MTB / XCO boundary:** Technical singletrack MTB/XCO (`Crr ~0.018–0.030`) sits outside road/gravel pacing presets (`rough_gravel` `0.012` is hardpack/gravel only and over-predicts trail speed). Physiology & fueling tools remain valid for MTB riders.
+- **Auto `CdA` & climb draft taper:** Omitting `cdaM2` applies allometric `(weightKg / 70)^0.4` (`0 s` drift at `70 kg`). Implicit `rideContext` climb drafting relaxes `3.0% → 6.5%` to solo `1.00`; explicit `draftFactor` stays unrelaxed. Avoid stacking `pro_aero_road` with `draftFactor <= 0.65` on rolling terrain.
+- **Off-road MTB / XCO boundary:** Technical singletrack MTB/XCO (`Crr ~0.018–0.030`) sits outside road/gravel pacing presets (`rough_gravel` `0.012` over-predicts trail speed). Physiology & fueling tools remain valid for MTB riders.
 - **Physics boundaries:** `totalTimeSec` is climb-only on multi-climb inputs (use `estimatedTotalRouteTimeSec`); `barometricPressureHpa` is **QFE** (not QNH); `waterMassKg` (`1.2 kg`) is decoupled from `gearMassKg`; ambient `tempC` is at ride altitude; never present VAM heuristics as W′-optimized pacing.
 
 ## Output Template (Base vs Advanced)
 
 Respond concisely in the user's language:
 
-- **Default — Base Cyclist Mode** (casual/general requests):
-  1. **Hero Answer (3–4 lines):** Finish time, target climbing power (`W` and `W/kg`), and 1 practical pacing tip.
-  2. **1 Compact Table (MAX 4–5 columns):** e.g., `Climb | Length & Grade | Target Power | Est. Time`. Plain headers; no unexplained `CdA`/`Crr`/`W′`/`IF`.
-  3. **1-Line Assumptions Note:** Plain language only, plus any GPX quality warning if triggered.
-  4. **Fueling & Safety Line:** Brief hourly carb/fluid pointer if `>= 75 min` (EAH-safe cap) + educational non-medical disclaimer and red-flag stop symptoms.
-  5. **2–3 Tailored Next Steps:** Offer hour-by-hour bottles & gels, solo vs group / bike what-if, or full W′ technical breakdown.
+- **Default — Base Cyclist Mode** (casual/general requests, including casual GPX route uploads without `.fit` power telemetry or technical jargon):
+  1. **Hero Answer (3–4 lines):** Expected finish time, flat/valley zone target (for training) + climb watt target/ceiling, and 1 practical takeaway.
+  2. **At most 1 Compact Table (MAX 4–5 columns):** Plain headers (e.g., `Salita | Distanza & Pend. | Watt Target | Tempo` or `Climb | Length & Grade | Target Power | Est. Time`). **NEVER auto-dump a Top-Tube Roadbook, multi-table breakdown, or `max_effort` on training rides.**
+  3. **Strict Base Jargon Ban:** Never print unexplained `CP`, `W′`, `IF`, `NP`, `VI`, `CdA 0.327 m²`, `Crr 0.0035`, `QFE`, or `EAH`.
+     - ❌ *Bad Base Mode:* `"Assunti: CdA 0.327 m², Crr 0.0035, IF 0.70, CP 379 W, W′ residuo 95%, limite EAH 480 mL/h."`
+     - ✅ *Good Base Mode:* `"Stima su bici da strada in presa alta, asfalto normale, 6 °C, senza vento medio sul giro ad anello e 75 g/h di carboidrati standard. Bevi a piccoli sorsi secondo la sete senza esagerare con sola acqua."`
+  4. **1-Line Assumptions + Safety Line:** Plain-language defaults (explicitly noting skipped optional inputs like `75 g/h` carbs), brief hourly carb/fluid pointer if `>= 75 min`, educational non-medical disclaimer, and red-flag stop symptoms.
+  5. **2–3 Short Numbered Follow-Ups:** Offer hour-by-hour bottles & gels, solo vs group / climbing-work (`tempo`) comparison, or full technical breakdown.
 
-- **Advanced / Data-Driven Mode** (`.gpx`, `W′`, `CP`, `CdA`, `Crr`, `draftFactor`, or full-plan requests):
+- **Advanced / Data-Driven Mode** (triggered ONLY when rider shares `.fit` power telemetry, explicitly cites `W′`, `CP`, `CdA`, `Crr`, `g/h`, `NP`/`IF`, or asks for a full technical breakdown):
   1. **Hero Answer + Top-Tube Roadbook Card:**
      ```text
      ┌─ TOP-TUBE ROADBOOK · 98 km · 1,800 m D+ · Est 2:50 ─┐
@@ -64,5 +66,5 @@ Respond concisely in the user's language:
      │ W′ reserve ████████░░ 80% · Fuel 80 g/h · 650 mL/h  │
      └─────────────────────────────────────────────────────┘
      ```
-  2. **Scannable Tables (MAX 6 columns):** Separate climb splits and effort tiers (`comfort`/`tempo`/`race`/`max_effort`, noting `null` if infeasible).
+  2. **Scannable Tables (MAX 6 columns):** Separate climb splits and effort tiers (`comfort`/`tempo`/`race`/`max_effort` for races; omit `max_effort` on training unless explicitly asked).
   3. **Assumptions, Quality Warnings & Sensitivity:** Key `defaultsApplied`, `routeQualityWarnings`, `effectiveCpW`, top 1–2 `sensitivityHints` (climb-only), and disclaimer.

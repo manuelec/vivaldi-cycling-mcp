@@ -230,7 +230,7 @@ Ratio selection (Jeukendrup 2014; O'Brien et al. 2013; Rowlands et al. 2015; Pod
 
 ### 4.2 Sweat Rate and Exercise-Associated Hyponatremia (EAH) Cap
 
-Measured `sweatRateLPerH` should be preferred whenever available. Otherwise `estimateSweatRateLPerH` computes an empirical rate from body mass, `intensityFactor`, `tempC`, `humidityPct`, and altitude respiratory loss (`+0.05 L/h` per `1,000 m` above `1,000 m`), clamped to `[0.35, 2.2] L/h`. Humidity and fluid-replacement factors transition smoothly across `18-22 °C` and `20-28 °C` to prevent artificial step jumps, and sweat rate stays unrounded internally until output serialization.
+Measured `sweatRateLPerH` should be preferred whenever available. When optional `avgPowerWatts` (`40-1200 W`) is provided without an explicit `sweatRateLPerH` (and automatically inside `analyze_route_gpx` via `routeSummary.estimatedAvgPowerW`), `estimateSweatRateLPerH` estimates sweat loss from **metabolic heat production** at `~22.5%` gross cycling efficiency ($H_{\text{prod}} = P \cdot (1 - 0.225)/0.225$, latent heat of vaporization `674 Wh/L`) modulated smoothly by ambient temperature (`evapFrac` ramping from `0.37` at `<= 5 °C` through `0.64` at `20 °C` up to `1.20` in extreme heat), relative humidity (`18-22 °C` smooth ramp), and respiratory/altitude loss (`0.05 + 0.0001 × H_prod + altitudeBonus`), clamped to `[0.35, 2.2] L/h`. This prevents high-wattage riders in cool weather (`5-8 °C`) from collapsing onto a low-intensity cold floor. When `avgPowerWatts` is omitted, `estimateSweatRateLPerH` retains the empirical mass, `intensityFactor`, `tempC`, `humidityPct`, and altitude model (`[0.35, 2.2] L/h`). Humidity and fluid-replacement factors transition smoothly across `18-22 °C` and `20-28 °C` to prevent artificial step jumps, and sweat rate stays unrounded internally until output serialization.
 
 - **Hard fluid ceiling:** `min(950 mL/h, floor(0.85 × sweatRateLPerH × 1000))`.
 - Aligned with Sawka et al. (2007) (partial replacement rather than 100% chasing) and Hew-Butler et al. (2015) Third International EAH Consensus (drink to thirst; avoid weight gain during endurance exercise).
@@ -242,9 +242,9 @@ Measured `sweatRateLPerH` should be preferred whenever available. Otherwise `est
 - **GI Distress Risk (`0-100`):** Monotonically non-decreasing when declared `choToleranceGPerH` drops (uses uncapped carbohydrate demand, heat load, duration `>= 4 h`, and intensity `IF >= 0.78`), categorized as `low` (`0-34`), `moderate` (`35-59`), or `high` (`60-100`) with human-readable `drivers[]`.
 - **Schedule blocks:** `scheduleBlocks` sum reconciles with top-level totals.
 
-### 4.4 Illustrative Scenarios (`72 kg` Rider, Default `scenario = "gran_fondo"`)
+### 4.4 Illustrative Scenarios (`72 kg` Rider, Default `scenario = "gran_fondo"`, `avgPowerWatts` Omitted)
 
-*Computed directly via `calculateFuelingPlan()` in `src/fueling.ts` with smooth `18-22 °C` and `20-28 °C` transitions and unrounded internal sweat rate.*
+*Computed directly via `calculateFuelingPlan()` in `src/fueling.ts` with smooth `18-22 °C` and `20-28 °C` transitions and unrounded internal sweat rate (empirical fallback when `avgPowerWatts` is omitted). When `avgPowerWatts` is supplied—for example, a `74 kg` rider averaging `240 W` (`~827 W` metabolic heat) for `5 h` at `5.5 °C` (`50% RH`)—the metabolic-heat branch models `0.60 L/h` sweat loss (`431 mL/h` fluid target under the `509 mL/h` EAH cap) rather than hitting the `0.35 L/h` cold floor.*
 
 | Scenario | CHO (`g/h`) | Ratio | Est. Sweat (`L/h`) | Fluid (`mL/h`, EAH-capped) | Sodium (`mg/h`) | GI Risk |
 | --- | ---: | --- | ---: | ---: | ---: | --- |

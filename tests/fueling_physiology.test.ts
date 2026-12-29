@@ -374,3 +374,70 @@ test("physiology substrate_fatmax removes stale TODO caveat and load_tss enforce
   assert.ok(extremeHeat.fluidMlPerH <= 950);
   assert.ok(extremeHeat.caffeinePlan && extremeHeat.caffeinePlan.totalDoseMg <= 50 * 6);
 });
+
+test("metabolic-heat sweat modeling via optional avgPowerWatts lifts cool-weather cold floor while preserving EAH cap & backward compatibility", () => {
+  const withoutPower = calculateFuelingPlan({
+    durationMinutes: 300,
+    scenario: "endurance",
+    intensityFactor: 0.68,
+    weightKg: 74,
+    tempC: 5.5,
+    humidityPct: 50,
+  });
+  const with240W = calculateFuelingPlan({
+    durationMinutes: 300,
+    scenario: "endurance",
+    intensityFactor: 0.68,
+    avgPowerWatts: 240,
+    weightKg: 74,
+    tempC: 5.5,
+    humidityPct: 50,
+  });
+  const with140W = calculateFuelingPlan({
+    durationMinutes: 300,
+    scenario: "endurance",
+    intensityFactor: 0.68,
+    avgPowerWatts: 140,
+    weightKg: 74,
+    tempC: 5.5,
+    humidityPct: 50,
+  });
+
+  // 74 kg @ 240 W in 5.5 C must yield realistic ~0.52-0.65 L/h sweat & ~380-480 mL/h fluids (not 0.35 L/h floor)
+  assert.equal(withoutPower.sweatRateLPerH, 0.35);
+  assert.ok(with240W.sweatRateLPerH >= 0.52 && with240W.sweatRateLPerH <= 0.65, `Expected 0.52..0.65 L/h, got ${with240W.sweatRateLPerH}`);
+  assert.ok(with240W.fluidMlPerH >= 380 && with240W.fluidMlPerH <= 480, `Expected 380..480 mL/h, got ${with240W.fluidMlPerH}`);
+  assert.ok(with240W.fluidMlPerH <= with240W.eahSafetyCapMlPerH);
+  assert.ok(with240W.sweatRateLPerH > with140W.sweatRateLPerH, "Higher mechanical power must increase metabolic-heat sweat loss");
+  assert.ok(with240W.assumptionsUsed.some((a) => /metabolic heat.*avgPowerWatts=240 W/i.test(a)));
+
+  // Smooth temperature continuity across 19.9->20.0 C and 24.9->25.0 C with avgPowerWatts
+  const p199 = calculateFuelingPlan({ durationMinutes: 180, weightKg: 74, avgPowerWatts: 220, tempC: 19.9, humidityPct: 80 });
+  const p200 = calculateFuelingPlan({ durationMinutes: 180, weightKg: 74, avgPowerWatts: 220, tempC: 20.0, humidityPct: 80 });
+  assert.ok(Math.abs(p200.sweatRateLPerH - p199.sweatRateLPerH) / p199.sweatRateLPerH < 0.05);
+
+  // Hot high-power ride still obeys hard 950 mL/h EAH cap
+  const hotPro = calculateFuelingPlan({
+    durationMinutes: 240,
+    weightKg: 74,
+    avgPowerWatts: 380,
+    tempC: 35,
+    humidityPct: 80,
+  });
+  assert.equal(hotPro.eahSafetyCapMlPerH, 950);
+  assert.ok(hotPro.fluidMlPerH <= 950);
+
+  // Validation rejects out-of-range avgPowerWatts
+  assert.throws(
+    () => executeToolCall("calculate_fueling_plan", { durationMinutes: 180, weightKg: 70, avgPowerWatts: 25 }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () => executeToolCall("calculate_fueling_plan", { durationMinutes: 180, weightKg: 70, avgPowerWatts: 1500 }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () => calculateFuelingPlan({ durationMinutes: 180, weightKg: 70, avgPowerWatts: 0 }),
+    RangeError,
+  );
+});

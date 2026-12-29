@@ -23,6 +23,7 @@ export type GlucoseFructoseRatio = "none" | "1:0" | "2:1" | "1:0.8";
 export interface FuelingPlanInput {
   durationMinutes: number;
   intensityFactor?: number;
+  avgPowerWatts?: number;
   scenario?: FuelingScenario;
   weightKg: number;
   choToleranceGPerH?: number;
@@ -119,27 +120,52 @@ function assertFiniteOptional(val: number | undefined, field: string): void {
 }
 
 /**
- * Estimate hourly sweat rate (L/h) from body mass, intensity, ambient temperature,
+ * Estimate hourly sweat rate (L/h) from body mass, intensity (or absolute mechanical power
+ * via metabolic heat production at ~22.5% gross efficiency), ambient temperature,
  * relative humidity, and altitude (conservative empirical endurance model).
  */
 export function estimateSweatRateLPerH(params: {
   weightKg: number;
   intensityFactor: number;
+  avgPowerWatts?: number;
   tempC: number;
   humidityPct: number;
   altitudeM: number;
 }): number {
-  const { weightKg, intensityFactor, tempC, humidityPct, altitudeM } = params;
+  const { weightKg, intensityFactor, avgPowerWatts, tempC, humidityPct, altitudeM } = params;
   if (
     !Number.isFinite(weightKg) ||
     weightKg <= 0 ||
     !Number.isFinite(intensityFactor) ||
     !Number.isFinite(tempC) ||
     !Number.isFinite(humidityPct) ||
-    !Number.isFinite(altitudeM)
+    !Number.isFinite(altitudeM) ||
+    (avgPowerWatts !== undefined && (!Number.isFinite(avgPowerWatts) || avgPowerWatts <= 0))
   ) {
-    throw new RangeError("estimateSweatRateLPerH inputs must be finite (and weightKg > 0).");
+    throw new RangeError("estimateSweatRateLPerH inputs must be finite (and weightKg/avgPowerWatts > 0).");
   }
+  const humidityRamp = clamp((tempC - 18) / 4, 0, 1);
+  // Higher altitude has drier air (slightly increased respiratory/insensible loss)
+  const altitudeBonus = altitudeM > 1000 ? 0.05 * ((altitudeM - 1000) / 1000) : 0;
+
+  if (avgPowerWatts !== undefined) {
+    // Thermodynamic metabolic-heat model: gross mechanical efficiency ~22.5% -> H_prod = P * (1-eta)/eta;
+    // latent heat of sweat vaporization ~2,426 kJ/L (674 Wh/L).
+    const GROSS_EFFICIENCY = 0.225;
+    const LATENT_HEAT_WH_PER_L = 674;
+    const metabolicHeatW = avgPowerWatts * ((1 - GROSS_EFFICIENCY) / GROSS_EFFICIENCY);
+    const evapFrac =
+      tempC <= 5
+        ? 0.37
+        : tempC <= 20
+          ? 0.37 + ((tempC - 5) / 15) * 0.27
+          : Math.min(1.2, 0.64 + (tempC - 20) * 0.036);
+    const humidityFactor = 1.0 + humidityRamp * Math.max(0, humidityPct - 50) * 0.005;
+    const evapSweatLPerH = (metabolicHeatW * evapFrac * humidityFactor) / LATENT_HEAT_WH_PER_L;
+    const respAndInsensibleLPerH = 0.05 + metabolicHeatW * 0.0001 + altitudeBonus;
+    return clamp(evapSweatLPerH + respAndInsensibleLPerH, 0.35, 2.2);
+  }
+
   // Base sweat rate at moderate intensity (~0.75 IF), 18°C, 50% RH for 70 kg ≈ 0.70 L/h
   const massScale = clamp(weightKg / 70, 0.65, 1.45);
   const intensityTerm = clamp(0.65 + (intensityFactor - 0.55) * 1.15, 0.55, 1.35);
@@ -149,10 +175,7 @@ export function estimateSweatRateLPerH(params: {
       : tempC <= 20
         ? 0.55 + ((tempC - 10) / 10) * 0.45
         : 1.0 + (tempC - 20) * 0.055;
-  const humidityRamp = clamp((tempC - 18) / 4, 0, 1);
   const humidityFactor = 1.0 + humidityRamp * Math.max(0, humidityPct - 50) * 0.004;
-  // Higher altitude has drier air (slightly increased respiratory/insensible loss)
-  const altitudeBonus = altitudeM > 1000 ? 0.05 * ((altitudeM - 1000) / 1000) : 0;
   const rate = 0.72 * massScale * intensityTerm * tempTerm * humidityFactor + altitudeBonus;
   return clamp(rate, 0.35, 2.2);
 }
@@ -165,6 +188,10 @@ export function calculateFuelingPlan(input: FuelingPlanInput): FuelingPlanOutput
     throw new RangeError("weightKg must be a finite positive number.");
   }
   assertFiniteOptional(input.intensityFactor, "intensityFactor");
+  assertFiniteOptional(input.avgPowerWatts, "avgPowerWatts");
+  if (input.avgPowerWatts !== undefined && input.avgPowerWatts <= 0) {
+    throw new RangeError("avgPowerWatts must be a finite positive number.");
+  }
   assertFiniteOptional(input.choToleranceGPerH, "choToleranceGPerH");
   assertFiniteOptional(input.tempC, "tempC");
   assertFiniteOptional(input.humidityPct, "humidityPct");
@@ -288,13 +315,25 @@ export function calculateFuelingPlan(input: FuelingPlanInput): FuelingPlanOutput
   }
 
   // 2. Sweat rate & EAH-safe hydration target (keep unrounded internally to prevent quantization jumps)
+  const avgPowerWatts =
+    input.avgPowerWatts !== undefined ? clamp(input.avgPowerWatts, 40, 1200) : undefined;
   const hasSweatOverride = input.sweatRateLPerH !== undefined;
   const rawSweatRateLPerH = hasSweatOverride
     ? clamp(input.sweatRateLPerH as number, 0.25, 3.0)
-    : estimateSweatRateLPerH({ weightKg, intensityFactor, tempC, humidityPct, altitudeM });
+    : estimateSweatRateLPerH({ weightKg, intensityFactor, avgPowerWatts, tempC, humidityPct, altitudeM });
   const sweatRateLPerH = round2(rawSweatRateLPerH);
   if (!hasSweatOverride) {
-    defaultsApplied.push(`sweatRateLPerH=modeled (${sweatRateLPerH} L/h)`);
+    defaultsApplied.push(
+      avgPowerWatts !== undefined
+        ? `sweatRateLPerH=modeled (${sweatRateLPerH} L/h via metabolic heat at ${Math.round(avgPowerWatts)} W)`
+        : `sweatRateLPerH=modeled (${sweatRateLPerH} L/h)`,
+    );
+    if (avgPowerWatts !== undefined) {
+      const metabolicHeatW = Math.round(avgPowerWatts * (0.775 / 0.225));
+      assumptionsUsed.push(
+        `Sweat rate (${sweatRateLPerH} L/h) modeled from metabolic heat production at avgPowerWatts=${Math.round(avgPowerWatts)} W (~22.5% gross efficiency, ~${metabolicHeatW} W heat load) modulated by ambient temperature, humidity, and altitude.`,
+      );
+    }
   }
 
   // EAH SAFETY CAP: min(950 ml/h, 85% of sweatRateMlPerH). Use Math.floor so <= 85.0% holds strictly.

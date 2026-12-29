@@ -17,7 +17,7 @@ Build deterministic nutrition and hydration plans via `calculate_fueling_plan`.
 
 ## Progressive Disclosure References
 
-- Read `references/ratios-and-safety.md` for imperial-to-metric formulas, carbohydrate ratio cutoffs, parameter bounds, cross-tool `analyze_route_gpx` handoff checks, and error-recovery guidance for `-32602` / `isError: true`.
+- Read `references/ratios-and-safety.md` for imperial-to-metric formulas, carbohydrate ratio cutoffs, `avgPowerWatts` metabolic-heat sweat guidance, parameter bounds, cross-tool `analyze_route_gpx` handoff checks, and error-recovery guidance for `-32602` / `isError: true`.
 
 ## When NOT to Use This Skill
 
@@ -26,20 +26,20 @@ Build deterministic nutrition and hydration plans via `calculate_fueling_plan`.
 
 ## Workflow Checklist
 
-1. [ ] **Convert imperial inputs to metric** (`lb -> kg`, `°F -> °C`, `ft -> m`, `fl oz -> mL`, `qt -> L`) and state conversions briefly.
-2. [ ] **Sanity-check inputs:** confirm `durationMinutes` represents full ride time (on multi-climb routes, use `estimatedTotalRouteTimeSec / 60`, not climb-only `totalTimeSec`), `choToleranceGPerH > 100` has been trained, and `sweatRateLPerH <= 2.5 L/h` unless measured.
-3. [ ] **Clarify high-impact missing inputs (at most 1 short batch):** `durationMinutes`, `intensityFactor` or `scenario`, `weightKg`, `choToleranceGPerH`, ambient `tempC`/`humidityPct`, distance-weighted mean `altitudeM`, optional measured `sweatRateLPerH`/`sweatSodiumMgPerL`, and caffeine preference (`"avoid"` = `0 mg`).
-4. [ ] **Call `calculate_fueling_plan`** and inspect `glucoseFructoseRatio`, `eahSafetyCapMlPerH`, `sweatSodiumMgPerL`, `caffeinePlan`, `giDistressRisk`, and `scheduleBlocks[]`. On `-32602` / `isError: true`, read `references/ratios-and-safety.md`, fix the parameter, and retry once.
-5. [ ] **Enforce safety and uncertainty reporting:** always explain the EAH cap (`min(950 mL/h, 85% sweat rate)`), `400–1,800 mg/L` sweat sodium variability, GI risk drivers, and split-dose caffeine guidance when `totalDoseMg > 200 mg`.
+1. [ ] **HARD Missing-Data Gate (Turn-1 `<= ~900` chars):** If **duration**, **body weight**, or **ride intensity / type** are missing, **DO NOT call `calculate_fueling_plan` with invented rider defaults (`70 kg`) and DO NOT output full schedules or tables.** Ask **ONE compact batched question** for duration, weight (`kg`), ride type/intensity, expected temperature (`°C`), and — for rides **`> 2 hours`** — usual hourly carbohydrate tolerance (`choToleranceGPerH`, noting a prudent `75 g/h` default if skipped).
+2. [ ] **Convert imperial inputs to metric** (`lb -> kg`, `°F -> °C`, `ft -> m`, `fl oz -> mL`, `qt -> L`) and state conversions briefly.
+3. [ ] **Sanity-check inputs:** confirm `durationMinutes` represents full ride time (on multi-climb routes, use `estimatedTotalRouteTimeSec / 60`, not climb-only `totalTimeSec`), `choToleranceGPerH > 100` has been trained, and `sweatRateLPerH <= 2.5 L/h` unless measured.
+4. [ ] **Call `calculate_fueling_plan` with full context:** pass `choToleranceGPerH` (if stated; otherwise mention the `75 g/h` default in 1 plain line), and whenever the rider's mechanical output is known (`routeSummary.estimatedAvgPowerW`, target ride watts, or `~0.65–0.75 * ftpWatts`), **pass optional `avgPowerWatts`** so metabolic heat drives realistic sweat and fluid targets even in cool `5–10 °C` weather (`analyze_route_gpx` auto-wires `avgPowerWatts` internally). Inspect `glucoseFructoseRatio`, `eahSafetyCapMlPerH`, `sweatSodiumMgPerL`, `caffeinePlan`, `giDistressRisk`, and `scheduleBlocks[]`. On `-32602` / `isError: true`, read `references/ratios-and-safety.md`, fix the parameter, and retry once.
+5. [ ] **Enforce safety and uncertainty reporting:** always explain the fluid safety cap (`min(950 mL/h, 85% sweat rate)` — avoid over-drinking plain water), `400–1,800 mg/L` sweat sodium variability, GI risk drivers, and split-dose caffeine guidance when `totalDoseMg > 200 mg`.
 
 ## Gotchas
 
-- **Never tell a rider to replace 100% of sweat losses:** Programmed fluids stay capped at **`min(950 mL/h, floor(0.85 * sweatRateMlPerH))`** to lower exercise-associated hyponatremia (EAH) risk.
+- **Never tell a rider to replace 100% of sweat losses:** Programmed fluids stay capped at **`min(950 mL/h, floor(0.85 * sweatRateMlPerH))`** to avoid over-drinking plain water (exercise-associated hyponatremia, EAH).
+- **Pass `avgPowerWatts` in cool weather when power is known:** Without `avgPowerWatts`, cool rides (`5–10 °C`) can hit the cold sweat floor; supplying actual/target average watts captures metabolic heat production (`~22.5%` gross efficiency) while honoring the fluid cap.
 - **Sodium spread is huge (`400–1,800 mg/L`):** Default is `900 mg/L`; for low-sweat riders, targets are capped relative to actual sweat sodium loss.
-- **`caffeineSensitivity: "avoid"` always returns `null` (`0 mg`):** Never add caffeine back manually.
-- **`totalDoseMg > 200 mg` requires split-dose caution:** Highlight the tool's split timing note aligned with the `200 mg` single-dose reference.
+- **`caffeineSensitivity: "avoid"` always returns `null` (`0 mg`):** Never add caffeine back manually. **`totalDoseMg > 200 mg`** requires split-dose caution aligned with the `200 mg` single-dose reference.
 - **Never jump untrained riders to `90–120 g/h` on race day:** Recommend gut training and report `giDistressRisk.drivers`.
-- **Cross-checking `analyze_route_gpx` fueling:** `analyze_route_gpx.fuelingEstimate` exposes exact `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` (coupled to `rideContext`: `"solo_training"`, `"group_granfondo"`, or `"competitive_race"`). Pass those matching values into `calculate_fueling_plan` when expanding to full `scheduleBlocks[]`.
+- **Cross-checking `analyze_route_gpx` fueling:** `analyze_route_gpx.fuelingEstimate` exposes exact `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` (coupled to `rideContext`: `"solo_training"`, `"group_granfondo"`, or `"competitive_race"`). Pass those matching values plus `avgPowerWatts` into `calculate_fueling_plan` when expanding to full `scheduleBlocks[]`.
 
 ## Output Template (Base vs Advanced — Summary-First)
 
@@ -47,12 +47,12 @@ Respond concisely in the user's language. **For rides `> 4 h`, summarize by hour
 
 - **Default — Base Cyclist Mode** (casual/general questions):
   1. **Hero Answer (3–4 lines):** Per-hour carbs (`g/h`), drink target (`mL/h`), sodium (`mg/h`), and 1 practical bottle/gel rule (e.g., *"1 × 600 mL bottle + 2 gels every hour"*).
-  2. **1 Compact Table (MAX 4–5 columns):** `Target | Per Hour | Ride Total | Practical Mix` (plain language; explain carb blend ratio simply if `> 50 g/h`).
-  3. **1-Line Assumptions Note:** Brief plain-language inputs (ride time, temperature, gut comfort, sweat sodium default `900 mg/L` in a `400–1,800 mg/L` range).
-  4. **Safety Block (always prominent when heat/prolonged/high GI risk):** EAH fluid cap (`min(950 mL/h, 85% sweat rate)`), drink to thirst, split caffeine if `> 200 mg`, GI risk (`score/100`), educational non-medical disclaimer, and red-flag stop symptoms (nausea, vomiting, throbbing headache, confusion, dizziness, swelling, chest pain).
-  5. **2–3 Tailored Next Steps:** Offer: (1) full 30-min top-tube intake checklist (`scheduleBlocks[]`), (2) hot-day or cooler-weather adjustment, or (3) race pacing plan paired with this ride.
+  2. **At most 1 Compact Table (MAX 4–5 columns):** `Target | Per Hour | Ride Total | Practical Mix`. Plain language only — **no unexplained acronyms (`IF`, `EAH`, `SGLT1`, `mmol/L`) and no auto-dumped Top-Tube card**.
+  3. **1-Line Assumptions Note:** Plain-language inputs (ride time, temperature, carb tolerance or `75 g/h` default if skipped, sweat sodium `900 mg/L` default in a `400–1,800 mg/L` range).
+  4. **Safety Block (prominent when heat/prolonged/high GI risk):** Plain-language fluid cap (`min(950 mL/h, 85% sweat rate)`, avoid over-drinking plain water, drink to thirst), split caffeine if `> 200 mg`, stomach comfort note, educational non-medical disclaimer, and red-flag stop symptoms (nausea, vomiting, throbbing headache, confusion, dizziness, swelling, chest pain).
+  5. **2–3 Short Numbered Next Steps:** Offer full 30-min intake checklist, warmer/cooler weather tweak, or paired pacing plan.
 
-- **Advanced / Data-Driven Mode** (rider cites `g/h`, `IF`, `mmol/L`, `1:0.8`, `mg/kg`, `.gpx`/`.fit`, or asks for full breakdown):
+- **Advanced / Data-Driven Mode** (rider cites `g/h`, `IF`, `mmol/L`, `1:0.8`, `mg/kg`, `.fit` telemetry, or asks for full breakdown):
   1. **Hero Answer + Top-Tube Fueling Card:** Compact stem-note card:
      ```text
      ┌─ TOP-TUBE FUELING · 4h30 · 24 °C · IF 0.78 ─────────┐

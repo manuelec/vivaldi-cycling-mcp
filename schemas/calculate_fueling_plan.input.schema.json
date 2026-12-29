@@ -19,6 +19,12 @@
       "maximum": 1.2,
       "description": "Optional ride Intensity Factor (NP/FTP, 0.40 to 1.20); derived from scenario when omitted."
     },
+    "avgPowerWatts": {
+      "type": "number",
+      "minimum": 40,
+      "maximum": 1200,
+      "description": "Optional expected or actual average mechanical power in watts (40 to 1200). When supplied without an explicit sweatRateLPerH, sweat rate is modeled from metabolic heat production (~22.5% gross efficiency) adjusted for ambient temperature, humidity, and altitude."
+    },
     "scenario": {
       "type": "string",
       "enum": [

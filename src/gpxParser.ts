@@ -1380,6 +1380,7 @@ export interface AnalyzeRouteGpxOutput {
     estimatedTotalTimeSec: number;
     estimatedTotalTimeLabel: string;
     estimatedAvgSpeedKmh: number;
+    estimatedAvgPowerW: number;
     estimatedWorkKj: number;
   };
   climbs: ClimbPacingOutputItem[];
@@ -1679,6 +1680,7 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
     routePhysics.meanMechanicalW > 0
       ? routePhysics.meanMechanicalW
       : input.athlete.ftpWatts * 0.65;
+  const estimatedAvgPowerW = Math.max(0, Math.round(meanMechanicalW));
   const modeledNpW = meanMechanicalW * routePhysics.effectiveVi;
   const modeledIf =
     Math.round(Math.min(1.05, Math.max(0.5, modeledNpW / input.athlete.ftpWatts)) * 100) /
@@ -1689,6 +1691,7 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
     durationMinutes: estTotalMin,
     scenario: mapRideContextToFuelingScenario(rideContext, intent),
     intensityFactor: modeledIf,
+    avgPowerWatts: estimatedAvgPowerW >= 40 ? Math.min(1200, estimatedAvgPowerW) : undefined,
     weightKg: input.athlete.weightKg,
     choToleranceGPerH: input.choToleranceGPerH,
     tempC: input.environment?.tempC,
@@ -1705,8 +1708,21 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
     ]),
     `Canonical elevation smoothing (uniform moving average w=${PRODUCTION_WINDOW_LENGTH} + 2×Gaussian σ=${PRODUCTION_SMOOTH_SIGMA}), decoupled headline elevation gain, and climb preset '${preset}' (minDistance=${cfg.minDistanceM} m).`,
     `Non-climb segments (rideContext='${rideContext}', intent='${intent}') solved in 200 m steps using piecewise-linear grade-binned power (% effective CP), gentle cumulative durability drift (>2 h, -3%/h, floor 0.88), descent draft relaxation (-1% to -5%), cornering/braking drag (+${Math.round(descCfg.cornerDragPerPct * 100)}%/pct below -2%), and tapered descent speed cap (${descCfg.maxCapKmh} km/h down to ${descCfg.steepCapKmh} km/h at <=-7.5%).`,
-    `Fueling altitude uses distance-weighted mean route elevation (${meanElevationM} m unless environment.altitudeM is supplied); coupled fueling runs scenario='${fueling.scenario}' with IF=${modeledIf} (mean ${Math.round(meanMechanicalW)} W, terrain NP ${Math.round(routePhysics.terrainNpW)} W, effective VI=${round2Val(routePhysics.effectiveVi)} combining terrain VI=${round2Val(routePhysics.viTerrain)} and surge VI=${round2Val(routePhysics.viSurge)} in quadrature, clamped to [0.50, 1.05]) and EAH fluid cap <= ${fueling.eahSafetyCapMlPerH} ml/h.`,
+    `Fueling altitude uses distance-weighted mean route elevation (${meanElevationM} m unless environment.altitudeM is supplied); coupled fueling runs scenario='${fueling.scenario}' with IF=${modeledIf} and avgPowerWatts=${estimatedAvgPowerW} W (mean ${Math.round(meanMechanicalW)} W, terrain NP ${Math.round(routePhysics.terrainNpW)} W, effective VI=${round2Val(routePhysics.effectiveVi)} combining terrain VI=${round2Val(routePhysics.viTerrain)} and surge VI=${round2Val(routePhysics.viSurge)} in quadrature, clamped to [0.50, 1.05]) and EAH fluid cap <= ${fueling.eahSafetyCapMlPerH} ml/h.`,
   ];
+  const rawWindMs = input.environment?.windMs ?? 0;
+  const rawWindYawDeg = input.environment?.windYawDeg ?? 0;
+  const effectiveHeadwindMs = rawWindMs * Math.cos((rawWindYawDeg * Math.PI) / 180);
+  if (
+    parsed.distanceKm > 30 &&
+    rawWindMs > 0 &&
+    effectiveHeadwindMs > 0.05 &&
+    !assumptionsUsed.some((a) => a.includes("applied as a constant headwind across the entire route"))
+  ) {
+    assumptionsUsed.push(
+      `Wind (${Math.round(rawWindMs * 10) / 10} m/s) applied as a constant headwind across the entire route; on loop or multi-directional courses, use windMs: 0 (or windYawDeg: 90).`,
+    );
+  }
   if (rawEstTotalMin < 15) {
     assumptionsUsed.push(
       `Estimated route duration (${Math.max(1, rawEstTotalMin)} min) is under 15 min; fuelingEstimate.durationMinutes was floored to the 15 min fueling-model minimum.`,
@@ -1746,6 +1762,7 @@ export function analyzeRouteGpx(input: AnalyzeRouteGpxInput): AnalyzeRouteGpxOut
       estimatedTotalTimeSec: routePhysics.totalTimeSec,
       estimatedTotalTimeLabel: formatClimbTimeLabel(routePhysics.totalTimeSec),
       estimatedAvgSpeedKmh: estAvgSpeedKmh,
+      estimatedAvgPowerW,
       estimatedWorkKj: routePhysics.totalWorkKj,
     },
     climbs: pacing?.climbs ?? [],

@@ -514,6 +514,17 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
   assert.match(rulesText, /climbs\[\]\.raceReserve/);
   assert.match(rulesText, /all 4 (?:climb effort )?tiers/i);
   assert.match(rulesText, /do not emit parallel calls across `intent` values/i);
+  // P0-3 / P0-2 / P1 live-test UX & orchestration guardrails
+  assert.match(rulesText, /70 kg.*250 W/);
+  assert.match(rulesText, /<= ~900/);
+  assert.match(rulesText, /mode: "zones"/);
+  assert.match(rulesText, /never.*max_effort/i);
+  assert.match(rulesText, /poco vento/i);
+  assert.match(rulesText, /windMs: 0/);
+  assert.match(rulesText, /CdA 0\.327 m²/);
+  assert.match(rulesText, /choToleranceGPerH/);
+  assert.match(rulesText, /> 2 hours/);
+  assert.match(rulesText, /avgPowerWatts/);
 
   const pacingSkillText = fs.readFileSync(
     path.join(APP_ROOT, "skills/cycling-race-pacing/SKILL.md"),
@@ -523,6 +534,26 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
   assert.match(pacingSkillText, /climbs\[\]\.efforts\.\{comfort, tempo, race, max_effort\}/);
   assert.match(pacingSkillText, /climbs\[\]\.raceReserve/);
   assert.match(pacingSkillText, /never emit multiple or parallel calls across `intent` values/i);
+  assert.match(pacingSkillText, /70 kg.*250 W/);
+  assert.match(pacingSkillText, /<= ~900/);
+  assert.match(pacingSkillText, /mode: "zones"/);
+  assert.match(pacingSkillText, /NEVER emit a 4-tier race table or `max_effort`/);
+  assert.match(pacingSkillText, /poco vento/i);
+  assert.match(pacingSkillText, /windMs: 0/);
+  assert.match(pacingSkillText, /Bad Base Mode:/);
+  assert.match(pacingSkillText, /Good Base Mode:/);
+  assert.match(pacingSkillText, /choToleranceGPerH/);
+  assert.match(pacingSkillText, /> 2 hours/);
+  assert.match(pacingSkillText, /avgPowerWatts/);
+
+  const fuelingSkillText = fs.readFileSync(
+    path.join(APP_ROOT, "skills/endurance-fueling/SKILL.md"),
+    "utf8",
+  );
+  assert.match(fuelingSkillText, /<= ~900/);
+  assert.match(fuelingSkillText, /choToleranceGPerH/);
+  assert.match(fuelingSkillText, /> 2 hours/);
+  assert.match(fuelingSkillText, /avgPowerWatts/);
 
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-okf-and-standards.md")), true);
   assert.equal(fs.existsSync(path.join(APP_ROOT, "docs/ADR-001-standards-and-ocf.md")), false);

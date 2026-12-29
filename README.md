@@ -172,8 +172,8 @@ Key output fields from `optimizeClimbPacing()` in `src/physics.ts`:
       "recommendedTimeLabel": "1:48:49",
       "workKj": 1580,
       "efforts": {
-        "comfort": { "targetPowerW": 207, "percentFtp": 74, "timeSeconds": 7570, "timeLabel": "2:06:10" },
-        "tempo": { "targetPowerW": 225, "percentFtp": 80, "timeSeconds": 6993, "timeLabel": "1:56:33" },
+        "comfort": { "targetPowerW": 173, "percentFtp": 62, "timeSeconds": 8994, "timeLabel": "2:29:54" },
+        "tempo": { "targetPowerW": 204, "percentFtp": 73, "timeSeconds": 7676, "timeLabel": "2:07:56" },
         "race": { "targetPowerW": 242, "percentFtp": 86, "timeSeconds": 6529, "timeLabel": "1:48:49" },
         "max_effort": { "targetPowerW": 269, "percentFtp": 96, "wPrimeUsageJ": 17962, "timeSeconds": 5913, "timeLabel": "1:38:33" }
       }

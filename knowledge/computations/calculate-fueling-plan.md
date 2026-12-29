@@ -8,6 +8,7 @@ runtime: mcp-vivaldi-cycling
 parameters:
   - { name: durationMinutes, type: number, required: true }
   - { name: intensityFactor, type: number, required: false }
+  - { name: avgPowerWatts, type: number, required: false }
   - { name: scenario, type: string, required: false }
   - { name: weightKg, type: number, required: true }
   - { name: choToleranceGPerH, type: number, required: false }
@@ -18,9 +19,9 @@ parameters:
   - { name: sweatSodiumMgPerL, type: number, required: false }
   - { name: includeCaffeine, type: boolean, required: false }
   - { name: caffeineSensitivity, type: string, required: false }
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T07:35:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T12:20:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T07:35:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T12:20:00Z" }
 sources:
   - id: jeukendrup-2014
     resource: https://doi.org/10.1007/s40279-014-0148-z
@@ -70,7 +71,7 @@ x-vivaldi-surface: /physics/mcp
 
 Runtime receipt attestation is not yet bundled (`attester` omitted per OKF v0.3 Section 10.2). Consumers must not present individual run outputs as cryptographically attested; automated verification covers this computation contract only (`machine-confirmed`).
 
-Carbohydrate ratios draw on Jeukendrup (2014),[^jeukendrup-2014] Rowlands et al. (2015),[^rowlands-2015] and Podlogar et al. (2022),[^podlogar-2022] with monotonic GI distress risk scoring (moderated excess penalty when capped at declared gut tolerance). Fluid replacement and hard EAH ceiling (`min(950 mL/h, floor(0.85 * sweatRateMlPerH))`) follow Sawka et al. (2007)[^sawka-2007] and Hew-Butler et al. (2015).[^hew-butler-2015] Sweat sodium spread (`400-1,800 mg/L`) cites Baker (2017);[^baker-2017] caffeine guidance cites Guest et al. (2021)[^guest-2021] and EFSA (2015).[^efsa-2015] See [Fueling and EAH Safety](../concepts/fueling-and-eah-safety.md).
+Carbohydrate ratios draw on Jeukendrup (2014),[^jeukendrup-2014] Rowlands et al. (2015),[^rowlands-2015] and Podlogar et al. (2022),[^podlogar-2022] with monotonic GI distress risk scoring (moderated excess penalty when capped at declared gut tolerance). When optional `avgPowerWatts` (`40-1200 W`) is provided without an explicit `sweatRateLPerH`, sweat rate is estimated from metabolic heat production (`~22.5%` gross efficiency, `674 Wh/L` latent heat) adjusted for ambient temperature, humidity, and altitude; omitting `avgPowerWatts` retains the empirical mass/intensity/climate model. Fluid replacement and hard EAH ceiling (`min(950 mL/h, floor(0.85 * sweatRateMlPerH))`) follow Sawka et al. (2007)[^sawka-2007] and Hew-Butler et al. (2015).[^hew-butler-2015] Sweat sodium spread (`400-1,800 mg/L`) cites Baker (2017);[^baker-2017] caffeine guidance cites Guest et al. (2021)[^guest-2021] and EFSA (2015).[^efsa-2015] See [Fueling and EAH Safety](../concepts/fueling-and-eah-safety.md).
 
 [^jeukendrup-2014]: Jeukendrup (2014), DOI 10.1007/s40279-014-0148-z
 [^podlogar-2022]: Podlogar et al. (2022), DOI 10.1007/s00421-022-05019-w

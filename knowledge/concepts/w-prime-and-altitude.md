@@ -4,9 +4,9 @@ title: "W' Balance and Altitude"
 description: "Exponential W' balance depletion/reconstitution model with Skiba recovery time constant, elite recovery caveats, and hypoxia-adjusted Critical Power."
 tags: [cycling, physics, pacing, w-prime, altitude]
 status: draft
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-26T10:15:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T12:20:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-26T10:15:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T12:20:00Z" }
 sources:
   - id: skiba-2012
     resource: https://doi.org/10.1249/MSS.0b013e3182517a80
@@ -32,7 +32,7 @@ Above Critical Power (`CP`), finite work capacity $W'$ (Joules) depletes linearl
 
 Recovery speed varies substantially across athletes due to intramuscular factors such as carnosine content.[^skiba-2015] Standard Skiba kinetics can also underpredict recovery rate in elite cyclists, making default predictions conservative for high-performance riders.[^bartram-2018]
 
-Above `300 m`, hypobaric hypoxia reduces aerobic `CP` (`6.3% / 1,000 m` unacclimatized, floor `0.55`; `4.0% / 1,000 m` acclimatized, floor `0.65`)[^wehrlin-2006][^bassett-1999] while leaving $W'$ unchanged.[^shearman-2016] Dynamic programming (`max_effort`) enforces a hard `2,000 J` reserve floor.
+Above `300 m`, hypobaric hypoxia reduces aerobic `CP` (`6.3% / 1,000 m` unacclimatized, floor `0.55`; `4.0% / 1,000 m` acclimatized, floor `0.65`)[^wehrlin-2006][^bassett-1999] while leaving $W'$ unchanged.[^shearman-2016] Dynamic programming (`max_effort`) enforces a hard `2,000 J` reserve floor. Sub-threshold climb tiers scale with `rideContext`: `solo_training` maps `comfort` to aerobic endurance (`~65–75%` effective `CP`) and `tempo` to structured tempo/sweet spot (`~76–87%` effective `CP`), while `group_granfondo` and `competitive_race` retain higher sportive/race climb bands (`~75–82%` and `~80–95%` effective `CP`) with strict ordering `comfort < tempo < race < max_effort`.
 
 For pacing outputs, invoke [Optimize Climb Pacing](../computations/optimize-climb-pacing.md) rather than computing estimates manually.
 

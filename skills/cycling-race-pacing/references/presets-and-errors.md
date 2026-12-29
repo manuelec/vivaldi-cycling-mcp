@@ -29,11 +29,17 @@
 
 ## `intent` vs `rideContext` Disambiguation
 
-`intent` controls **how hard the rider pushes** (`comfort` = steady endurance `~75–80% CP`, NOT easy winter Z2 recovery; `tempo`; `race` = hard sustainable; `max_effort` = all-out DP). `rideContext` controls **pack drafting, descent speed caps, and non-climb curves** on both `analyze_route_gpx` and `optimize_climb_pacing`. An explicit `draftFactor` always takes precedence over the context default (and stays unrelaxed on climbs).
+`intent` controls **how hard the rider pushes**:
+- `comfort`: context-aware endurance — **`~65–75% CP`** aerobic Z2/low-Z3 endurance climbing in `solo_training` (paired with `calculate_cycling_physiology` `mode: "zones"` for flat/valley Z2 watts), or **`~75–80% CP`** steady sportive endurance in `group_granfondo`/`competitive_race`.
+- `tempo`: structured tempo / sweet-spot climbing (**`~76–87% CP`** in `solo_training`).
+- `race`: hard sustainable climbing (`~85–95% CP`).
+- `max_effort`: all-out W′-depleting DP effort — **never show on training rides unless explicitly asked for an all-out KOM/TT test**.
+
+`rideContext` controls **pack drafting, descent speed caps, and non-climb curves** on both `analyze_route_gpx` and `optimize_climb_pacing`. An explicit `draftFactor` always takes precedence over the context default (and stays unrelaxed on climbs).
 
 A single `optimize_climb_pacing` or `analyze_route_gpx` call already populates `climbs[].efforts.{comfort, tempo, race, max_effort}` and `climbs[].raceReserve` for all 4 climb effort tiers; `intent` selects the headline tier, non-climb transit speed, `fuelingEstimate` (on GPX routes), and `sensitivityHints` baseline. Use one call with the primary `intent` rather than parallel calls across `intent` values.
 
-- *Example combinations:* A steady sportive with a group = `intent: "tempo"` + `rideContext: "group_granfondo"`. A solo time trial = `intent: "race"` + `rideContext: "solo_training"`. An all-out front-group road race = `intent: "race"` + `rideContext: "competitive_race"`.
+- *Example combinations:* A solo Z2 endurance long ride (`fondo lungo`) = `intent: "comfort"` + `rideContext: "solo_training"` + `zones`. Specific solo climbing work (`medio/sweet spot`) = `intent: "tempo"` + `rideContext: "solo_training"` + `zones`. A steady sportive with a group = `intent: "tempo"` + `rideContext: "group_granfondo"`. A solo time trial = `intent: "race"` + `rideContext: "solo_training"`. An all-out front-group road race = `intent: "race"` + `rideContext: "competitive_race"`.
 
 | `rideContext` | Default `draftFactor` | Steep Descent Cap (`-4%` to `-7.5%`) | Coupled Fueling `scenario` | Best For |
 | --- | :---: | :---: | --- | --- |
@@ -47,6 +53,8 @@ A single `optimize_climb_pacing` or `analyze_route_gpx` call already populates `
 - **Gradient-relaxed climb drafting:** When `draftFactor` comes implicitly from `rideContext`, climb drafting linearly tapers from `resolved.draftFactor` at `<= 3.0%` grade up to `1.00` (solo) at `>= 6.5%`. Explicit `draftFactor` stays unrelaxed so manual input is honored verbatim.
 - **Do not stack `pro_aero_road` (`0.26 m²`) + aggressive `draftFactor` (`<= 0.65`) blindly on rolling terrain:** That implies `CdA_eff <= 0.169 m²`, which systematically predicts unrealistically fast speeds on real open/rolling courses with turns, crosswinds, and surges. Validated real-world competitive granfondo effective drag sits near **`CdA_eff ≈ 0.24–0.27 m²`**. For fast group training, use `rideContext: "group_granfondo"` or `draftFactor = 0.80–0.85`.
 - **Off-road MTB / XCO boundary:** Technical singletrack MTB/XCO (`Crr ~0.018–0.030`, technical off-road descents) sits outside road/gravel pacing presets (`gravel_upright` + `rough_gravel` `Crr = 0.012` is a hardpack/gravel proxy only and still over-predicts singletrack speed). `calculate_cycling_physiology` (`load_tss`, `cp_wprime`, `zones`) and `calculate_fueling_plan` remain fully valid off-road.
+- **Loop & qualitative "light wind" rule:** Because `windMs > 0` (`windYawDeg: 0`) applies a constant 100% headwind across every kilometer of the route (and emits an `assumptionsUsed` note on routes `> 30 km`), ALWAYS pass **`windMs: 0`** (or `windYawDeg: 90`) on loop / out-and-back courses (start ≈ finish), unspecified wind direction, or qualitative phrases like *"poco vento" / "light wind" / "brezza"*. Pass non-zero headwind/tailwind only when the rider specifies wind direction on a one-way climb or point-to-point route.
+- **Fueling handoff (`avgPowerWatts` & `choToleranceGPerH`):** `analyze_route_gpx` automatically passes estimated average power into its internal `fuelingEstimate`. When calling `calculate_fueling_plan` directly, pass `avgPowerWatts` (`routeSummary.estimatedAvgPowerW`, target watts, or `~0.65–0.75 * ftpWatts`) and the rider's `choToleranceGPerH` (or state the `75 g/h` default in 1 plain-language line if skipped) so cool-weather metabolic-heat sweat and fluid targets stay realistic.
 - **GPX quality checks:** If `analyze_route_gpx` emits `routeQualityWarnings` — climbs `>= 1.0 km` exceeding `15.0%` average gradient can reflect a router switchback shortcut OR a genuine extreme paved wall (e.g., Muro di Sormano `1.7 km @ 17%`, Angliru-class), while raw-to-smoothed gain `> 1.6×` flags DEM micro-jitter. Recommend verifying against a recorded barometric `.fit` track or official altimetry before locking race targets.
 
 ## Validation and Error-Recovery Loop

@@ -442,7 +442,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           enum: [...PACING_INTENT_ENUM],
           default: "race",
           description:
-            "Headline effort intensity tier on climbs and non-climb transit: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race).",
+            "Headline effort intensity tier on climbs and non-climb transit: comfort (aerobic endurance ~65-75% CP in solo_training; steady sportive endurance ~75-80% CP in group_granfondo/competitive_race), tempo (structured ~76-87% CP in solo_training; ~80-95% CP in events), race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race).",
         },
         rideContext: {
           type: "string",
@@ -588,7 +588,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           enum: [...PACING_INTENT_ENUM],
           default: "race",
           description:
-            "Headline effort intensity level governing full-route routeSummary pacing/speed/work and fuelingEstimate: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve for every detected climb. Independent of rideContext (default race).",
+            "Headline effort intensity level governing full-route routeSummary pacing/speed/work and fuelingEstimate: comfort (aerobic endurance ~65-75% CP on climbs in solo_training; steady sportive endurance ~75-80% CP in group_granfondo/competitive_race), tempo (structured ~76-87% CP in solo_training; ~80-95% CP in events), race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve for every detected climb. Independent of rideContext (default race).",
         },
         rideContext: {
           type: "string",
@@ -664,6 +664,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             "estimatedTotalTimeSec",
             "estimatedTotalTimeLabel",
             "estimatedAvgSpeedKmh",
+            "estimatedAvgPowerW",
             "estimatedWorkKj",
           ],
           properties: {
@@ -681,6 +682,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             estimatedTotalTimeSec: { type: "integer", minimum: 1 },
             estimatedTotalTimeLabel: { type: "string" },
             estimatedAvgSpeedKmh: { type: "number", minimum: 0 },
+            estimatedAvgPowerW: { type: "integer", minimum: 0 },
             estimatedWorkKj: { type: "integer", minimum: 0 },
           },
         },
@@ -752,6 +754,12 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           minimum: 0.4,
           maximum: 1.2,
           description: "Optional ride Intensity Factor (NP/FTP, 0.40 to 1.20); derived from scenario when omitted.",
+        },
+        avgPowerWatts: {
+          type: "number",
+          minimum: 40,
+          maximum: 1200,
+          description: "Optional expected or actual average mechanical power in watts (40 to 1200). When supplied without an explicit sweatRateLPerH, sweat rate is modeled from metabolic heat production (~22.5% gross efficiency) adjusted for ambient temperature, humidity, and altitude.",
         },
         scenario: {
           type: "string",
@@ -1500,6 +1508,7 @@ const ALLOWED_ELEV_POINT_KEYS = new Set(["distanceKm", "elevationM"]);
 const ALLOWED_FUELING_KEYS = new Set([
   "durationMinutes",
   "intensityFactor",
+  "avgPowerWatts",
   "scenario",
   "weightKg",
   "choToleranceGPerH",
@@ -2093,6 +2102,7 @@ export function executeToolCall(name: string, rawArgs: unknown): ToolExecutionRe
         const out = calculateFuelingPlan({
           durationMinutes: asFiniteNumber(args.durationMinutes, "durationMinutes", 15, 1440),
           intensityFactor: asOptionalNumber(args.intensityFactor, "intensityFactor", 0.4, 1.2),
+          avgPowerWatts: asOptionalNumber(args.avgPowerWatts, "avgPowerWatts", 40, 1200),
           scenario: asOptionalEnum(args.scenario, "scenario", FUELING_SCENARIO_ENUM) as FuelingScenario | undefined,
           weightKg: asFiniteNumber(args.weightKg, "weightKg", 35, 160),
           choToleranceGPerH: asOptionalNumber(args.choToleranceGPerH, "choToleranceGPerH", 30, 120),

@@ -345,3 +345,85 @@ test("optimizeClimbPacing returns identical climb effort tiers and raceReserve a
     }
   }
 });
+
+test("context-aware solo_training climb tiers (65-75% CP comfort, 76-87% CP tempo) and >30 km constant-headwind note", () => {
+  const climbs = [
+    { name: "Short Roller", lengthKm: 2.9, gainM: 116, startElevationM: 200 },
+    { name: "Medium Climb", lengthKm: 6.5, gainM: 325, startElevationM: 250 },
+    { name: "Long Col", lengthKm: 18.0, gainM: 1200, startElevationM: 500 },
+  ];
+  const solo = optimizeClimbPacing({
+    climbs,
+    athlete: { ftpWatts: 360, weightKg: 74 },
+    rideContext: "solo_training",
+    draftFactor: 1.0,
+  });
+  const gf = optimizeClimbPacing({
+    climbs,
+    athlete: { ftpWatts: 360, weightKg: 74 },
+    rideContext: "group_granfondo",
+    draftFactor: 1.0,
+  });
+  const race = optimizeClimbPacing({
+    climbs,
+    athlete: { ftpWatts: 360, weightKg: 74 },
+    rideContext: "competitive_race",
+    draftFactor: 1.0,
+  });
+
+  for (let i = 0; i < climbs.length; i++) {
+    const s = solo.climbs[i].efforts;
+    const g = gf.climbs[i].efforts;
+    const r = race.climbs[i].efforts;
+
+    assert.ok(
+      s.comfort.percentCp >= 65 && s.comfort.percentCp <= 75,
+      `solo_training comfort climb #${i + 1} (${s.comfort.percentCp}% CP) must stay in 65-75% CP`,
+    );
+    assert.ok(
+      s.tempo.percentCp >= 76 && s.tempo.percentCp <= 87,
+      `solo_training tempo climb #${i + 1} (${s.tempo.percentCp}% CP) must stay in 76-87% CP`,
+    );
+    assert.ok(s.comfort.targetPowerW < g.comfort.targetPowerW, "solo_training comfort must be easier than group_granfondo");
+    assert.ok(s.tempo.targetPowerW < g.tempo.targetPowerW, "solo_training tempo must be easier than group_granfondo");
+    assert.equal(g.comfort.targetPowerW, r.comfort.targetPowerW, "group_granfondo and competitive_race comfort must stay identical at matched draft");
+    assert.equal(g.tempo.targetPowerW, r.tempo.targetPowerW, "group_granfondo and competitive_race tempo must stay identical at matched draft");
+    if (i === 0) {
+      assert.equal(s.race.targetPowerW, r.race.targetPowerW, "first-climb race tier must remain identical at matched draft");
+    } else {
+      assert.ok(
+        Math.abs(s.race.targetPowerW - r.race.targetPowerW) <= 2,
+        `subsequent-climb race tier must remain within 2 W (solo inter-climb W' recovery), got ${s.race.targetPowerW} vs ${r.race.targetPowerW}`,
+      );
+    }
+    assert.ok(s.comfort.targetPowerW < s.tempo.targetPowerW && s.tempo.targetPowerW < s.race.targetPowerW);
+    if (s.max_effort) assert.ok(s.race.targetPowerW < s.max_effort.targetPowerW);
+  }
+
+  // >30 km constant-headwind assumption note
+  const headwindLong = optimizeClimbPacing({
+    climbs: [{ lengthKm: 10, gainM: 600, startElevationM: 300 }],
+    athlete: { ftpWatts: 280, weightKg: 72 },
+    environment: { windMs: 2.5, windYawDeg: 0 },
+    totalDistanceKm: 85,
+  });
+  assert.ok(
+    headwindLong.assumptionsUsed.some((a) =>
+      /Wind \(2\.5 m\/s\) applied as a constant headwind across the entire route; on loop or multi-directional courses, use windMs: 0 \(or windYawDeg: 90\)\./.test(a),
+    ),
+    `Expected >30 km constant headwind note, got ${JSON.stringify(headwindLong.assumptionsUsed)}`,
+  );
+
+  // Crosswind (yaw 90), tailwind (windMs < 0), and short climb (<=30 km) must NOT emit the note
+  for (const args of [
+    { climbs: [{ lengthKm: 10, gainM: 600 }], athlete: { ftpWatts: 280, weightKg: 72 }, environment: { windMs: 2.5, windYawDeg: 90 }, totalDistanceKm: 85 },
+    { climbs: [{ lengthKm: 10, gainM: 600 }], athlete: { ftpWatts: 280, weightKg: 72 }, environment: { windMs: -2.5, windYawDeg: 0 }, totalDistanceKm: 85 },
+    { climbs: [{ lengthKm: 10, gainM: 600 }], athlete: { ftpWatts: 280, weightKg: 72 }, environment: { windMs: 2.5, windYawDeg: 0 }, totalDistanceKm: 25 },
+  ]) {
+    const out = optimizeClimbPacing(args);
+    assert.equal(
+      out.assumptionsUsed.some((a) => a.includes("applied as a constant headwind across the entire route")),
+      false,
+    );
+  }
+});

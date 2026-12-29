@@ -128,7 +128,7 @@
         "max_effort"
       ],
       "default": "race",
-      "description": "Headline effort intensity tier on climbs and non-climb transit: comfort (steady endurance ~75-80% CP, not easy Z2 recovery), tempo, race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race)."
+      "description": "Headline effort intensity tier on climbs and non-climb transit: comfort (aerobic endurance ~65-75% CP in solo_training; steady sportive endurance ~75-80% CP in group_granfondo/competitive_race), tempo (structured ~76-87% CP in solo_training; ~80-95% CP in events), race (hard sustainable effort), or max_effort (all-out DP using W'). Every call already returns all four climb effort tiers in climbs[].efforts (comfort, tempo, race, max_effort) and climbs[].raceReserve, so intent only selects which tier drives recommendedTargetW, totalTimeSec, optional totalDistanceKm transit estimates, and sensitivityHints. Independent of rideContext (default race)."
     },
     "rideContext": {
       "type": "string",

@@ -4,9 +4,9 @@ title: "Fueling and EAH Safety"
 description: "Dual-transporter carbohydrate ratios, smooth sweat/hydration transitions, hard EAH fluid ceiling, sweat sodium variability, and caffeine limits."
 tags: [cycling, fueling, hydration, sodium, caffeine, eah]
 status: draft
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-26T10:15:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-29T12:20:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-26T10:15:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-29T12:20:00Z" }
 sources:
   - id: jeukendrup-2014
     resource: https://doi.org/10.1007/s40279-014-0148-z
@@ -39,7 +39,7 @@ sources:
 
 Carbohydrate guidance scales with duration, intensity, and declared gut tolerance (`30-120 g/h`, default `75 g/h`), selecting `"none"` (`0 g/h`, `< 45 min` easy), `"1:0"` (`1-50 g/h`), `"2:1"` (`51-80 g/h`), or `"1:0.8"` (`81-120 g/h`, prior gut training required).[^jeukendrup-2014][^obrien-2013][^rowlands-2015][^podlogar-2022]
 
-To reduce the risk of exercise-associated hyponatremia (EAH), programmed fluid intake never targets 100% sweat replacement and is capped at **`min(950 mL/h, floor(0.85 * sweatRateMlPerH))`**.[^sawka-2007][^hew-butler-2015] Sweat sodium defaults to `900 mg/L` within a wide population spread (`400-1,800 mg/L`)[^baker-2017] and is capped relative to sweat sodium loss for low-sweat athletes.
+To reduce the risk of exercise-associated hyponatremia (EAH), programmed fluid intake never targets 100% sweat replacement and is capped at **`min(950 mL/h, floor(0.85 * sweatRateMlPerH))`**.[^sawka-2007][^hew-butler-2015] When optional `avgPowerWatts` is supplied (and measured `sweatRateLPerH` is omitted), sweat loss is modeled from metabolic heat production at `~22.5%` gross cycling efficiency ($H_{\text{prod}} = P \cdot (1 - 0.225) / 0.225$, latent heat `674 Wh/L`) modulated by ambient temperature, humidity, and altitude respiratory loss so high-wattage cool-weather rides do not collapse onto a low-intensity cold floor; when `avgPowerWatts` is omitted, the empirical mass/intensity/climate fallback applies. Sweat sodium defaults to `900 mg/L` within a wide population spread (`400-1,800 mg/L`)[^baker-2017] and is capped relative to sweat sodium loss for low-sweat athletes.
 
 Optional caffeine stays inside `min(400 mg, 6 mg/kg)` daily ceilings; `"avoid"` returns `null` (`0 mg`), and totals exceeding `200 mg` emit split-dose guidance aligned with the `200 mg` single-dose reference.[^guest-2021][^efsa-2015]
 

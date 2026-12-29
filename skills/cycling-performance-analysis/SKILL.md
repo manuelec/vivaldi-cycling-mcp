@@ -28,14 +28,15 @@ Turn post-ride numbers, `.fit`/`.gpx` telemetry, and physiological tests into cl
 
 ## Workflow Checklist
 
-1. [ ] **Convert imperial inputs to metric** (`mi`, `ft`, `lb`, `°F`, `mph`) before calling tools and state conversions briefly.
-2. [ ] **Classify the analysis intent & pick the tool chain:**
-   - **Post-ride / post-race review (spoken stats, exports, or personal session data):** Works with rider-supplied stats, `.fit`/`.gpx` exports (e.g., Garmin, Wahoo, Hammerhead, intervals.icu), or personal ride summaries already loaded in the user's own AI client via their own connected services (such as the official Strava MCP connector for personal subscriber data; Vivaldi makes zero external API calls and is unaffiliated). Call `load_tss` (and `climb_vam` if no power meter), plus `analyze_route_gpx` with matching `intent` + `rideContext` (`solo_training`, `group_granfondo`, `competitive_race`) when an elevation profile is available, and `calculate_fueling_plan` to audit late-ride fade. Never invent missing telemetry.
+1. [ ] **HARD Missing-Data Gate (Turn-1 `<= ~900` chars):** If essential inputs (`ftpWatts`, `weightKg`, or ride/effort stats) are missing, **DO NOT fabricate defaults (`70 kg`, `250 W`) or dump analysis tables.** Ask **ONE compact batched question** for the missing rider/ride data first.
+2. [ ] **Convert imperial inputs to metric** (`mi`, `ft`, `lb`, `°F`, `mph`) before calling tools and state conversions briefly.
+3. [ ] **Classify the analysis intent & pick the tool chain:**
+   - **Post-ride / post-race review (spoken stats, exports, or personal session data):** Works with rider-supplied stats, `.fit`/`.gpx` exports (e.g., Garmin, Wahoo, Hammerhead, intervals.icu), or personal ride summaries already loaded in the user's own AI client via their own connected services (such as the official Strava MCP connector for personal subscriber data; Vivaldi makes zero external API calls and is unaffiliated). Call `load_tss` (and `climb_vam` if no power meter), plus `analyze_route_gpx` with matching `intent` + `rideContext` (`solo_training`, `group_granfondo`, `competitive_race`; use `windMs: 0` on loops/unspecified wind) when an elevation profile is available, and `calculate_fueling_plan` (passing `avgPowerWatts` + `choToleranceGPerH`) to audit late-ride fade. Never invent missing telemetry.
    - **A/B result comparison:** compute load/VAM/power deltas on identical units and explain *why* speed or time changed (power, weight, drafting/aero, temperature, pacing variability).
    - **Profile & zone diagnostics:** call `zones`, `cp_wprime` (`2p` or `morton3p`), `substrate_fatmax`, or `altitude_adjustment`.
    - **Limiter-to-improvement diagnosis:** identify the primary bottleneck (aerobic W/kg, `W′`/punch, 2 h durability, fueling deficit, or fatigue/load) and offer a clean handoff to `cycling-training-plan`.
-3. [ ] **Sanity-check & surface caveats:** check `caveats[]` and `defaultsApplied` — especially `r2Power < 0.7`, non-monotonic `cp_wprime` efforts, `wPrimeJ < 5,000 J`, contradictory HR inputs (`lthr > hrMax`, `hrMax <= hrRest`), `wattsSamples.length` vs `movingTimeSec` mismatch, `tssClamped` (`MAX_TSS = 700`), and omitted `sex` (`k = 1.67` fallback).
-4. [ ] **Adapt depth automatically (Progressive Disclosure):** default to **Base Mode** unless the user provides telemetry/technical metrics (`W'`, `CP`, `NP`, `VI`, `IF`, `TSS`, `CdA`, `LTHR`, `RER`, `.fit`/`.gpx`) or asks for a full technical breakdown.
+4. [ ] **Sanity-check & surface caveats:** check `caveats[]` and `defaultsApplied` — especially `r2Power < 0.7`, non-monotonic `cp_wprime` efforts, `wPrimeJ < 5,000 J`, contradictory HR inputs (`lthr > hrMax`, `hrMax <= hrRest`), `wattsSamples.length` vs `movingTimeSec` mismatch, `tssClamped` (`MAX_TSS = 700`), and omitted `sex` (`k = 1.67` fallback).
+5. [ ] **Adapt depth automatically (Progressive Disclosure):** default to **Base Mode** unless the user provides `.fit` power telemetry, explicitly cites technical metrics (`W'`, `CP`, `NP`, `VI`, `IF`, `TSS`, `CdA`, `LTHR`, `RER`), or asks for a full technical breakdown.
 
 ## Gotchas
 
@@ -50,7 +51,7 @@ Respond concisely in the user's language:
 
 - **Default — Base Cyclist Mode** (casual/general questions):
   1. **Hero Answer (3–4 lines):** Headline metric(s) + 1 plain-English takeaway on what went well or what held them back.
-  2. **1 Compact Table (MAX 4–5 columns):** Plain labels (no unexplained jargon like `VI`, `RER`, `SEE`, or `TRIMP`).
+  2. **At most 1 Compact Table (MAX 4–5 columns):** Plain labels (strictly ban unexplained `CP`, `W′`, `IF`, `NP`, `VI`, `CdA`, `Crr`, `RER`, `SEE`, `TRIMP`, `EAH`).
   3. **1-Line Assumptions Note:** Brief plain-language defaults.
   4. **Safety Line:** Educational sports-science estimate, not medical diagnosis (highlight red-flag symptoms if fatigue/heart/dizziness is mentioned).
   5. **2–3 Tailored Next Steps:** Offer concrete drill-downs (full zone table, fueling & fade audit, or 4-week training block).

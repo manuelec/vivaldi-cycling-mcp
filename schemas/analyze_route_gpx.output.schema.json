@@ -33,6 +33,7 @@
         "estimatedTotalTimeSec",
         "estimatedTotalTimeLabel",
         "estimatedAvgSpeedKmh",
+        "estimatedAvgPowerW",
         "estimatedWorkKj"
       ],
       "properties": {
@@ -93,6 +94,10 @@
         },
         "estimatedAvgSpeedKmh": {
           "type": "number",
+          "minimum": 0
+        },
+        "estimatedAvgPowerW": {
+          "type": "integer",
           "minimum": 0
         },
         "estimatedWorkKj": {

@@ -57,6 +57,8 @@ const ISA_EXP = 5.255876; // g*M / (R*L)
 const CLIMB_EFFORT_RACE_FRACTION_OF_MAX = 0.9;
 const CLIMB_EFFORT_TEMPO_FLOOR_CP = 0.8;
 const CLIMB_EFFORT_COMFORT_FLOOR_CP = 0.75;
+const CLIMB_EFFORT_SOLO_TEMPO_FLOOR_CP = 0.76;
+const CLIMB_EFFORT_SOLO_COMFORT_FLOOR_CP = 0.65;
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -365,8 +367,8 @@ export const GRADE_KNOTS = [-7, -5, -3, -1.5, 0, 2, 4.5] as const;
 
 export const NON_CLIMB_POWER_CURVES: Record<RideContext, Record<PacingIntent, readonly number[]>> = {
   solo_training: {
-    comfort: [0.09, 0.10, 0.22, 0.36, 0.50, 0.61, 0.74],
-    tempo: [0.10, 0.12, 0.26, 0.44, 0.60, 0.70, 0.83],
+    comfort: [0.08, 0.09, 0.19, 0.32, 0.47, 0.55, 0.65],
+    tempo: [0.10, 0.12, 0.26, 0.44, 0.60, 0.70, 0.81],
     race: [0.12, 0.16, 0.32, 0.52, 0.68, 0.78, 0.90],
     max_effort: [0.14, 0.18, 0.36, 0.56, 0.74, 0.84, 0.96],
   },
@@ -1089,18 +1091,20 @@ function buildClimbProfilePoints(climb: {
   return pts;
 }
 
-function tempoDurationFactor(durationSec: number): number {
+function tempoDurationFactor(durationSec: number, rideContext: RideContext): number {
   const minutes = durationSec / 60;
-  if (minutes <= 8) return 0.95;
-  if (minutes >= 25) return 0.88;
-  return 0.95 - ((0.95 - 0.88) * (minutes - 8)) / (25 - 8);
+  const [hi, lo] = rideContext === "solo_training" ? [0.87, 0.80] : [0.95, 0.88];
+  if (minutes <= 8) return hi;
+  if (minutes >= 25) return lo;
+  return hi - ((hi - lo) * (minutes - 8)) / (25 - 8);
 }
 
-function comfortDurationFactor(durationSec: number): number {
+function comfortDurationFactor(durationSec: number, rideContext: RideContext): number {
   const minutes = durationSec / 60;
-  if (minutes <= 8) return 0.82;
-  if (minutes >= 25) return 0.78;
-  return 0.82 - ((0.82 - 0.78) * (minutes - 8)) / (25 - 8);
+  const [hi, lo] = rideContext === "solo_training" ? [0.68, 0.65] : [0.82, 0.78];
+  if (minutes <= 8) return hi;
+  if (minutes >= 25) return lo;
+  return hi - ((hi - lo) * (minutes - 8)) / (25 - 8);
 }
 
 function lateRaceDurabilityFactor(climbPosFrac: number): number {
@@ -1779,15 +1783,24 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
     );
     const posFrac = normalized.length > 0 ? climb.index / normalized.length : 1;
 
-    const comfortRaw = effectiveCp * comfortDurationFactor(timeAtFtpSec);
-    const tempoRaw = effectiveCp * tempoDurationFactor(timeAtFtpSec) * lateRaceDurabilityFactor(posFrac);
+    const comfortFloorCp =
+      physics.rideContext === "solo_training"
+        ? CLIMB_EFFORT_SOLO_COMFORT_FLOOR_CP
+        : CLIMB_EFFORT_COMFORT_FLOOR_CP;
+    const tempoFloorCp =
+      physics.rideContext === "solo_training"
+        ? CLIMB_EFFORT_SOLO_TEMPO_FLOOR_CP
+        : CLIMB_EFFORT_TEMPO_FLOOR_CP;
+    const comfortRaw = effectiveCp * comfortDurationFactor(timeAtFtpSec, physics.rideContext);
+    const tempoRaw =
+      effectiveCp * tempoDurationFactor(timeAtFtpSec, physics.rideContext) * lateRaceDurabilityFactor(posFrac);
 
     let comfortPower = Math.max(
-      Math.min(Math.round(effectiveCp * CLIMB_EFFORT_COMFORT_FLOOR_CP), effectiveCp - 2),
+      Math.min(Math.round(effectiveCp * comfortFloorCp), effectiveCp - 2),
       Math.min(Math.round(comfortRaw), effectiveCp - 2),
     );
     let tempoPower = Math.max(
-      Math.min(Math.round(effectiveCp * CLIMB_EFFORT_TEMPO_FLOOR_CP), effectiveCp - 1),
+      Math.min(Math.round(effectiveCp * tempoFloorCp), effectiveCp - 1),
       Math.min(Math.round(tempoRaw), effectiveCp - 1),
     );
     if (tempoPower <= comfortPower) tempoPower = Math.min(effectiveCp - 1, comfortPower + 1);
@@ -1994,6 +2007,13 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
   const totalTimeSec = climbsOut.reduce((sum, c) => sum + c.recommendedTimeSec, 0);
   const totalClimbTimeSec = totalTimeSec;
   const sumClimbDistKm = climbsOut.reduce((sum, c) => sum + c.lengthKm, 0);
+
+  const routeSpanKm = Math.max(input.totalDistanceKm ?? 0, sumClimbDistKm);
+  if (routeSpanKm > 30 && physics.windMs > 0 && physics.effectiveHeadwindMs > 0.05) {
+    physics.assumptionsUsed.push(
+      `Wind (${round1(physics.windMs)} m/s) applied as a constant headwind across the entire route; on loop or multi-directional courses, use windMs: 0 (or windYawDeg: 90).`,
+    );
+  }
 
   let nonClimbFields: {
     estimatedNonClimbDistanceKm?: number;

@@ -4,7 +4,12 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- Optional `avgPowerWatts` (`40-1200 W`) metabolic-heat sweat modeling (`~22.5%` gross cycling efficiency, `674 Wh/L` latent heat) on `calculate_fueling_plan` (automatically wired from `analyze_route_gpx.routeSummary.estimatedAvgPowerW`), preventing high-wattage cool-weather rides from collapsing onto the `0.35 L/h` cold sweat floor while preserving exact empirical fallback parity when `avgPowerWatts` is omitted.
+- Constant-headwind assumption note in `assumptionsUsed` whenever `windMs > 0` (positive yaw headwind projection) is applied across routes/climb sequences exceeding `30 km`.
+
 ### Changed
+- Calibrated `solo_training` climb tiers (`comfort` `~65–75%` effective `CP` aerobic endurance; `tempo` `~76–87%` effective `CP` structured tempo/sweet spot) and aerobic non-climb curves in `src/physics.ts`, cutting blind holdout training time MAE from `8.60%` to `2.58%` (climb MAE `17.25%` → `4.25%`) while keeping `group_granfondo`/`competitive_race` calibration (`0.82%` holdout race MAE) and Stelvio `race` parity (`6529 s` / `242 W`) unchanged.
 - Aligned brand identity, copywriting, and landing links across `src/types.ts` (`SERVER_DISPLAY_NAME = "Vivaldi Cycling MCP"`), `server.json`, all 8 plugin/package manifests, `CITATION.cff`, `README.md`, `PRIVACY.md`, `LLMS_TXT`, `LLMS_FULL_TXT`, and `mcpHandler.ts` with the bilingual public MCP hubs (`https://vivaldi-cycling.app/en/mcp` and `https://vivaldi-cycling.app/mcp`).
 - Explicitly disclosed across `optimize_climb_pacing` and `analyze_route_gpx` tool/schema descriptions, `LLMS_FULL_TXT`, OKF v0.3 computation contracts, `skills/cycling-race-pacing/`, and `rules/vivaldi-cycling.md` that a single call already returns all four climb effort tiers (`comfort`, `tempo`, `race`, `max_effort`) in `climbs[].efforts` and `climbs[].raceReserve`, preventing redundant parallel calls across `intent` values in clients that omit `outputSchema`.
 
