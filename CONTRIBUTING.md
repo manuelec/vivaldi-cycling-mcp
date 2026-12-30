@@ -26,7 +26,7 @@ npm run test:watch
 2. **Zero runtime dependencies in `src/`:** Do not import `node:*`, `@modelcontextprotocol/*`, cloud SDKs, or external runtime packages in `src/*.ts`. Avoid `console.log` and `console.debug` in `src/`.
 3. **Keep schemas synchronized:** Tool definitions in `src/tools.ts` must match all 10 JSON Schema Draft 2020-12 files in `schemas/*.schema.json`. Closed objects declare `additionalProperties: false` and reject unknown keys at runtime.
 4. **Factual tool descriptions:** Keep coaching workflows in `skills/*/SKILL.md` and `rules/vivaldi-cycling.md` (`trigger: model_decision`). Do not include `override` or `overrides` inside tool schema `description` fields.
-5. **Agent Skills formatting:** Follow [agentskills.io/specification](https://agentskills.io/specification): lowercase hyphenated `name` (`<= 64` chars), concise imperative `description` (`<= 320` chars enforced for context budgets, `<= 280` chars target), `license: Apache-2.0`, `metadata` (`author`, `version`), and `SKILL.md` under 500 lines.
+5. **Agent Skills formatting:** Follow [agentskills.io/specification](https://agentskills.io/specification): lowercase hyphenated `name` (`<= 64` chars), concise imperative `description` starting with `"Use this skill when"` (`<= 250` chars enforced by `tests/okf_and_skills.test.ts` and `scripts/build-claude-skills-zip.mjs`), `license: Apache-2.0`, `metadata` (`author`, `version`), and `SKILL.md` under 500 lines.
 6. **Test behavior changes:** Cover edge cases, clamping boundaries, and schema validation errors with `node:test`.
 7. **OKF bundle integrity:** Run `npm run validate:okf` after editing `knowledge/`. Never add `human:` review entries without explicit human approval.
 

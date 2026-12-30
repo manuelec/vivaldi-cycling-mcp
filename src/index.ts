@@ -142,6 +142,7 @@ Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure eras
 ## Privacy & Safety
 
 - [Privacy Policy (Web)](${SOURCE_URLS.privacy}): Zero storage, transient in-memory processing, and daily rotated hashed rate-limit keys.
+- Zero-PII aggregate MCP counters via Cloudflare Workers Analytics Engine on MCP routes only, 90-day retention, allowlisted parameter key names without values with unknown keys collapsed to \`other_unknown_key\`, and Workers invocation logs disabled.
 - [Terms of Service (Web)](${SOURCE_URLS.terms}): Free as-is educational sports-science terms, Apache-2.0 attribution, and trademark notice.
 - [Privacy Policy (Repo)](https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/PRIVACY.md): Repository privacy guarantees and educational sports-science safety disclaimers.
 `;
@@ -164,21 +165,22 @@ Base URL: https://mcp.vivaldi-cycling.app/
 - Default Alias (5 tools): \`https://mcp.vivaldi-cycling.app/mcp\`
 - Health Endpoint: \`https://mcp.vivaldi-cycling.app/health\`
 - Discovery Index: \`https://mcp.vivaldi-cycling.app/llms.txt\`
+- Brand Icons (SEP-973 \`serverInfo.icons\` on \`2025-11-25\` & \`2026-07-28\`): \`/icons/icon.svg\`, \`/icons/icon-{48,96,512}.png\`, \`/favicon.ico\`, \`/favicon.svg\`, and \`/apple-touch-icon.png\`
 
 ## Deterministic Tools (5)
 
 ### 1. \`optimize_climb_pacing\`
-Computes deterministic climb power targets, summit finish times, mechanical work (kJ), and post-climb W' reserve trajectories for a single climb or ordered sequence of climbs using exact sin/cos road-grade trigonometry, humid-air density at altitude, allometric body-mass CdA scaling (\`(weightKg / 70)^0.4\` clamped to \`[0.85, 1.18]\` when \`cdaM2\` is omitted), and W'-balance dynamic programming. A single call already returns all 4 climb effort tiers (\`comfort\`, \`tempo\`, \`race\`, \`max_effort\`) in \`climbs[].efforts\` and \`climbs[].raceReserve\`.
+Computes deterministic climb power targets, summit finish times, mechanical work (kJ), post-climb W' reserve trajectories, 3-sector altitude-coupled \`climbs[].pacingSplits\` (\`lower\`/\`middle\`/\`upper\` tapering power with altitude, or single \`full\` sector \`< 1.5 km\`), and \`climbs[].tierGuidance\` (\`singleClimbTtOrPr\` \`max_effort\`, \`steadyAerobicThreshold\` \`100% effectiveCpW\`, \`multiClimbGranfondo\` \`race\`) for a single climb or ordered sequence of climbs using exact sin/cos road-grade trigonometry, humid-air density at altitude, allometric body-mass CdA scaling (\`(weightKg / 70)^0.4\` clamped to \`[0.85, 1.18]\` when \`cdaM2\` is omitted), and W'-balance dynamic programming. A single call already returns all 4 climb effort tiers (\`comfort\`, \`tempo\`, \`race\`, \`max_effort\`) in \`climbs[].efforts\` and \`climbs[].raceReserve\`.
 - Required: \`athlete\` (\`{ ftpWatts, weightKg, cpWatts?, wPrimeJ? }\`) plus either \`climbs[]\` or flat single-climb fields (\`lengthKm\`, \`gainM\`, \`avgGradientPct?\`, \`startElevationM?\`). Omit \`avgGradientPct\` when \`lengthKm\` and \`gainM\` are exact (values within \`±0.15 pp\` snap automatically to \`gainM / (lengthKm * 10)\`). Solves forward summit times/tiers; inverse target-time-to-required-watts and PR/KOM feasibility live in \`calculate_cycling_physiology\` (\`mode: "climb_vam"\`).
 - Key options:
-  - \`intent\`: \`comfort\` (aerobic endurance ~65-75% CP in \`solo_training\`; steady sportive endurance ~75-80% CP in \`group_granfondo\`/\`competitive_race\`), \`tempo\` (structured ~76-87% CP in \`solo_training\`; ~80-95% CP in events), \`race\` (default), \`max_effort\` (all-out DP). Selects the headline \`recommendedTargetW\`/\`totalTimeSec\`, non-climb transit, and \`sensitivityHints\` while \`climbs[].efforts\` always includes all 4 tiers.
+  - \`intent\`: \`comfort\` (aerobic endurance ~65-75% CP in \`solo_training\`; steady sportive endurance ~75-80% CP in \`group_granfondo\`/\`competitive_race\`), \`tempo\` (structured ~76-87% CP in \`solo_training\`; ~80-95% CP in events), \`race\` (default, multi-climb sustainable), \`max_effort\` (all-out DP, single dry hill-climb TT/PR/KOM). Selects the headline \`recommendedTargetW\`/\`totalTimeSec\`, non-climb transit, and \`sensitivityHints\` while \`climbs[].efforts\` always includes all 4 tiers.
   - \`rideContext\`: \`solo_training\` (default, draft \`1.00\`), \`group_granfondo\` (draft \`0.82\`), \`competitive_race\` (draft \`0.75\`). Implicit drafting tapers linearly from \`3.0%\` to \`1.00\` solo at \`>= 6.5%\`; explicit \`draftFactor\` stays unrelaxed.
   - \`environment\`: \`tempC\` (ambient at altitude, default \`18\`), \`altitudeM\`, \`humidityPct\` (\`50\`), \`barometricPressureHpa\` (QFE), \`windMs\`, \`windYawDeg\`, \`acclimatized\` (\`false\` default \`~6.3%/1,000 m\` vs \`true\` altitude-camp adaptation \`~4.0%/1,000 m\` above \`300 m\`, floor \`0.65\`).
-  - \`equipment\`: \`bikeProfile\` (\`tt_aero\`, \`pro_aero_road\`, \`race_road_drops\`, \`standard_road_hoods\`, \`endurance_upright\`, \`gravel_upright\`), \`roadSurface\` (\`velodrome_tt_slick\`, \`smooth_race_tarmac\`, \`standard_road_tarmac\`, \`rough_tarmac_chipseal\`, \`training_tires\`, \`cobbles_pave\`, \`fine_gravel\`, \`rough_gravel\`), \`cdaM2\`, \`crr\`, \`bikeMassKg\`, \`gearMassKg\` (\`1.5\`), \`waterMassKg\` (\`1.2\`), \`drivetrainEff\` (\`0.97\`).
+  - \`equipment\`: \`bikeProfile\` (\`tt_aero\` flat/rolling \`<=4-5%\` with steep-climb \`>= 6%\` road-bike guardrail note, \`pro_aero_road\`, \`race_road_drops\`, \`standard_road_hoods\`, \`endurance_upright\`, \`gravel_upright\`), \`roadSurface\` (\`velodrome_tt_slick\`, \`smooth_race_tarmac\`, \`standard_road_tarmac\`, \`rough_tarmac_chipseal\`, \`training_tires\`, \`cobbles_pave\`, \`fine_gravel\`, \`rough_gravel\`), \`cdaM2\`, \`crr\`, \`bikeMassKg\`, \`gearMassKg\` (\`1.5\`), \`waterMassKg\` (\`1.2\`), \`drivetrainEff\` (\`0.97\`).
   - \`totalDistanceKm\`: optional full-route distance for non-climb transit estimate.
 
 ### 2. \`analyze_route_gpx\`
-Parses either an inline UTF-8 GPX 1.1 XML string (max \`2 MB\`, max \`50,000\` points, zero entity expansion, zero external fetches) or a compact \`elevationProfile\` array (\`[{ distanceKm, elevationM }]\`) statelessly in memory. Detects climbs (\`more_climbs\` default min 0.3 km, or \`major_climbs\` min 2.2 km), runs W'-aware climb pacing, computes calibrated 200 m segment physics (grade-binned non-climb power curves, >2 h durability drift, technical descent cornering/speed caps, 4th-power terrain NP + quadrature surge VI), flags extreme steep walls or DEM jitter in \`routeQualityWarnings\`, and returns a route-coupled \`fuelingEstimate\`. A single call already returns all 4 climb effort tiers (\`comfort\`, \`tempo\`, \`race\`, \`max_effort\`) in \`climbs[].efforts\` and \`climbs[].raceReserve\` for every detected climb, while \`intent\` governs full-route \`routeSummary\` and \`fuelingEstimate\`.
+Parses either an inline UTF-8 GPX 1.1 XML string (max \`2 MB\`, max \`50,000\` points, zero entity expansion, zero external fetches) or a compact \`elevationProfile\` array (\`[{ distanceKm, elevationM }]\`) statelessly in memory. Detects climbs (\`more_climbs\` default min 0.3 km, or \`major_climbs\` min 2.2 km), runs W'-aware climb pacing with terrain- and altitude-coupled 3-sector \`climbs[].pacingSplits\` and \`climbs[].tierGuidance\`, computes calibrated 200 m segment physics (grade-binned non-climb power curves, >2 h durability drift, technical descent cornering/speed caps, 4th-power terrain NP + quadrature surge VI), flags extreme steep walls or DEM jitter in \`routeQualityWarnings\`, and returns a route-coupled \`fuelingEstimate\`. A single call already returns all 4 climb effort tiers (\`comfort\`, \`tempo\`, \`race\`, \`max_effort\`) in \`climbs[].efforts\` and \`climbs[].raceReserve\` for every detected climb, while \`intent\` governs full-route \`routeSummary\` and \`fuelingEstimate\`.
 - Required: \`athlete\` + exactly one of \`gpxXml\` or \`elevationProfile\`.
 - Key options: \`intent\`, \`rideContext\`, \`climbPreset\`, \`environment\`, \`equipment\`, \`draftFactor\`, \`applyAltitudePhysiology\`, \`applyHeatPenalty\`, \`choToleranceGPerH\`.
 
@@ -191,7 +193,7 @@ Calculates hourly exogenous carbohydrate targets (\`g/h\` and \`none\` / \`1:0\`
 Pure physiological and mechanical calculator discriminated on \`mode\`:
 - \`zones\`: Coggan 7-zone power, Tanaka HRmax, LTHR, and Karvonen HR reserve zones.
 - \`climb_vam\`: Bidirectional climb solver (inverse required watts and altitude/heat CP/W' feasibility for a target \`timeMinutes\` such as PR/KOM checks, or time from \`powerWatts\`), VAM, allometric CdA scaling, and optional altitude-acclimatized feasibility (\`acclimatized\`).
-- \`cp_wprime\`: Power-space 2-parameter hyperbolic (optimal validity \`2-20 min\` fresh maximal trials; flags \`R² < 0.90\`, \`SEE > 15 W\`, and \`> 30 min\` mass-start race intervals, returning \`canonical2To30MinFit\` when \`>30 min\` points are present alongside \`>=2\` points in \`2-30 min\`) or Morton 3-parameter Critical Power and W' curve fit, always returning \`recommendedPacingBaseline\` (preserving physiological \`CP >= FTP\`) and a theoretical Clark et al. (2018) 2-hour durability projection.
+- \`cp_wprime\`: Power-space 2-parameter hyperbolic (optimal validity \`2-20 min\` fresh maximal trials; flags \`R² < 0.90\`, \`SEE > 15 W\`, and \`> 30 min\` mass-start race intervals, returning \`canonical2To30MinFit\` when \`>30 min\` points are present alongside \`>=2\` points in \`2-30 min\`) or Morton 3-parameter Critical Power and W' curve fit. Supports \`effortSource\` (\`fresh_exhaustive_tests\` | \`single_ride_or_race\`) and optional \`knownFtpWatts\`/\`knownCpWatts\`, returning \`estimatedFtpWatts\` (anti-double-discount floor), \`isLowerBoundOnly\`, always-present \`recommendedPacingBaseline\` (preserving physiological \`CP >= FTP\`), and a theoretical Clark et al. (2018) 2-hour durability projection.
 - \`substrate_fatmax\`: Jeukendrup & Wallis / Cheneviere SIN FatMax and carbohydrate/fat oxidation curve (\`fasted\` or \`fed\`).
 - \`load_tss\`: Post-ride canonical 30 s rolling Normalized Power, \`variabilityIndex\`, Intensity Factor, TSS (capped at \`700\`), mechanical work (kJ), and Banister TRIMPexp \`hrTSS\` from 1 Hz \`wattsSamples\`, pre-computed \`normalizedPowerWatts\` + \`avgWatts\` (e.g. extracted from \`.fit\`/\`.tcx\` exports), or \`avgWatts\`.
 - \`altitude_adjustment\`: Aerobic power decrement above 300 m (acclimatized vs unacclimatized).
@@ -205,7 +207,7 @@ Builds deterministic 1-to-12-week periodized cycling plans with Coggan-normalize
 - Human Install Hub & 1-Click Links (English): ${SOURCE_URLS.home}
 - Pagina di installazione rapida (Italiano): ${SOURCE_URLS.homeIt}
 - Streamable HTTP URL (any MCP client): \`https://mcp.vivaldi-cycling.app/physics/mcp\`
-- Claude (\`claude.ai\`, Desktop, Cowork, Mobile, Code): Customize → Connectors → Add custom connector (\`None\`) or \`/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp\`
+- Claude (\`claude.ai\`, Desktop, Cowork, Mobile, Code): Customize → Connectors → Add custom connector named **Vivaldi Cycling Coach** (\`None\` auth), optionally upload the 4 ready-to-use Coach Skills \`.zip\` bundles from https://github.com/manuelec/vivaldi-cycling-mcp/releases/latest, or run \`/plugin install vivaldi-cycling --marketplace manuelec/vivaldi-cycling-mcp\`
 - ChatGPT: Plugins → \`+\` → Add custom MCP server (\`No authentication\`)
 - Grok / Grok Build (formerly Cursor) / Grok Bot: \`grok mcp add --transport http vivaldi-cycling https://mcp.vivaldi-cycling.app/physics/mcp\` or https://grok.com/connectors
 - Google Antigravity CLI: \`agy plugin install https://github.com/manuelec/vivaldi-cycling-mcp\`
@@ -223,6 +225,7 @@ Builds deterministic 1-to-12-week periodized cycling plans with Coggan-normalize
 ## Privacy & Safety
 
 - Zero storage: GPX files, power values, body mass, and training parameters are processed transiently in memory and discarded immediately after each response.
+- Zero-PII aggregate MCP counters via Cloudflare Workers Analytics Engine on MCP routes only, 90-day retention, allowlisted parameter key names without values with unknown keys collapsed to \`other_unknown_key\`, and Workers invocation logs disabled.
 - Educational sports-science estimates only, not medical advice. Hydration targets enforce a hard exercise-associated hyponatremia (EAH) safety ceiling (<=950 mL/h and <=85% sweat loss); drink to thirst.
 - Privacy Policy: ${SOURCE_URLS.privacy}
 - Terms: ${SOURCE_URLS.terms}
@@ -559,6 +562,9 @@ export async function handleRequest(
         png48: "/icons/icon-48.png",
         png96: "/icons/icon-96.png",
         png512: "/icons/icon-512.png",
+        faviconIco: "/favicon.ico",
+        faviconSvg: "/favicon.svg",
+        appleTouchIcon: "/apple-touch-icon.png",
       },
       website: SOURCE_URLS.home,
       websiteIt: SOURCE_URLS.homeIt,

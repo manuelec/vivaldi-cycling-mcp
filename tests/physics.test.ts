@@ -681,13 +681,42 @@ test("Sprint 3: 3-sector altitude/terrain-coupled pacingSplits, tierGuidance, sh
     climbPreset: "major_climbs",
   });
   assert.equal(gpxMulti.climbs.length, 1, `Expected 1 major climb, got ${gpxMulti.climbs.length}`);
-  const gSplits = gpxMulti.climbs[0].pacingSplits;
+  const gClimb = gpxMulti.climbs[0];
+  const gSplits = gClimb.pacingSplits;
   assert.equal(gSplits.length, 3);
   assert.ok(
     gSplits[0].avgGradientPct > gSplits[1].avgGradientPct + 3 &&
       gSplits[2].avgGradientPct > gSplits[1].avgGradientPct + 3,
     `Expected steep-gentle-steep terrain gradients in GPX pacingSplits, got ${gSplits.map((s) => s.avgGradientPct).join("%, ")}%`,
   );
+  assert.ok(
+    Math.abs(gSplits[0].startKm - (gClimb.startKm ?? 0)) <= 0.05 &&
+      Math.abs(gSplits[2].endKm - (gClimb.endKm ?? 0)) <= 0.05,
+    `Expected GPX pacingSplits [${gSplits[0].startKm}..${gSplits[2].endKm}] to align with climb [${gClimb.startKm}..${gClimb.endKm}]`,
+  );
+
+  // GPX / elevationProfile short detected climb (< 1.5 km) emits 1 "full" sector aligned with climb span
+  const shortClimbProfile: Array<{ distanceKm: number; elevationM: number }> = [];
+  for (let i = 0; i <= 80; i++) {
+    const d = (i / 80) * 4.0;
+    let ele: number;
+    if (d <= 1.0) ele = 300;
+    else if (d <= 1.9) ele = 300 + (d - 1.0) * 100; // 0.9 km @ 10% (+90 m)
+    else ele = 390 - (d - 1.9) * 30;
+    shortClimbProfile.push({ distanceKm: Number(d.toFixed(4)), elevationM: Number(ele.toFixed(2)) });
+  }
+  const gpxShort = analyzeRouteGpx({
+    elevationProfile: shortClimbProfile,
+    athlete,
+    intent: "max_effort",
+    climbPreset: "more_climbs",
+  });
+  assert.equal(gpxShort.climbs.length, 1, `Expected 1 short detected climb, got ${gpxShort.climbs.length}`);
+  assert.ok(gpxShort.climbs[0].lengthKm < 1.5, `Expected short climb < 1.5 km, got ${gpxShort.climbs[0].lengthKm}`);
+  assert.equal(gpxShort.climbs[0].pacingSplits.length, 1);
+  assert.equal(gpxShort.climbs[0].pacingSplits[0].sector, "full");
+  assert.ok(Math.abs(gpxShort.climbs[0].pacingSplits[0].startKm - (gpxShort.climbs[0].startKm ?? 0)) <= 0.05);
+  assert.ok(Math.abs(gpxShort.climbs[0].pacingSplits[0].endKm - (gpxShort.climbs[0].endKm ?? 0)) <= 0.05);
 
   // Zero-drift regression on canonical README Stelvio Prato example
   const readmeStelvio = optimizeClimbPacing({

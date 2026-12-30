@@ -745,6 +745,13 @@ test("Sprint 4: load_tss pre-computed normalizedPowerWatts + variabilityIndex & 
 
   // Precedence: wattsSamples (>=30 samples) takes precedence over normalizedPowerWatts
   const sampleStream = Array.from({ length: 120 }, (_, i) => (i % 60 < 30 ? 350 : 150));
+  const samplesOnlyLoad = calculateCyclingPhysiology({
+    mode: "load_tss",
+    movingTimeSec: 120,
+    ftpWatts: 250,
+    avgWatts: 250,
+    wattsSamples: sampleStream,
+  });
   const precedenceLoad = calculateCyclingPhysiology({
     mode: "load_tss",
     movingTimeSec: 120,
@@ -753,6 +760,7 @@ test("Sprint 4: load_tss pre-computed normalizedPowerWatts + variabilityIndex & 
     normalizedPowerWatts: 999,
     wattsSamples: sampleStream,
   });
+  assert.equal(precedenceLoad.result.normalizedPowerW, samplesOnlyLoad.result.normalizedPowerW);
   assert.notEqual(precedenceLoad.result.normalizedPowerW, 999);
   assert.ok((precedenceLoad.result.variabilityIndex as number) > 1.0);
 
@@ -779,16 +787,18 @@ test("Sprint 4: load_tss pre-computed normalizedPowerWatts + variabilityIndex & 
   });
   assert.equal(toolLoad.isError, false);
   assert.deepEqual(toolLoad.structuredContent, alassioLoad);
-  assert.throws(
-    () =>
-      executeToolCall("calculate_cycling_physiology", {
-        mode: "load_tss",
-        movingTimeSec: 3600,
-        ftpWatts: 280,
-        normalizedPowerWatts: 3000,
-      }),
-    InvalidParamsError,
-  );
+  for (const invalidNp of [-1, 2501, 3000]) {
+    assert.throws(
+      () =>
+        executeToolCall("calculate_cycling_physiology", {
+          mode: "load_tss",
+          movingTimeSec: 3600,
+          ftpWatts: 280,
+          normalizedPowerWatts: invalidNp,
+        }),
+      InvalidParamsError,
+    );
+  }
   assert.throws(
     () =>
       calculateCyclingPhysiology({
@@ -886,4 +896,23 @@ test("Sprint 4: load_tss pre-computed normalizedPowerWatts + variabilityIndex & 
   };
   assert.ok(mBase && mBase.cpWatts >= mBase.ftpWatts && mBase.ftpWatts >= 342);
   assert.equal(mBase.retainDeclaredBaseline, false);
+
+  // 2P with >30 min effort + only 1 effort in 2-30 min cleanly omits canonical2To30MinFit while preserving CP >= FTP
+  const singleShortPlus60m = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    effortSource: "single_ride_or_race",
+    efforts: [
+      { durationSec: 1200, watts: 360 },
+      { durationSec: 3600, watts: 318 },
+    ],
+  });
+  assert.equal("canonical2To30MinFit" in singleShortPlus60m.result, false);
+  const sBase = singleShortPlus60m.result.recommendedPacingBaseline as {
+    ftpWatts: number;
+    cpWatts: number;
+    retainDeclaredBaseline: boolean;
+  };
+  assert.ok(sBase && sBase.cpWatts >= sBase.ftpWatts && sBase.ftpWatts === 342 && sBase.cpWatts === 360);
+  assert.equal(sBase.retainDeclaredBaseline, false);
 });

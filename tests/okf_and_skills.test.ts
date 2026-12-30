@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -574,5 +575,62 @@ test("docs, README Stelvio example, ADR layout, root AGENTS.md absence, and Apac
     ".cursor-plugin/plugin.json",
   ]) {
     assert.equal(readJson(rel).license, "Apache-2.0", `${rel} must declare Apache-2.0`);
+  }
+});
+
+function listZipEntries(buf: Buffer): string[] {
+  // Parse ZIP End-of-Central-Directory (EOCD) and Central Directory entries directly in pure Node
+  let eocdOffset = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  assert.ok(eocdOffset >= 0, "Invalid ZIP archive: missing EOCD signature");
+  const entryCount = buf.readUInt16LE(eocdOffset + 10);
+  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+  const names: string[] = [];
+  let ptr = cdOffset;
+  for (let i = 0; i < entryCount; i++) {
+    assert.equal(buf.readUInt32LE(ptr), 0x02014b50, `Invalid central directory signature at entry ${i}`);
+    const nameLen = buf.readUInt16LE(ptr + 28);
+    const extraLen = buf.readUInt16LE(ptr + 30);
+    const commentLen = buf.readUInt16LE(ptr + 32);
+    names.push(buf.subarray(ptr + 46, ptr + 46 + nameLen).toString("utf8"));
+    ptr += 46 + nameLen + extraLen + commentLen;
+  }
+  return names;
+}
+
+test("scripts/build-claude-skills-zip.mjs builds all 4 Claude.ai skill zips with SKILL.md + references/ and zero evals/", () => {
+  execFileSync(process.execPath, [path.join(APP_ROOT, "scripts/build-claude-skills-zip.mjs")], {
+    cwd: APP_ROOT,
+    stdio: "pipe",
+  });
+
+  const expectedSkills = [
+    "cycling-performance-analysis",
+    "cycling-race-pacing",
+    "cycling-training-plan",
+    "endurance-fueling",
+  ];
+  const distDir = path.join(APP_ROOT, "dist", "claude-skills");
+  for (const skill of expectedSkills) {
+    const zipPath = path.join(distDir, `${skill}.zip`);
+    assert.ok(fs.existsSync(zipPath), `Missing built zip archive: ${zipPath}`);
+    const buf = fs.readFileSync(zipPath);
+    assert.ok(buf.length > 500, `Zip archive unexpectedly small: ${zipPath} (${buf.length} B)`);
+    const entries = listZipEntries(buf);
+    assert.ok(entries.includes(`${skill}/SKILL.md`), `${skill}.zip missing ${skill}/SKILL.md: ${JSON.stringify(entries)}`);
+    assert.ok(
+      entries.some((e) => e.startsWith(`${skill}/references/`) && e.endsWith(".md")),
+      `${skill}.zip missing ${skill}/references/*.md: ${JSON.stringify(entries)}`,
+    );
+    assert.equal(
+      entries.some((e) => /(?:^|\/)evals(?:\/|$)/i.test(e)),
+      false,
+      `${skill}.zip must not bundle evals/: ${JSON.stringify(entries)}`,
+    );
   }
 });

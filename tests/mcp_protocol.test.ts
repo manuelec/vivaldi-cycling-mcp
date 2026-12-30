@@ -1637,5 +1637,37 @@ test("Sprint 4: Aero V favicon routes (/favicon.ico, /favicon.svg, /apple-touch-
       `Modern ${endpoint} missing SEP-973 icons`,
     );
   }
+
+  // 5. GET / discovery JSON exposes Aero V favicon/apple-touch icons and /llms*.txt stays aligned & brand-clean
+  const rootJson = (await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/"))).json()) as {
+    icons: Record<string, string>;
+  };
+  assert.equal(rootJson.icons.faviconIco, "/favicon.ico");
+  assert.equal(rootJson.icons.faviconSvg, "/favicon.svg");
+  assert.equal(rootJson.icons.appleTouchIcon, "/apple-touch-icon.png");
+
+  const llmsTxt = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms.txt"))).text();
+  const llmsFull = await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/llms-full.txt"))).text();
+  for (const [label, body] of [
+    ["/llms.txt", llmsTxt],
+    ["/llms-full.txt", llmsFull],
+  ] as const) {
+    assert.ok(body.includes("other_unknown_key"), `${label} must disclose WAE allowlist collapsing`);
+    assert.equal(/\b(?:strava|garmin|wahoo|zwift)\b/i.test(body), false, `${label} must have zero third-party brand tokens`);
+    assert.equal(/\boverrides?\b/i.test(body), false, `${label} must have zero override(s) wording`);
+  }
+  for (const token of [
+    "pacingSplits",
+    "tierGuidance",
+    "Vivaldi Cycling Coach",
+    "releases/latest",
+    "normalizedPowerWatts",
+    "variabilityIndex",
+    "recommendedPacingBaseline",
+    "canonical2To30MinFit",
+    "serverInfo.icons",
+  ]) {
+    assert.ok(llmsFull.includes(token), `/llms-full.txt missing '${token}'`);
+  }
 });
 

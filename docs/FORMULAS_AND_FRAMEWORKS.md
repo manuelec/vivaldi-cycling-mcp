@@ -91,7 +91,10 @@ $W'$ (Joules) represents finite work capacity above Critical Power (`CP`). Excee
 
 **Inter-climb transitions:** Between consecutive climbs, `optimize_climb_pacing` shares the same `rideContext`- and `intent`-aware grade-binned power curve (`interpolateGradePowerFactor`) and technical descent speed caps (`DESCENT_PHYSICS_BY_CONTEXT`) as `analyze_route_gpx` so `comfort`, `tempo`, `race`, and `max_effort` produce distinct, realistic non-climb transit speeds. All internal simulation passes share `effectiveCp` and transition logic.
 
-**Four effort tiers:** Strict ordering holds when feasible (`comfort < tempo < race < max_effort`). The Dynamic Programming (DP) solver for `max_effort` enforces a hard `2,000 J` safety floor (`DP_MIN_WPRIME_J`). Sensitivity hints compare each climb against its own baseline target power.
+**Four effort tiers, 3-sector `pacingSplits`, and `tierGuidance`:** Strict ordering holds when feasible (`comfort < tempo < race < max_effort`). The Dynamic Programming (DP) solver for `max_effort` enforces a hard `2,000 J` safety floor (`DP_MIN_WPRIME_J`). Every climb also returns:
+- **`climbs[].pacingSplits`:** `3` equal-distance elevation/gradient-coupled sectors (`lower`, `middle`, `upper` for climbs `>= 1.5 km`, or `1` `full` sector `< 1.5 km`) scaling `targetPowerW` and `singleClimbMaxEffortW` proportionally to each sector's `localEffectiveCpW` so high-altitude climbs naturally taper target power downward as elevation rises (GPX/`.fit` climbs sample actual smoothed elevations at `0% / 33% / 66% / 100%`).
+- **`climbs[].tierGuidance`:** Distinguishes `singleClimbTtOrPr` (`max_effort`, keeping `>= 2,000 J` summit W′ reserve for a single dry hill-climb TT/PR/KOM), `steadyAerobicThreshold` (`100%` altitude/heat-adjusted `effectiveCpW`), and `multiClimbGranfondo` (`race`, conserving W′ across multi-climb events).
+- **Sensitivity & steep-climb bike check:** Sensitivity hints compare each climb against its own baseline target power; selecting `bikeProfile: "tt_aero"` (`8.2 kg`) on any climb `>= 6.0%` appends an explicit assumption note highlighting lighter road-bike setups (`race_road_drops` `7.4 kg` / `pro_aero_road` `6.8 kg`).
 
 ```mermaid
 flowchart LR
@@ -122,7 +125,7 @@ flowchart LR
 - **Compact `elevationProfile`:** Sparse `{ distanceKm, elevationM }` arrays are uniformly resampled at `15 m` intervals before climb detection (`downsampled` stays `false` unless raw input exceeds `4,000` points).
 - **Route quality warnings:** Top-level `routeQualityWarnings[]` flags detected climbs `>= 1.0 km` exceeding `15.0%` average gradient (which may reflect a router switchback shortcut OR a genuine extreme paved wall such as Muro di Sormano/Angliru — verify against official altimetry) and raw-to-smoothed positive gain ratios `> 1.6×` (when smoothed gain `>= 200 m`, indicating DEM jitter).
 - **Context-aware segment physics & coupled fueling (empirical heuristics):** `rideContext` (`"solo_training"` default solo `1.00`, `"group_granfondo"` mixed pack `0.82`, `"competitive_race"` front group `0.75`) governs default drafting (explicit `draftFactor` takes precedence), continuous 7-knot grade-binned non-climb power curves (`-7%` to `+4.5%`) with gentle cumulative durability drift after `2 h` (`3%/h` down to `0.88`), descent draft relaxation (`-1%` to `-5%`), cornering/braking drag (`< -2%`), and tapered steep-descent speed caps (`solo_training` `52→43`, `group_granfondo` `58→49`, `competitive_race` `62→52.5 km/h`). Note that the `group_granfondo` preset (`0.82`, `58→49 km/h`) and 7-knot non-climb power curve are **empirically calibrated heuristics (small N, pending broader multi-athlete validation)**. Normalized Power combines 4th-power terrain variability (`viTerrain`) in quadrature with context-scaled surge VI (`viSurge`) to derive `modeledIf`, and `fuelingEstimate` exposes `scenario`, `intensityFactor`, and `eahSafetyCapMlPerH` using distance-weighted mean elevation (never summit `maxElevationM`).
-- **v1.2 roadmap notes:** Planned future extensions include lat/lon descent sinuosity for distinguishing straight wide alpine descents from tight switchbacks, optional direct `normalizedPowerW` input on `load_tss` for spoken post-ride audits, and optional MTB/XCO singletrack presets.
+- **v1.2 roadmap notes:** Planned future extensions include lat/lon descent sinuosity for distinguishing straight wide alpine descents from tight switchbacks, and optional MTB/XCO singletrack presets.
 
 ---
 
@@ -155,10 +158,10 @@ Sweat-rate humidity and fluid-replacement transitions ramp smoothly across `18-2
 
 **Six physiology modes:**
 - `zones`: Coggan 7-zone power, Sweet Spot (`88-94% FTP`), Tanaka `HRmax = 208 - 0.7 * age`, Coggan 5-zone LTHR, Karvonen HRR.
-- `climb_vam`: Bidirectional solver (`powerWatts` to climb time, or `timeMinutes` to required watts), decoupled `waterMassKg`, optional `applyAltitudePhysiology` and `applyHeatPenalty` flags, and biological feasibility caveats.
-- `cp_wprime`: Power-space nonlinear fitting (2-parameter hyperbolic and bounded Morton 3-parameter Levenberg-Marquardt) with `R²` and `SEE` caveats for noisy or inverted effort sets.
+- `climb_vam`: Bidirectional solver (`powerWatts` to climb time, or `timeMinutes` to required watts), decoupled `waterMassKg`, optional `applyAltitudePhysiology`, `acclimatized` (`false` default `~6.3%/1,000 m` vs `true` `~4.0%/1,000 m` above `300 m`, floor `0.65`), and `applyHeatPenalty` flags, plus biological feasibility caveats.
+- `cp_wprime`: Power-space nonlinear fitting (2-parameter hyperbolic optimal over `2–20 min` fresh maximal trials and bounded Morton 3-parameter Levenberg-Marquardt) with `R²` and `SEE` caveats (`r2Power < 0.90` / `seeWatts > 15 W`, `> 30 min` mass-start intervals), optional `effortSource` (`fresh_exhaustive_tests` | `single_ride_or_race`), `knownFtpWatts`/`knownCpWatts`, anti-double-discount `estimatedFtpWatts` floor, `isLowerBoundOnly`, `canonical2To30MinFit` (clean `2–30 min` subset when `> 30 min` efforts are present on `2p`), and always-present `recommendedPacingBaseline` enforcing physiological `CP >= FTP`.
 - `substrate_fatmax`: Jeukendrup & Wallis (2005) stoichiometry (`E_F = 9.75`, `E_C = 4.07 kcal/g`) combined with Chenevière SIN oxidation curves and Achten & Jeukendrup (2003) fed-state shifts.
-- `load_tss`: Canonical Coggan Normalized Power (strict 30-sample rolling window, zero partial leading windows), `TSS` and Banister `TRIMPexp` `hrTSS` both clamped at `MAX_TSS = 700`.
+- `load_tss`: Canonical Coggan Normalized Power (strict 30-sample rolling window from `>= 30` 1 Hz `wattsSamples`, optional pre-computed `normalizedPowerWatts` `0..2500 W` when full streams are impractical, or `avgWatts` fallback), `variabilityIndex` (`NP / avgWatts`), and `TSS` / Banister `TRIMPexp` `hrTSS` both clamped at `MAX_TSS = 700`.
 - `altitude_adjustment`: Unacclimatized vs acclimatized aerobic power retention curves above `300 m`.
 
 **Training Plan equations:**

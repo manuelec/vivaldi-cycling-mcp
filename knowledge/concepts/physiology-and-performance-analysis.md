@@ -4,9 +4,9 @@ title: "Physiology and Performance Analysis"
 description: "Power and heart-rate zone anchors, power-space Critical Power and W' modeling, durability drift, FatMax substrate oxidation, canonical Normalized Power/TSS/hrTSS load scoring, and model-vs-actual ride review."
 tags: [cycling, physiology, performance-analysis, zones, cp-wprime, fatmax, tss]
 status: draft
-generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-28T17:00:00Z" }
+generated: { by: "vivaldi-docs-agent/1.0", at: "2026-12-30T09:15:00Z" }
 verified:
-  - { by: "process:vivaldi-mcp-ci", at: "2026-12-28T17:00:00Z" }
+  - { by: "process:vivaldi-mcp-ci", at: "2026-12-30T09:15:00Z" }
 sources:
   - id: allen-coggan-2019
     resource: urn:isbn:978-1-937715-93-9
@@ -46,13 +46,13 @@ Performance diagnostics combine power-duration modeling, training-zone anchors, 
 
 Power zones anchor the 7-zone Coggan model to Functional Threshold Power (`FTP`), with Sweet Spot defined at `88-94% FTP`, while heart-rate zones use `LTHR`,[^allen-coggan-2019] age-predicted `HRmax` (`208 - 0.7 × age`, `~±10-12 bpm` individual scatter),[^tanaka-2001] or Karvonen heart-rate reserve (`HRR`).[^karvonen-1957]
 
-Post-ride mechanical load computes canonical Normalized Power (`NP`) strictly from 30-sample rolling averages (`1 Hz`, skipping the first 29 partial windows), Intensity Factor (`IF = NP / FTP`), and Training Stress Score (`TSS`),[^allen-coggan-2019] alongside exponential Banister `TRIMPexp`-derived `hrTSS` when heart rate is provided;[^banister-1975] both `TSS` and `hrTSS` clamp at `MAX_TSS = 700` to guard against corrupted telemetry.
+Post-ride mechanical load computes canonical Normalized Power (`NP`) strictly from 30-sample rolling averages (`1 Hz` `wattsSamples`, skipping the first 29 partial windows), accepts optional pre-computed `normalizedPowerWatts` (`0..2500 W`, used when streaming full 1 Hz samples over JSON-RPC is impractical; `wattsSamples >= 30` takes precedence), or falls back to `avgWatts`, returning Variability Index (`variabilityIndex = NP / avgWatts`), Intensity Factor (`IF = NP / FTP`), and Training Stress Score (`TSS`),[^allen-coggan-2019] alongside exponential Banister `TRIMPexp`-derived `hrTSS` when heart rate is provided;[^banister-1975] both `TSS` and `hrTSS` clamp at `MAX_TSS = 700` to guard against corrupted telemetry.
 
 ## Critical Power, W′, and Durability
 
-Critical Power (`CP`) marks the boundary between heavy and severe exercise intensity domains, and $W'$ quantifies the finite work capacity above `CP`.[^jones-2010] Vivaldi fits both the 2-parameter hyperbolic model ($t \ge 120\ \text{s}$) and the bounded Morton 3-parameter model (adding $P_{\max}$ via short sprint anchors)[^morton-1996] directly in **power space** ($W$) rather than work-time space so goodness-of-fit ($R^2$ and `SEE`) is not artificially inflated; fits with `r2Power < 0.70`, non-monotonic efforts, or `wPrimeJ < 5,000 J` emit explicit caveats.
+Critical Power (`CP`) marks the boundary between heavy and severe exercise intensity domains, and $W'$ quantifies the finite work capacity above `CP`.[^jones-2010] Vivaldi fits both the 2-parameter hyperbolic model ($t \ge 120\ \text{s}$, optimal over `2–20 min` fresh maximal trials) and the bounded Morton 3-parameter model (adding $P_{\max}$ via short sprint anchors)[^morton-1996] directly in **power space** ($W$) rather than work-time space so goodness-of-fit ($R^2$ and `SEE`) is not artificially inflated; fits with `r2Power < 0.90` / `seeWatts > 15 W` (`< 0.70` poor fit), `> 30 min` mass-start race intervals, non-monotonic efforts, or `wPrimeJ < 5,000 J` emit explicit caveats. Optional `effortSource` (`"fresh_exhaustive_tests"` vs `"single_ride_or_race"`), `knownFtpWatts`, and `knownCpWatts` protect against downgrading higher declared baselines from single-activity lower-bound peaks (`isLowerBoundOnly`), enforce an anti-double-discount `estimatedFtpWatts` floor (never multiplying fitted `CP` by `0.95` below `0.95 × P_20min`), expose a clean `2–30 min` `canonical2To30MinFit` subset when `> 30 min` points are included on `2p`, and always return `recommendedPacingBaseline` preserving physiological `CP >= FTP`.
 
-Because prolonged heavy-intensity riding shifts the power-duration relationship downward (roughly `-8%` on `CP` and `-20%` on $W'$ after ~2 h of heavy work),[^clark-2018] post-race reviews separate fresh-profile fitness from late-ride durability fade and fueling deficits.
+Because prolonged heavy-intensity riding shifts the power-duration relationship downward (roughly `-8%` on `CP` and `-20%` on $W'$ after ~2 h of heavy work),[^clark-2018] `durability2hEstimate` is explicitly labeled as a theoretical Clark et al. (2018) literature projection rather than a direct ride measurement so post-race reviews separate fresh-profile fitness from late-ride durability fade and fueling deficits.
 
 ## FatMax and Substrate Oxidation
 
