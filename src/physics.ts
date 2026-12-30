@@ -2269,6 +2269,11 @@ export function optimizeClimbPacing(input: OptimizeClimbPacingInput): OptimizeCl
       `Sea-level CP (${athlete.cp} W) is scaled to altitude/heat-adjusted effectiveCpW per climb; recompute if athlete FTP/CP/W' changes rather than comparing sea-level CP against altitude-adjusted targets.`,
     );
   }
+  if (physics.bikeProfile === "tt_aero" && climbsOut.some((c) => c.avgGradientPct >= 6.0)) {
+    physics.assumptionsUsed.push(
+      "Modeled bikeProfile='tt_aero' (8.2 kg aero-bar TT bike) on a steep climb (>= 6% grade); mountain hill-climb TTs typically use lighter road bikes (race_road_drops 7.4 kg or pro_aero_road 6.8 kg) unless a TT frame was explicitly chosen.",
+    );
+  }
 
   let nonClimbFields: {
     estimatedNonClimbDistanceKm?: number;

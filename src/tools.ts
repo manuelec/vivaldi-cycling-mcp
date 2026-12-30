@@ -175,7 +175,7 @@ const ENVIRONMENT_SCHEMA = {
 } as const;
 
 const BIKE_PROFILE_DESCRIPTION =
-  "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted). Presets: standard_road_hoods (0.32 m² / 8.0 kg, default everyday road riding on hoods), race_road_drops (0.30 m² / 7.4 kg, amateur aero or race road frames such as Cervelo S5 or Tarmac on hoods/drops, including mountain climbs), pro_aero_road (0.26 m² / 6.8 kg, pro-level aero-tucked/skinsuit position only), tt_aero (0.22 m² / 8.2 kg, TT bike on aero bars), endurance_upright (0.38 m² / 8.8 kg, upright endurance geometry), gravel_upright (0.42 m² / 9.5 kg, upright gravel bike).";
+  'Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted). Presets: standard_road_hoods (0.32 m² / 8.0 kg, default everyday road riding on hoods), race_road_drops (0.30 m² / 7.4 kg, amateur aero or race road frames such as Cervelo S5 or Tarmac on hoods/drops, including mountain climbs), pro_aero_road (0.26 m² / 6.8 kg, pro-level aero-tucked/skinsuit position only), tt_aero (0.22 m² / 8.2 kg, triathlon/TT bike on aero bars for flat or rolling courses <=4-5% grade; on mountain climbs or hill-climb TTs >=5-6% grade / "cronoscalata", cyclists normally use road setups such as race_road_drops 7.4 kg or pro_aero_road 6.8 kg unless an aero-bar TT bike is explicitly specified), endurance_upright (0.38 m² / 8.8 kg, upright endurance geometry), gravel_upright (0.42 m² / 9.5 kg, upright gravel bike).';
 
 const EQUIPMENT_SCHEMA = {
   type: "object",
@@ -1195,7 +1195,19 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             mode: { const: "load_tss" },
             movingTimeSec: { type: "number", minimum: 1, maximum: 86400, description: "Total moving ride duration in seconds (1 to 86400)." },
             ftpWatts: { type: "number", minimum: 50, maximum: 700, description: "Functional Threshold Power in watts (50 to 700)." },
-            avgWatts: { type: "number", minimum: 0, maximum: 2000, description: "Optional average mechanical power in watts (used when 1 Hz wattsSamples are omitted)." },
+            avgWatts: {
+              type: "number",
+              minimum: 0,
+              maximum: 2000,
+              description: "Optional average mechanical power in watts (used for kJ, variabilityIndex, and as NP fallback when neither wattsSamples nor normalizedPowerWatts is provided).",
+            },
+            normalizedPowerWatts: {
+              type: "number",
+              minimum: 0,
+              maximum: 2500,
+              description:
+                "Optional pre-computed 30 s rolling Normalized Power in watts (0 to 2500, e.g. computed locally from a .fit/.tcx 1 Hz power stream or activity summary when passing full wattsSamples is impractical; wattsSamples takes precedence when >=30 samples are supplied).",
+            },
             wattsSamples: {
               type: "array",
               maxItems: 50000,
@@ -1234,7 +1246,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         result: {
           type: "object",
           description:
-            "Mode-specific calculator output. For mode 'climb_vam', includes altitudeFactor and heatFactor (0..1) alongside airDensityKgM3, modeledPowerW, vamMPerH, and optional feasibility. For mode 'cp_wprime', includes effortSource, isLowerBoundOnly, estimatedFtpWatts, doNotApplyAdditional095Discount, lowerBoundGuidance, and optional recommendedPacingBaseline.",
+            "Mode-specific calculator output. For mode 'climb_vam', includes altitudeFactor and heatFactor (0..1) alongside airDensityKgM3, modeledPowerW, vamMPerH, and optional feasibility. For mode 'cp_wprime', includes effortSource, isLowerBoundOnly, estimatedFtpWatts, doNotApplyAdditional095Discount, lowerBoundGuidance, optional canonical2To30MinFit (when >30 min efforts are present alongside >=2 efforts in 2-30 min), and recommendedPacingBaseline (always present, preserving physiological CP >= FTP). For mode 'load_tss', includes normalizedPowerW, variabilityIndex, intensityFactor, tss, kilojoules, and optional hrTss.",
         },
         assumptionsUsed: { type: "array", items: { type: "string" } },
         defaultsApplied: { type: "array", items: { type: "string" } },
@@ -1758,6 +1770,7 @@ const ALLOWED_PHYS_LOAD_KEYS = new Set([
   "movingTimeSec",
   "ftpWatts",
   "avgWatts",
+  "normalizedPowerWatts",
   "wattsSamples",
   "avgHr",
   "maxHr",
@@ -2012,6 +2025,7 @@ function parsePhysiologyInput(args: Record<string, unknown>): PhysiologyInput {
         movingTimeSec: asFiniteNumber(args.movingTimeSec, "movingTimeSec", 1, 86400),
         ftpWatts: asFiniteNumber(args.ftpWatts, "ftpWatts", 50, 700),
         avgWatts: asOptionalNumber(args.avgWatts, "avgWatts", 0, 2000),
+        normalizedPowerWatts: asOptionalNumber(args.normalizedPowerWatts, "normalizedPowerWatts", 0, 2500),
         wattsSamples,
         avgHr: asOptionalNumber(args.avgHr, "avgHr", 30, 230),
         maxHr: asOptionalNumber(args.maxHr, "maxHr", 100, 230),

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { handleRequest } from "../src/index.ts";
+import { handleRequest, ICON_SVG } from "../src/index.ts";
 import {
   ALLOWED_TELEMETRY_PARAM_KEYS,
   buildAnalyticsDataPoint,
@@ -1518,6 +1518,124 @@ test("WAE MCP_METRICS integration: emits across MCP outcomes, excludes non-MCP/4
     assert.equal(res.status, 200);
     const json = (await res.json()) as { result: { isError: boolean } };
     assert.equal(json.result.isError, false);
+  }
+});
+
+test("Sprint 4: Aero V favicon routes (/favicon.ico, /favicon.svg, /apple-touch-icon.png) & SEP-973 serverInfo.icons across both MCP eras", async () => {
+  const events: AnalyticsEngineDataPoint[] = [];
+  const mockMetrics: AnalyticsEngineDatasetLike = {
+    writeDataPoint(point) {
+      events.push(point);
+    },
+  };
+
+  // 1. /favicon.ico matches assets/favicon.ico byte-for-byte on GET & HEAD with 0 WAE writes
+  const diskIco = new Uint8Array(fs.readFileSync(path.resolve("assets/favicon.ico")));
+  const icoGet = await handleRequest(new Request("https://mcp.vivaldi-cycling.app/favicon.ico"), {
+    MCP_METRICS: mockMetrics,
+  });
+  assert.equal(icoGet.status, 200);
+  assert.equal(icoGet.headers.get("content-type"), "image/x-icon");
+  assert.equal(icoGet.headers.get("cache-control"), "public, max-age=3600, s-maxage=86400");
+  assert.equal(icoGet.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+  assert.equal(icoGet.headers.get("x-frame-options"), "DENY");
+  assert.equal(icoGet.headers.get("content-length"), String(diskIco.byteLength));
+  const icoBody = new Uint8Array(await icoGet.arrayBuffer());
+  assert.deepEqual(icoBody, diskIco);
+
+  const icoHead = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/favicon.ico", { method: "HEAD" }),
+    { MCP_METRICS: mockMetrics },
+  );
+  assert.equal(icoHead.status, 200);
+  assert.equal(icoHead.headers.get("content-type"), "image/x-icon");
+  assert.equal(icoHead.headers.get("content-length"), String(diskIco.byteLength));
+  assert.equal((await icoHead.arrayBuffer()).byteLength, 0);
+
+  // 2. /favicon.svg matches ICON_SVG on GET & HEAD
+  const svgGet = await handleRequest(new Request("https://mcp.vivaldi-cycling.app/favicon.svg"), {
+    MCP_METRICS: mockMetrics,
+  });
+  assert.equal(svgGet.status, 200);
+  assert.equal(svgGet.headers.get("content-type"), "image/svg+xml; charset=utf-8");
+  assert.equal(svgGet.headers.get("cache-control"), "public, max-age=3600, s-maxage=86400");
+  assert.equal(await svgGet.text(), ICON_SVG);
+
+  const svgHead = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/favicon.svg", { method: "HEAD" }),
+    { MCP_METRICS: mockMetrics },
+  );
+  assert.equal(svgHead.status, 200);
+  assert.equal(svgHead.headers.get("content-length"), svgGet.headers.get("content-length"));
+  assert.equal((await svgHead.text()).length, 0);
+
+  // 3. /apple-touch-icon.png serves /icons/icon-512.png bytes on GET & HEAD
+  const png512 = new Uint8Array(
+    await (await handleRequest(new Request("https://mcp.vivaldi-cycling.app/icons/icon-512.png"))).arrayBuffer(),
+  );
+  const appleGet = await handleRequest(new Request("https://mcp.vivaldi-cycling.app/apple-touch-icon.png"), {
+    MCP_METRICS: mockMetrics,
+  });
+  assert.equal(appleGet.status, 200);
+  assert.equal(appleGet.headers.get("content-type"), "image/png");
+  assert.equal(appleGet.headers.get("cache-control"), "public, max-age=3600, s-maxage=86400");
+  assert.equal(appleGet.headers.get("content-length"), String(png512.byteLength));
+  assert.deepEqual(new Uint8Array(await appleGet.arrayBuffer()), png512);
+
+  const appleHead = await handleRequest(
+    new Request("https://mcp.vivaldi-cycling.app/apple-touch-icon.png", { method: "HEAD" }),
+    { MCP_METRICS: mockMetrics },
+  );
+  assert.equal(appleHead.status, 200);
+  assert.equal(appleHead.headers.get("content-length"), String(png512.byteLength));
+  assert.equal((await appleHead.arrayBuffer()).byteLength, 0);
+
+  // Zero WAE telemetry emitted for static favicon/icon routes
+  assert.equal(events.length, 0, "Static favicon routes must emit 0 WAE telemetry writes");
+
+  // 4. SEP-973 serverInfo.icons on BOTH 2025-11-25 initialize & 2026-07-28 server/discover (physics + training)
+  const expectedIcons = [
+    { src: "https://mcp.vivaldi-cycling.app/icons/icon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
+    { src: "https://mcp.vivaldi-cycling.app/icons/icon-48.png", mimeType: "image/png", sizes: ["48x48"] },
+    { src: "https://mcp.vivaldi-cycling.app/icons/icon-96.png", mimeType: "image/png", sizes: ["96x96"] },
+    { src: "https://mcp.vivaldi-cycling.app/icons/icon-512.png", mimeType: "image/png", sizes: ["512x512"] },
+  ];
+
+  for (const endpoint of ["/physics/mcp", "/training/mcp"]) {
+    const legacyInit = (await (
+      await handleRequest(
+        new Request(`https://mcp.vivaldi-cycling.app${endpoint}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 401, method: "initialize" }),
+        }),
+      )
+    ).json()) as { result: { serverInfo: { icons: unknown } } };
+    assert.deepEqual(legacyInit.result.serverInfo.icons, expectedIcons, `Legacy ${endpoint} missing SEP-973 icons`);
+
+    const modernDiscover = (await (
+      await handleRequest(
+        new Request(`https://mcp.vivaldi-cycling.app${endpoint}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "MCP-Protocol-Version": MCP_PROTOCOL_MODERN,
+            "Mcp-Method": "server/discover",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 402,
+            method: "server/discover",
+            params: { _meta: MODERN_META },
+          }),
+        }),
+      )
+    ).json()) as { result: { _meta: { "io.modelcontextprotocol/serverInfo": { icons: unknown } } } };
+    assert.deepEqual(
+      modernDiscover.result._meta["io.modelcontextprotocol/serverInfo"].icons,
+      expectedIcons,
+      `Modern ${endpoint} missing SEP-973 icons`,
+    );
   }
 });
 

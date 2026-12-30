@@ -481,6 +481,7 @@ export const ALLOWED_TELEMETRY_PARAM_KEYS: ReadonlySet<string> = new Set<string>
   "model",
   "movingTimeSec",
   "name",
+  "normalizedPowerWatts",
   "numWeeks",
   "params",
   "powerWatts",

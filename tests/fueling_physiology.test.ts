@@ -583,7 +583,15 @@ test("Sprint 3: cp_wprime single-ride lower-bound & anti-double-discount safety 
       freshFit.result.lowerBoundGuidance.includes("0.95") &&
       freshFit.result.lowerBoundGuidance.includes("LOWER BOUND"),
   );
-  assert.equal("recommendedPacingBaseline" in freshFit.result, false);
+  const freshBaseline = freshFit.result.recommendedPacingBaseline as {
+    ftpWatts: number;
+    cpWatts: number;
+    retainDeclaredBaseline: boolean;
+    summary: string;
+  };
+  assert.equal(freshBaseline.ftpWatts, 342);
+  assert.equal(freshBaseline.cpWatts, 344);
+  assert.equal(freshBaseline.retainDeclaredBaseline, false);
   assert.ok(freshFit.defaultsApplied.includes("effortSource=fresh_exhaustive_tests"));
   assert.ok(freshFit.caveats.some((c) => /Do not apply an additional 0\.95/i.test(c)));
 
@@ -631,7 +639,7 @@ test("Sprint 3: cp_wprime single-ride lower-bound & anti-double-discount safety 
     summary: string;
   };
   assert.equal(upBaseline.ftpWatts, 342);
-  assert.equal(upBaseline.cpWatts, 344);
+  assert.equal(upBaseline.cpWatts, 360);
   assert.equal(upBaseline.retainDeclaredBaseline, false);
 
   // Morton 3-parameter model also surfaces identical safety fields
@@ -713,4 +721,169 @@ test("Sprint 3: cp_wprime single-ride lower-bound & anti-double-discount safety 
     sanitizeParamKeys(["effortSource", "knownFtpWatts", "knownCpWatts", "custom_user_secret"]),
     "effortSource,knownFtpWatts,knownCpWatts,other_unknown_key",
   );
+});
+
+test("Sprint 4: load_tss pre-computed normalizedPowerWatts + variabilityIndex & cp_wprime always-present recommendedPacingBaseline (CP >= FTP) + canonical2To30MinFit", () => {
+  // 1. Test 6 GF Alassio load_tss with pre-computed normalizedPowerWatts
+  const alassioLoad = calculateCyclingPhysiology({
+    mode: "load_tss",
+    movingTimeSec: 9120,
+    ftpWatts: 342,
+    avgWatts: 295,
+    normalizedPowerWatts: 328,
+  });
+  assert.equal(alassioLoad.result.normalizedPowerW, 328);
+  assert.equal(alassioLoad.result.avgWatts, 295);
+  assert.equal(alassioLoad.result.intensityFactor, 0.959);
+  assert.equal(alassioLoad.result.variabilityIndex, 1.112);
+  assert.equal(alassioLoad.result.tss, 233);
+  assert.equal(alassioLoad.result.kilojoules, 2690);
+  assert.ok(
+    alassioLoad.assumptionsUsed.some((a) => /pre-computed Normalized Power \(328 W\)/i.test(a)),
+    `Expected pre-computed NP assumption, got ${JSON.stringify(alassioLoad.assumptionsUsed)}`,
+  );
+
+  // Precedence: wattsSamples (>=30 samples) takes precedence over normalizedPowerWatts
+  const sampleStream = Array.from({ length: 120 }, (_, i) => (i % 60 < 30 ? 350 : 150));
+  const precedenceLoad = calculateCyclingPhysiology({
+    mode: "load_tss",
+    movingTimeSec: 120,
+    ftpWatts: 250,
+    avgWatts: 250,
+    normalizedPowerWatts: 999,
+    wattsSamples: sampleStream,
+  });
+  assert.notEqual(precedenceLoad.result.normalizedPowerW, 999);
+  assert.ok((precedenceLoad.result.variabilityIndex as number) > 1.0);
+
+  // Unusual normalizedPowerWatts < avgWatts * 0.98 triggers caveat
+  const lowNpLoad = calculateCyclingPhysiology({
+    mode: "load_tss",
+    movingTimeSec: 3600,
+    ftpWatts: 280,
+    avgWatts: 250,
+    normalizedPowerWatts: 220,
+  });
+  assert.ok(
+    lowNpLoad.caveats.some((c) => /below avgWatts/i.test(c)),
+    `Expected NP < avgWatts caveat, got ${JSON.stringify(lowNpLoad.caveats)}`,
+  );
+
+  // Validation & telemetry allowlist for normalizedPowerWatts
+  const toolLoad = executeToolCall("calculate_cycling_physiology", {
+    mode: "load_tss",
+    movingTimeSec: 9120,
+    ftpWatts: 342,
+    avgWatts: 295,
+    normalizedPowerWatts: 328,
+  });
+  assert.equal(toolLoad.isError, false);
+  assert.deepEqual(toolLoad.structuredContent, alassioLoad);
+  assert.throws(
+    () =>
+      executeToolCall("calculate_cycling_physiology", {
+        mode: "load_tss",
+        movingTimeSec: 3600,
+        ftpWatts: 280,
+        normalizedPowerWatts: 3000,
+      }),
+    InvalidParamsError,
+  );
+  assert.throws(
+    () =>
+      calculateCyclingPhysiology({
+        mode: "load_tss",
+        movingTimeSec: 3600,
+        ftpWatts: 280,
+        normalizedPowerWatts: -10,
+      }),
+    RangeError,
+  );
+  assert.equal(sanitizeParamKeys(["normalizedPowerWatts"]), "normalizedPowerWatts");
+
+  // 2. Test 6 Msg 2 (GF Alassio) & Msg 8 (Tre Valli) cp_wprime WITHOUT knownFtpWatts — raw OLS CP < FTP,
+  //    canonical2To30MinFit excludes 3600s, and recommendedPacingBaseline enforces CP >= FTP!
+  const alassioNoDeclared = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 72,
+    effortSource: "single_ride_or_race",
+    efforts: [
+      { durationSec: 300, watts: 416 },
+      { durationSec: 720, watts: 374 },
+      { durationSec: 1200, watts: 360 },
+      { durationSec: 3600, watts: 318 },
+    ],
+  });
+  assert.equal(alassioNoDeclared.result.cpWatts, 325);
+  assert.equal(alassioNoDeclared.result.estimatedFtpWatts, 342);
+  const alassioClean = alassioNoDeclared.result.canonical2To30MinFit as {
+    cpWatts: number;
+    wPrimeJ: number;
+    pointCount: number;
+    excludedDurationsSec: number[];
+  };
+  assert.ok(alassioClean, "Expected canonical2To30MinFit when >30 min effort is supplied alongside >=2 efforts in 2-30 min");
+  assert.equal(alassioClean.pointCount, 3);
+  assert.deepEqual(alassioClean.excludedDurationsSec, [3600]);
+  assert.equal(alassioClean.cpWatts, 342);
+  assert.ok(alassioClean.cpWatts > (alassioNoDeclared.result.cpWatts as number));
+  const alassioBase = alassioNoDeclared.result.recommendedPacingBaseline as {
+    ftpWatts: number;
+    cpWatts: number;
+    retainDeclaredBaseline: boolean;
+    summary: string;
+  };
+  assert.equal(alassioBase.ftpWatts, 342);
+  assert.equal(alassioBase.cpWatts, 360);
+  assert.equal(alassioBase.retainDeclaredBaseline, false);
+  assert.ok(alassioBase.cpWatts >= alassioBase.ftpWatts);
+
+  const treValliNoDeclared = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "2p",
+    weightKg: 72,
+    effortSource: "single_ride_or_race",
+    efforts: [
+      { durationSec: 300, watts: 426 },
+      { durationSec: 720, watts: 410 },
+      { durationSec: 1200, watts: 380 },
+      { durationSec: 3600, watts: 332 },
+    ],
+  });
+  assert.equal(treValliNoDeclared.result.cpWatts, 348);
+  assert.equal(treValliNoDeclared.result.estimatedFtpWatts, 361);
+  const tvClean = treValliNoDeclared.result.canonical2To30MinFit as {
+    cpWatts: number;
+    excludedDurationsSec: number[];
+  };
+  assert.ok(tvClean && tvClean.cpWatts === 376 && tvClean.cpWatts > 348);
+  assert.deepEqual(tvClean.excludedDurationsSec, [3600]);
+  const tvBase = treValliNoDeclared.result.recommendedPacingBaseline as {
+    ftpWatts: number;
+    cpWatts: number;
+    retainDeclaredBaseline: boolean;
+  };
+  assert.equal(tvBase.ftpWatts, 361);
+  assert.equal(tvBase.cpWatts, 380);
+  assert.equal(tvBase.retainDeclaredBaseline, false);
+
+  // Morton 3P without declared FTP/CP also ALWAYS returns recommendedPacingBaseline with CP >= FTP
+  const mortonNoDeclared = calculateCyclingPhysiology({
+    mode: "cp_wprime",
+    model: "morton3p",
+    efforts: [
+      { durationSec: 15, watts: 980 },
+      { durationSec: 300, watts: 416 },
+      { durationSec: 720, watts: 374 },
+      { durationSec: 1200, watts: 360 },
+    ],
+  });
+  const mBase = mortonNoDeclared.result.recommendedPacingBaseline as {
+    ftpWatts: number;
+    cpWatts: number;
+    retainDeclaredBaseline: boolean;
+  };
+  assert.ok(mBase && mBase.cpWatts >= mBase.ftpWatts && mBase.ftpWatts >= 342);
+  assert.equal(mBase.retainDeclaredBaseline, false);
 });

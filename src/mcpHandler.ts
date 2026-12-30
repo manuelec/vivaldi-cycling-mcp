@@ -71,6 +71,12 @@ function makeMeta(opts: {
 const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
+const SERVER_ICONS = [
+  { src: "https://mcp.vivaldi-cycling.app/icons/icon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
+  { src: "https://mcp.vivaldi-cycling.app/icons/icon-48.png", mimeType: "image/png", sizes: ["48x48"] },
+  { src: "https://mcp.vivaldi-cycling.app/icons/icon-96.png", mimeType: "image/png", sizes: ["96x96"] },
+  { src: "https://mcp.vivaldi-cycling.app/icons/icon-512.png", mimeType: "image/png", sizes: ["512x512"] },
+] as const;
 const BASE64_SENTINEL_RE = /^=\?base64\?(.*)\?=$/;
 const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 
@@ -104,8 +110,8 @@ function getSurfaceMetadata(surface: McpSurface): { name: string; title: string;
     "Ask concisely for missing rider weight (kg), FTP/CP (W), and ride goal/context before running tools instead of substituting placeholder rider numbers (e.g. 70 kg / 250 W). " +
     "Use server tools rather than hand-estimating watts, climb times, TSS, or feasibility or writing custom climb-detection scripts; state key defaultsApplied plainly; educational non-medical scope. " +
     "Tool guide: optimize_climb_pacing and analyze_route_gpx return all 4 climb tiers (comfort, tempo, race, max_effort) in a single call plus 3-sector elevation/terrain-coupled climbs[].pacingSplits (tapering power with altitude) and climbs[].tierGuidance (use max_effort for a single dry hill-climb TT/PR/KOM attempt vs race for multi-climb events; use rideContext='solo_training' + intent='comfort'/'tempo' paired with calculate_cycling_physiology mode='zones' for training rides, and group_granfondo/competitive_race for events); " +
-    "for .fit/.tcx files parsed locally, pass compact {distanceKm, elevationM} (300-1200 pts) to analyze_route_gpx(elevationProfile) for automatic climb detection and benchmarking instead of writing custom climb-detection scripts, and 1 Hz wattsSamples to calculate_cycling_physiology(mode='load_tss'); " +
-    "calculate_cycling_physiology also covers inverse target-time-to-required-watts and PR/KOM feasibility (mode='climb_vam' — for KOM/record checks when live leaderboards are unavailable, run a 2-3 point target-time feasibility ladder with climb_vam), Coggan power/HR zones (mode='zones'), altitude scaling (mode='altitude_adjustment'), FatMax (mode='substrate_fatmax'), and CP/W' fitting (mode='cp_wprime', valid for 2-20 min fresh maximal trials; pass effortSource='single_ride_or_race' plus knownFtpWatts/knownCpWatts for single-ride peaks, which are a lower bound — never multiply cpWatts by 0.95 or downgrade a higher baseline, and durability2hEstimate is a Clark et al. 2018 literature projection rather than a ride measurement); " +
+    "for .fit/.tcx files parsed locally, pass compact {distanceKm, elevationM} (300-1200 pts) to analyze_route_gpx(elevationProfile) for automatic climb detection and benchmarking instead of writing custom climb-detection scripts, and 1 Hz wattsSamples (or pre-computed normalizedPowerWatts + avgWatts) to calculate_cycling_physiology(mode='load_tss'); " +
+    "calculate_cycling_physiology also covers inverse target-time-to-required-watts and PR/KOM feasibility (mode='climb_vam' — for KOM/record checks when live leaderboards are unavailable, run a 2-3 point target-time feasibility ladder with climb_vam), Coggan power/HR zones (mode='zones'), altitude scaling (mode='altitude_adjustment'), FatMax (mode='substrate_fatmax'), and CP/W' fitting (mode='cp_wprime', valid for 2-20 min fresh maximal trials; pass effortSource='single_ride_or_race' plus knownFtpWatts/knownCpWatts for single-ride peaks, which are a lower bound — never multiply cpWatts by 0.95 or downgrade a higher baseline, use recommendedPacingBaseline.{ftpWatts,cpWatts} forward to preserve CP >= FTP, and durability2hEstimate is a Clark et al. 2018 literature projection rather than a ride measurement); " +
     "acclimatized: true (environment.acclimatized on pacing/GPX, flat on climb_vam/altitude_adjustment) models altitude-camp adaptation (~4%/1000 m vs ~6.3%/1000 m above 300 m); " +
     "calculate_fueling_plan models periodized carbs (choToleranceGPerH is an upper gut ceiling, not a target for easy rides), metabolic sweat via avgPowerWatts, sodium, caffeine, and EAH-safe fluid caps (<=950 mL/h, <=85% sweat); " +
     "generate_training_plan accepts 1-12 weeks per call (chain sequential blocks for longer prep) with weekday caps and TSB<-25 deloads. " +
@@ -572,6 +578,14 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         version: SERVER_VERSION,
       },
     };
+    const discoverServerMeta = {
+      [META_SERVER_INFO]: {
+        name: surfaceMeta.name,
+        title: surfaceMeta.title,
+        version: SERVER_VERSION,
+        icons: SERVER_ICONS.map((icon) => ({ ...icon, sizes: [...icon.sizes] })),
+      },
+    };
 
     if (method === "server/discover") {
       return {
@@ -583,7 +597,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           instructions: surfaceMeta.instructions,
           ttlMs: CACHE_TTL_DISCOVER_MS,
           cacheScope: "public",
-          _meta: serverMeta,
+          _meta: discoverServerMeta,
         }),
         meta: makeMeta({ era: "2026-07-28", method, isError: false, errorCategory: "ok" }),
       };
@@ -765,6 +779,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
           name: surfaceMeta.name,
           title: surfaceMeta.title,
           version: SERVER_VERSION,
+          icons: SERVER_ICONS.map((icon) => ({ ...icon, sizes: [...icon.sizes] })),
         },
         instructions: surfaceMeta.instructions,
       }),

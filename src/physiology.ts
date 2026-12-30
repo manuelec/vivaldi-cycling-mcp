@@ -128,6 +128,7 @@ export type PhysiologyInput =
       movingTimeSec: number;
       ftpWatts: number;
       avgWatts?: number;
+      normalizedPowerWatts?: number;
       wattsSamples?: number[];
       avgHr?: number;
       maxHr?: number;
@@ -592,9 +593,47 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
     throw new RangeError("knownCpWatts must be a finite positive number.");
   }
 
+  const fit2pPowerSpace = (
+    subset: ReadonlyArray<{ durationSec: number; watts: number }>,
+  ): { cp: number; wPrimeJ: number } | null => {
+    if (subset.length < 2) return null;
+    if (subset.length === 2) {
+      if (subset[0].durationSec === subset[1].durationSec) return null;
+      const wp = (subset[0].watts - subset[1].watts) / (1 / subset[0].durationSec - 1 / subset[1].durationSec);
+      const c = subset[0].watts - wp / subset[0].durationSec;
+      return { cp: c, wPrimeJ: wp };
+    }
+    const n = subset.length;
+    let sx = 0;
+    let sy = 0;
+    let sxx = 0;
+    let sxy = 0;
+    for (const pt of subset) {
+      const x = 1 / pt.durationSec;
+      const y = pt.watts;
+      sx += x;
+      sy += y;
+      sxx += x * x;
+      sxy += x * y;
+    }
+    const den = n * sxx - sx * sx;
+    if (Math.abs(den) < 1e-14) return null;
+    const wp = (n * sxy - sx * sy) / den;
+    const c = (sy - wp * sx) / n;
+    return { cp: c, wPrimeJ: wp };
+  };
+
   const buildSafetyFields = (
     fittedCp: number,
     usedPts: ReadonlyArray<{ durationSec: number; watts: number }>,
+    canonical2To30MinFit?: {
+      cpWatts: number;
+      wPrimeJ: number;
+      r2Power: number | null;
+      seeWatts: number | null;
+      pointCount: number;
+      excludedDurationsSec: number[];
+    },
   ) => {
     const cpRounded = Math.round(fittedCp);
     let best20mWatts: number | null = null;
@@ -633,32 +672,34 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
       );
     }
 
-    let recommendedPacingBaseline:
-      | {
-          ftpWatts: number;
-          cpWatts: number;
-          retainDeclaredBaseline: boolean;
-          summary: string;
-        }
-      | undefined;
+    const hasDeclared = input.knownFtpWatts !== undefined || input.knownCpWatts !== undefined;
+    const declaredFtp =
+      input.knownFtpWatts !== undefined
+        ? Math.round(input.knownFtpWatts)
+        : input.knownCpWatts !== undefined
+          ? Math.round(input.knownCpWatts * 0.95)
+          : 0;
+    const knownCpRounded = input.knownCpWatts !== undefined ? Math.round(input.knownCpWatts) : 0;
+    const ftpWatts = Math.max(estimatedFtpWatts, declaredFtp);
+    const cpWatts = Math.max(
+      cpRounded,
+      canonical2To30MinFit?.cpWatts ?? 0,
+      knownCpRounded,
+      effortSource === "single_ride_or_race" || maxDurSec > 1_800 || cpRounded < ftpWatts
+        ? ftpToCp(ftpWatts)
+        : cpRounded,
+    );
+    const retainDeclaredBaseline =
+      hasDeclared &&
+      ((input.knownFtpWatts !== undefined && Math.round(input.knownFtpWatts) > estimatedFtpWatts) ||
+        (input.knownCpWatts !== undefined && knownCpRounded > cpRounded));
+    const summary = retainDeclaredBaseline
+      ? `Single-activity peaks (fitted CP ${cpRounded} W, estimated FTP ${estimatedFtpWatts} W) validate and stay within the athlete's higher fresh baseline; pass recommendedPacingBaseline (ftpWatts=${ftpWatts} W, cpWatts=${cpWatts} W) into forward climb/route pacing tools rather than downgrading.`
+      : cpWatts > cpRounded
+        ? `Raw OLS CP (${cpRounded} W) is depressed by single-ride fatigue or >30 min coasting below physiological CP >= FTP; pass recommendedPacingBaseline (ftpWatts=${ftpWatts} W, cpWatts=${cpWatts} W) into forward climb/route pacing tools.`
+        : `Pass recommendedPacingBaseline (ftpWatts=${ftpWatts} W, cpWatts=${cpWatts} W) into forward climb/route pacing tools.`;
 
-    if (input.knownFtpWatts !== undefined || input.knownCpWatts !== undefined) {
-      const declaredFtp =
-        input.knownFtpWatts !== undefined
-          ? Math.round(input.knownFtpWatts)
-          : Math.round(input.knownCpWatts! * 0.95);
-      const declaredCp =
-        input.knownCpWatts !== undefined
-          ? Math.round(input.knownCpWatts)
-          : ftpToCp(input.knownFtpWatts!);
-      const ftpWatts = Math.max(declaredFtp, estimatedFtpWatts);
-      const cpWatts = Math.max(declaredCp, cpRounded);
-      const retainDeclaredBaseline = ftpWatts > estimatedFtpWatts || cpWatts > cpRounded;
-      const summary = retainDeclaredBaseline
-        ? `Single-activity peaks (fitted CP ${cpRounded} W, estimated FTP ${estimatedFtpWatts} W) validate and stay within the athlete's higher fresh baseline; retain FTP ${ftpWatts} W / CP ${cpWatts} W for forward pacing rather than downgrading.`
-        : `Submitted efforts meet or exceed the declared baseline; use FTP ${ftpWatts} W / CP ${cpWatts} W for forward pacing.`;
-      recommendedPacingBaseline = { ftpWatts, cpWatts, retainDeclaredBaseline, summary };
-    }
+    const recommendedPacingBaseline = { ftpWatts, cpWatts, retainDeclaredBaseline, summary };
 
     return {
       effortSource,
@@ -666,7 +707,8 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
       estimatedFtpWatts,
       doNotApplyAdditional095Discount: true as const,
       lowerBoundGuidance,
-      ...(recommendedPacingBaseline ? { recommendedPacingBaseline } : {}),
+      ...(canonical2To30MinFit ? { canonical2To30MinFit } : {}),
+      recommendedPacingBaseline,
     };
   };
 
@@ -680,39 +722,48 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
       throw new Error("2-parameter hyperbolic CP/W' requires at least 2 maximal efforts with durationSec >= 120.");
     }
 
-    let cp: number;
-    let wPrimeJ: number;
-    if (pts.length === 2) {
-      if (pts[0].durationSec === pts[1].durationSec) {
-        throw new Error("Efforts must have distinct durations.");
-      }
-      wPrimeJ = (pts[0].watts - pts[1].watts) / (1 / pts[0].durationSec - 1 / pts[1].durationSec);
-      cp = pts[0].watts - wPrimeJ / pts[0].durationSec;
-    } else {
-      // Closed-form power-space ordinary least squares: P(t) = CP + W' * (1/t)
-      const n = pts.length;
-      let sx = 0;
-      let sy = 0;
-      let sxx = 0;
-      let sxy = 0;
-      for (const pt of pts) {
-        const x = 1 / pt.durationSec;
-        const y = pt.watts;
-        sx += x;
-        sy += y;
-        sxx += x * x;
-        sxy += x * y;
-      }
-      const den = n * sxx - sx * sx;
-      if (Math.abs(den) < 1e-14) throw new Error("Degenerate effort durations.");
-      wPrimeJ = (n * sxy - sx * sy) / den;
-      cp = (sy - wPrimeJ * sx) / n;
+    if (pts.length === 2 && pts[0].durationSec === pts[1].durationSec) {
+      throw new Error("Efforts must have distinct durations.");
     }
+    const fit = fit2pPowerSpace(pts);
+    if (!fit) throw new Error("Degenerate effort durations.");
+    const { cp, wPrimeJ } = fit;
 
     if (!(cp > 0) || !(wPrimeJ > 0)) {
       throw new Error(
         `Non-physiological fit (CP=${Math.round(cp)} W, W'=${Math.round(wPrimeJ)} J). Check that shorter efforts have higher power and efforts are truly maximal.`,
       );
+    }
+
+    const cleanPts = pts.filter((e) => e.durationSec <= 1_800);
+    const excludedPts = pts.filter((e) => e.durationSec > 1_800);
+    let canonical2To30MinFit:
+      | {
+          cpWatts: number;
+          wPrimeJ: number;
+          r2Power: number | null;
+          seeWatts: number | null;
+          pointCount: number;
+          excludedDurationsSec: number[];
+        }
+      | undefined;
+    if (cleanPts.length >= 2 && excludedPts.length >= 1) {
+      const cleanFit = fit2pPowerSpace(cleanPts);
+      if (cleanFit && cleanFit.cp > 0 && cleanFit.wPrimeJ > 0) {
+        const cleanStats = powerSpaceStats(
+          cleanPts,
+          (t) => cleanFit.cp + cleanFit.wPrimeJ / t,
+          2,
+        );
+        canonical2To30MinFit = {
+          cpWatts: Math.round(cleanFit.cp),
+          wPrimeJ: Math.round(cleanFit.wPrimeJ),
+          r2Power: cleanStats.r2Power,
+          seeWatts: cleanStats.seeWatts,
+          pointCount: cleanPts.length,
+          excludedDurationsSec: excludedPts.map((p) => Math.round(p.durationSec)),
+        };
+      }
     }
 
     const stats = powerSpaceStats(pts, (t) => cp + wPrimeJ / t, 2);
@@ -754,7 +805,7 @@ function calcCpWPrime(input: Extract<PhysiologyInput, { mode: "cp_wprime" }>): P
       `Theoretical literature projection (Clark et al. 2018 — NOT measured from the submitted efforts/activity): after ~2h of heavy riding, effective CP typically drops ~8% (${Math.round(cp * 0.92)} W) and W' ~20% (${Math.round(wPrimeJ * 0.8)} J).`,
     );
 
-    const safety2p = buildSafetyFields(cp, pts);
+    const safety2p = buildSafetyFields(cp, pts, canonical2To30MinFit);
 
     return {
       mode: "cp_wprime",
@@ -1179,6 +1230,12 @@ function calcLoadTss(input: Extract<PhysiologyInput, { mode: "load_tss" }>): Phy
   if (input.avgWatts !== undefined && (!Number.isFinite(input.avgWatts) || input.avgWatts < 0)) {
     throw new RangeError("avgWatts must be a finite non-negative number.");
   }
+  if (
+    input.normalizedPowerWatts !== undefined &&
+    (!Number.isFinite(input.normalizedPowerWatts) || input.normalizedPowerWatts < 0)
+  ) {
+    throw new RangeError("normalizedPowerWatts must be a finite non-negative number.");
+  }
   if (input.sex !== undefined && (typeof input.sex !== "string" || !Object.hasOwn(VALID_SEX, input.sex))) {
     throw new RangeError(`Invalid sex '${String(input.sex)}'. Expected one of: male, female, other.`);
   }
@@ -1214,10 +1271,27 @@ function calcLoadTss(input: Extract<PhysiologyInput, { mode: "load_tss" }>): Phy
         avgWatts = input.wattsSamples.reduce((a, b) => a + b, 0) / input.wattsSamples.length;
       }
     }
-  } else if (avgWatts !== null) {
-    normalizedPowerW = avgWatts;
-    defaultsApplied.push("normalizedPowerW=avgWatts (no 1 Hz wattsSamples provided)");
   }
+
+  if (normalizedPowerW === null && input.normalizedPowerWatts !== undefined) {
+    normalizedPowerW = input.normalizedPowerWatts;
+    assumptionsUsed.push(
+      `Using caller-supplied pre-computed Normalized Power (${Math.round(input.normalizedPowerWatts)} W).`,
+    );
+    if (avgWatts !== null && input.normalizedPowerWatts < avgWatts * 0.98) {
+      caveats.push(
+        `Caller-supplied normalizedPowerWatts (${Math.round(input.normalizedPowerWatts)} W) is below avgWatts (${Math.round(avgWatts)} W); Normalized Power is normally >= average power, so verify units and inputs.`,
+      );
+    }
+  } else if (normalizedPowerW === null && input.wattsSamples === undefined && avgWatts !== null) {
+    normalizedPowerW = avgWatts;
+    defaultsApplied.push("normalizedPowerW=avgWatts (no 1 Hz wattsSamples or normalizedPowerWatts provided)");
+  }
+
+  const variabilityIndex =
+    normalizedPowerW !== null && avgWatts !== null && avgWatts > 0
+      ? round3(normalizedPowerW / avgWatts)
+      : null;
 
   let intensityFactor: number | null = null;
   let tss: number | null = null;
@@ -1307,6 +1381,7 @@ function calcLoadTss(input: Extract<PhysiologyInput, { mode: "load_tss" }>): Phy
       ftpWatts: Math.round(input.ftpWatts),
       avgWatts: avgWatts !== null ? Math.round(avgWatts) : null,
       normalizedPowerW: normalizedPowerW !== null ? Math.round(normalizedPowerW) : null,
+      variabilityIndex,
       intensityFactor: intensityFactor !== null ? round3(intensityFactor) : null,
       tss: tss !== null ? round1(tss) : null,
       tssClamped,

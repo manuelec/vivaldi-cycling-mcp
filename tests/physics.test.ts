@@ -704,3 +704,39 @@ test("Sprint 3: 3-sector altitude/terrain-coupled pacingSplits, tierGuidance, sh
   assert.equal(readmeStelvio.climbs[0].airDensityKgM3, 0.971);
   assert.equal(readmeStelvio.athleteSummary.totalMassKg, 80.1);
 });
+
+test("Sprint 4: tt_aero on steep mountain climb (>= 6%) appends factual hill-climb TT assumption note", () => {
+  const steepTt = optimizeClimbPacing({
+    climbs: [{ name: "Stelvio Bormio", lengthKm: 21.5, gainM: 1533, startElevationM: 1225 }],
+    athlete: { ftpWatts: 360, cpWatts: 380, weightKg: 72 },
+    intent: "max_effort",
+    equipment: { bikeProfile: "tt_aero" },
+  });
+  assert.ok(
+    steepTt.assumptionsUsed.some((a) => /tt_aero.*8\.2 kg.*>= 6%.*race_road_drops/i.test(a)),
+    `Expected steep tt_aero assumption note, got ${JSON.stringify(steepTt.assumptionsUsed)}`,
+  );
+
+  // Road bike on steep climb & tt_aero on rolling < 6% climb do NOT emit the steep tt_aero note
+  const steepRoad = optimizeClimbPacing({
+    climbs: [{ name: "Stelvio Bormio", lengthKm: 21.5, gainM: 1533, startElevationM: 1225 }],
+    athlete: { ftpWatts: 360, cpWatts: 380, weightKg: 72 },
+    intent: "max_effort",
+    equipment: { bikeProfile: "race_road_drops" },
+  });
+  assert.equal(
+    steepRoad.assumptionsUsed.some((a) => /Modeled bikeProfile='tt_aero'/i.test(a)),
+    false,
+  );
+
+  const rollingTt = optimizeClimbPacing({
+    climbs: [{ name: "Rolling Drag", lengthKm: 10, gainM: 400, startElevationM: 200 }],
+    athlete: { ftpWatts: 360, cpWatts: 380, weightKg: 72 },
+    intent: "max_effort",
+    equipment: { bikeProfile: "tt_aero" },
+  });
+  assert.equal(
+    rollingTt.assumptionsUsed.some((a) => /Modeled bikeProfile='tt_aero'/i.test(a)),
+    false,
+  );
+});
