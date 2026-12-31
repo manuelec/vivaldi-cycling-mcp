@@ -214,7 +214,7 @@ If you spot a physics flaw, want to suggest a better equation, or run into an MC
 This project is released under the **Apache License 2.0** ([LICENSE](LICENSE)) so anyone can inspect the formulas, run their own server, and contribute improvements for free.
 
 - **Attribution is required (Apache-2.0 Section 4):** if you fork, redistribute, or build something with this code, please keep the copyright notice, `LICENSE`, and `NOTICE`. Click **"Cite this repository"** in GitHub's sidebar (powered by [CITATION.cff](CITATION.cff)) or use:
-  > Caddeo, M. (2026). *Vivaldi Cycling MCP* (Version 1.1.3) [Software]. https://github.com/manuelec/vivaldi-cycling-mcp
+  > Caddeo, M. (2026). *Vivaldi Cycling MCP* (Version 1.1.4) [Software]. https://github.com/manuelec/vivaldi-cycling-mcp
 - **Trademark (Apache-2.0 Section 6):** Apache-2.0 does not grant rights to use the **"Vivaldi Cycling"** name or logo to brand derivative products or imply official endorsement.
 - **Hosted service:** `vivaldi-cycling.app` and `mcp.vivaldi-cycling.app` are operated separately from this repository license. Questions about official branding or partnerships: `vivaldi.cycling@gmail.com`.
 

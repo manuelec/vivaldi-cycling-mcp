@@ -1,6 +1,350 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
+  "required": [
+    "mode"
+  ],
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "zones",
+        "climb_vam",
+        "cp_wprime",
+        "substrate_fatmax",
+        "load_tss",
+        "altitude_adjustment"
+      ],
+      "description": "Calculator mode discriminator selecting the active physiology formula and its strict oneOf parameter branch."
+    },
+    "ftpWatts": {
+      "type": "number",
+      "minimum": 50,
+      "maximum": 700,
+      "description": "Functional Threshold Power in watts (50 to 700; used in zones, climb_vam feasibility, substrate_fatmax VO2max estimate, and load_tss)."
+    },
+    "hrMax": {
+      "type": "number",
+      "minimum": 100,
+      "maximum": 230,
+      "description": "Optional maximum heart rate in bpm (100 to 230; used in zones and substrate_fatmax)."
+    },
+    "hrRest": {
+      "type": "number",
+      "minimum": 25,
+      "maximum": 120,
+      "description": "Optional resting heart rate in bpm (25 to 120; used in zones, substrate_fatmax, and load_tss)."
+    },
+    "lthr": {
+      "type": "number",
+      "minimum": 80,
+      "maximum": 220,
+      "description": "Optional lactate threshold heart rate in bpm (80 to 220; used in zones and load_tss)."
+    },
+    "age": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 100,
+      "description": "Optional age in years for Tanaka HRmax estimation (10 to 100; mode 'zones')."
+    },
+    "lengthKm": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 100,
+      "description": "Climb length in kilometers (0.1 to 100; mode 'climb_vam')."
+    },
+    "gainM": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 4500,
+      "description": "Climb elevation gain in meters (10 to 4500; mode 'climb_vam')."
+    },
+    "timeMinutes": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 600,
+      "description": "Target climb duration in minutes to solve inverse required pedal watts and CP/W' feasibility (1 to 600; mode 'climb_vam', XOR with powerWatts)."
+    },
+    "powerWatts": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 2500,
+      "description": "Constant pedal power in watts for mode 'climb_vam' (20 to 2500, XOR with timeMinutes) or sea-level aerobic power (FTP or CP) for mode 'altitude_adjustment' (1 to 1000)."
+    },
+    "weightKg": {
+      "type": "number",
+      "minimum": 35,
+      "maximum": 160,
+      "description": "Rider body mass in kilograms (35 to 160; used in climb_vam, cp_wprime, and substrate_fatmax)."
+    },
+    "bikeProfile": {
+      "type": "string",
+      "enum": [
+        "tt_aero",
+        "pro_aero_road",
+        "race_road_drops",
+        "standard_road_hoods",
+        "endurance_upright",
+        "gravel_upright"
+      ],
+      "default": "standard_road_hoods",
+      "description": "Bike aerodynamic and weight preset (default standard_road_hoods; preset CdA scales allometrically by (weightKg/70)^0.4 clamped to [0.85, 1.18] when cdaM2 is omitted). Presets: standard_road_hoods (0.32 m² / 8.0 kg, default everyday road riding on hoods), race_road_drops (0.30 m² / 7.4 kg, amateur aero or race road frames such as Cervelo S5 or Tarmac on hoods/drops, including mountain climbs), pro_aero_road (0.26 m² / 6.8 kg, pro-level aero-tucked/skinsuit position only), tt_aero (0.22 m² / 8.2 kg, triathlon/TT bike on aero bars for flat or rolling courses <=4-5% grade; on mountain climbs or hill-climb TTs >=5-6% grade / \"cronoscalata\", cyclists normally use road setups such as race_road_drops 7.4 kg or pro_aero_road 6.8 kg unless an aero-bar TT bike is explicitly specified), endurance_upright (0.38 m² / 8.8 kg, upright endurance geometry), gravel_upright (0.42 m² / 9.5 kg, upright gravel bike)."
+    },
+    "roadSurface": {
+      "type": "string",
+      "enum": [
+        "velodrome_tt_slick",
+        "smooth_race_tarmac",
+        "standard_road_tarmac",
+        "rough_tarmac_chipseal",
+        "training_tires",
+        "cobbles_pave",
+        "fine_gravel",
+        "rough_gravel"
+      ],
+      "default": "standard_road_tarmac",
+      "description": "Optional road surface rolling-resistance preset (mode 'climb_vam')."
+    },
+    "bikeMassKg": {
+      "type": "number",
+      "minimum": 6,
+      "maximum": 20,
+      "description": "Optional custom bike mass in kilograms (mode 'climb_vam'; takes precedence over bikeProfile mass preset)."
+    },
+    "gearMassKg": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 1.5,
+      "description": "Kit, helmet, shoes, and spares mass in kilograms (default 1.5, independent of waterMassKg; mode 'climb_vam')."
+    },
+    "waterMassKg": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 6,
+      "default": 1.2,
+      "description": "Hydration/bidon mass in kilograms (default 1.2, independent of gearMassKg; mode 'climb_vam')."
+    },
+    "cdaM2": {
+      "type": "number",
+      "minimum": 0.18,
+      "maximum": 0.55,
+      "description": "Optional custom drag area CdA in m² (mode 'climb_vam'; takes precedence over bikeProfile CdA preset)."
+    },
+    "crr": {
+      "type": "number",
+      "minimum": 0.002,
+      "maximum": 0.02,
+      "description": "Optional custom rolling resistance coefficient (mode 'climb_vam'; takes precedence over roadSurface preset)."
+    },
+    "tempC": {
+      "type": "number",
+      "minimum": -15,
+      "maximum": 45,
+      "default": 18,
+      "description": "Ambient air temperature at ride altitude in Celsius (default 18; mode 'climb_vam')."
+    },
+    "altitudeM": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4500,
+      "description": "Representative or target ride altitude in meters above sea level (0 to 4500; modes 'climb_vam' and 'altitude_adjustment')."
+    },
+    "startElevationM": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4500,
+      "description": "Optional climb starting elevation in meters above sea level (0 to 4500; mode 'climb_vam')."
+    },
+    "humidityPct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 50,
+      "description": "Relative humidity percentage (0 to 100, default 50; mode 'climb_vam')."
+    },
+    "windMs": {
+      "type": "number",
+      "minimum": -20,
+      "maximum": 20,
+      "default": 0,
+      "description": "Headwind (+) or tailwind (-) in m/s (default 0; mode 'climb_vam')."
+    },
+    "draftFactor": {
+      "type": "number",
+      "minimum": 0.4,
+      "maximum": 1,
+      "default": 1,
+      "description": "Aerodynamic drafting multiplier (0.40 to 1.00, default 1.00 solo; mode 'climb_vam')."
+    },
+    "drivetrainEff": {
+      "type": "number",
+      "minimum": 0.9,
+      "maximum": 0.99,
+      "default": 0.97,
+      "description": "Drivetrain mechanical efficiency fraction (0.90 to 0.99, default 0.97; mode 'climb_vam')."
+    },
+    "applyAltitudePhysiology": {
+      "type": "boolean",
+      "default": true,
+      "description": "Apply altitude aerobic power decrement above 300 m in climb_vam feasibility checks (default true)."
+    },
+    "acclimatized": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether the rider is altitude-acclimatized (~4.0%/1,000 m loss vs ~6.3%/1,000 m above 300 m, floor 0.65; default false; modes 'climb_vam' and 'altitude_adjustment')."
+    },
+    "applyHeatPenalty": {
+      "type": "boolean",
+      "default": true,
+      "description": "Apply heat/humidity sustainable power penalty above 24°C heat index in climb_vam feasibility checks (default true)."
+    },
+    "cpWatts": {
+      "type": "number",
+      "minimum": 50,
+      "maximum": 750,
+      "description": "Optional rider Critical Power in watts for climb_vam feasibility assessment (50 to 750)."
+    },
+    "wPrimeJ": {
+      "type": "number",
+      "minimum": 5000,
+      "maximum": 45000,
+      "description": "Optional rider W' anaerobic capacity in Joules for climb_vam feasibility assessment (5000 to 45000)."
+    },
+    "efforts": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 12,
+      "description": "2 to 12 maximal effort observations ({ durationSec, watts }) for Critical Power and W' curve fitting (mode 'cp_wprime').",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "durationSec",
+          "watts"
+        ],
+        "properties": {
+          "durationSec": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 14400,
+            "description": "Effort duration in seconds (1 to 14400)."
+          },
+          "watts": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2500,
+            "description": "Mean maximal power for the effort in watts (1 to 2500)."
+          }
+        }
+      }
+    },
+    "model": {
+      "type": "string",
+      "enum": [
+        "2p",
+        "morton3p"
+      ],
+      "default": "2p",
+      "description": "Critical Power model: 2p (2-parameter hyperbolic, default) or morton3p (Morton 3-parameter with sprint anchor; mode 'cp_wprime')."
+    },
+    "effortSource": {
+      "type": "string",
+      "enum": [
+        "fresh_exhaustive_tests",
+        "single_ride_or_race"
+      ],
+      "default": "fresh_exhaustive_tests",
+      "description": "Provenance of cp_wprime effort peaks: fresh_exhaustive_tests (default) or single_ride_or_race (treated strictly as a physiological lower bound)."
+    },
+    "knownFtpWatts": {
+      "type": "number",
+      "minimum": 50,
+      "maximum": 700,
+      "description": "Optional declared fresh FTP in watts preserved in cp_wprime recommendedPacingBaseline without downgrading from single-ride lower-bound peaks."
+    },
+    "knownCpWatts": {
+      "type": "number",
+      "minimum": 50,
+      "maximum": 750,
+      "description": "Optional declared fresh Critical Power in watts preserved in cp_wprime recommendedPacingBaseline without downgrading from single-ride lower-bound peaks."
+    },
+    "vo2maxMlKgMin": {
+      "type": "number",
+      "minimum": 20,
+      "maximum": 100,
+      "description": "Optional laboratory or estimated VO2max in mL/kg/min (20 to 100; mode 'substrate_fatmax')."
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "low",
+        "active",
+        "trained",
+        "very_trained"
+      ],
+      "default": "trained",
+      "description": "Endurance training status tier governing peak fat oxidation scaling (low, active, trained default, very_trained; mode 'substrate_fatmax')."
+    },
+    "sex": {
+      "type": "string",
+      "enum": [
+        "male",
+        "female",
+        "other"
+      ],
+      "description": "Optional biological sex parameter for substrate_fatmax stoichiometry or load_tss Banister TRIMPexp hrTSS (male, female, other)."
+    },
+    "fedState": {
+      "type": "string",
+      "enum": [
+        "fasted",
+        "fed"
+      ],
+      "default": "fasted",
+      "description": "Pre-ride nutritional state (fasted default or fed; mode 'substrate_fatmax')."
+    },
+    "movingTimeSec": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 86400,
+      "description": "Total moving ride duration in seconds (1 to 86400; mode 'load_tss')."
+    },
+    "avgWatts": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2000,
+      "description": "Optional average mechanical power in watts (0 to 2000; mode 'load_tss', used for kJ, variabilityIndex, and NP fallback)."
+    },
+    "normalizedPowerWatts": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2500,
+      "description": "Optional pre-computed 30 s rolling Normalized Power in watts (0 to 2500; mode 'load_tss', used when full wattsSamples is omitted)."
+    },
+    "wattsSamples": {
+      "type": "array",
+      "maxItems": 50000,
+      "description": "Optional 1 Hz power stream in watts (up to 50,000 samples; mode 'load_tss', takes precedence over normalizedPowerWatts when >=30 samples).",
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 3000
+      }
+    },
+    "avgHr": {
+      "type": "number",
+      "minimum": 30,
+      "maximum": 230,
+      "description": "Optional average ride heart rate in bpm for Banister TRIMPexp hrTSS (30 to 230; mode 'load_tss')."
+    },
+    "maxHr": {
+      "type": "number",
+      "minimum": 100,
+      "maximum": 230,
+      "description": "Optional maximum heart rate in bpm for load_tss hrTSS reserve calculation (100 to 230)."
+    }
+  },
   "oneOf": [
     {
       "additionalProperties": false,

@@ -1,6 +1,6 @@
 # Methodology & Double-Blind Validation Benchmark
 
-This document summarizes how Vivaldi Cycling MCP's route-physics engine (`analyze_route_gpx` and `optimize_climb_pacing`) was calibrated, tested out-of-sample across two distinct athletes, checked against a broader multi-rider direct-telemetry cohort, and stress-tested against synthetic recreational guardrails through `v1.1.3`.
+This document summarizes how Vivaldi Cycling MCP's route-physics engine (`analyze_route_gpx` and `optimize_climb_pacing`) was calibrated, tested out-of-sample across two distinct athletes, checked against a broader multi-rider direct-telemetry cohort, and stress-tested against synthetic recreational guardrails through `v1.1.4`.
 
 All telemetry below is **strictly anonymized** — zero personal names, zero emails, zero GPS coordinates, and zero original ride filenames are published.
 

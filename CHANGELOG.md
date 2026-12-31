@@ -4,6 +4,17 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-31
+
+### Added
+- **TDQS v1.3 100% schema description coverage & scannable tool descriptions (`src/tools.ts`, `schemas/*.schema.json`):** Achieved 100% top-level `inputSchema` and `outputSchema` description coverage across all 5 tools (`Overall Tier A 4.7 / 5.0`, `Server Coherence A 4.8 / 5.0`, `0` Shadowing Risk flags on `tdqs.dev`), added root `required: ["mode"]` plus all `45` described top-level `properties` evaluated conjunctively alongside the 6 strict `oneOf` (`additionalProperties: false`) mode branches on `calculate_cycling_physiology.inputSchema`, and structured every `tool.description` into 4 scannable blocks with explicit `Use when / not when:` sibling disambiguation.
+- **Backward-compatible legacy MCP handshake negotiation (`src/types.ts`, `src/mcpHandler.ts`, `src/index.ts`):** Accepted pre-Nov-2025 Streamable HTTP protocol revisions (`2025-06-18`, `2025-03-26`, `2024-11-05`) by echoing the requested revision on `initialize` and serving subsequent requests (`notifications/initialized`, `ping`, `tools/list`, `tools/call`) under the `2025-11-25` wire era while continuing to reject `server/discover` (`400 / -32022`) and mixed `Mcp-Method`/`Mcp-Name` headers (`400 / -32020`).
+- **Directory indexer telemetry classification (`src/security.ts`):** Classified directory probe user-agents and client names (`mcptry`, `pulsemcp`, `smithery`, `indexer`) under `bot_crawler` in `classifyClientFamily()` for clean WAE `MCP_METRICS` attribution.
+- **Normative CI & hygiene gates (`tests/manifests_schemas.test.ts`, `tests/mcp_protocol.test.ts`, `.gitignore`, `package.json`):** Added permanent TDQS v1.3 structural lint, conjunctive `calculate_cycling_physiology` `oneOf`, and pre-Nov-2025 legacy handshake unit tests (`109/109` PASS); added `.mcp_publisher_*token` gitignore hygiene and `npm run build:skills-zip` script.
+
+### Changed
+- Bumped package, Worker, Registry `server.json`, `CITATION.cff`, `NOTICE`, 4 `SKILL.md`s, and all multi-platform plugin manifests to `1.1.4`.
+
 ## [1.1.3] - 2026-12-30
 
 ### Added

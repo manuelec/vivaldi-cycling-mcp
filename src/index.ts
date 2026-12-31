@@ -25,8 +25,8 @@
  */
 
 import {
+  LEGACY_COMPAT_PROTOCOL_VERSIONS,
   MAX_REQUEST_BYTES,
-  MCP_PROTOCOL_LEGACY,
   MCP_PROTOCOL_MODERN,
   SERVER_DISPLAY_NAME,
   SERVER_NAME,
@@ -106,7 +106,7 @@ export const LLMS_TXT = `# Vivaldi Cycling MCP
 
 Base URL: https://mcp.vivaldi-cycling.app/
 
-Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure erasable TypeScript with zero external API calls, zero accounts, and zero persistence. It speaks Streamable HTTP JSON-RPC (MCP \`2026-07-28\` and \`2025-11-25\`) and exposes 5 read-only, idempotent tools backed by peer-reviewed sports science and double-blind road-telemetry calibration.
+Vivaldi Cycling MCP runs deterministically on Cloudflare Workers using pure erasable TypeScript with zero external API calls, zero accounts, and zero persistence. It speaks Streamable HTTP JSON-RPC (MCP \`2026-07-28\` and \`2025-11-25\`, with backward-compatible legacy handshake acceptance for \`2025-06-18\`, \`2025-03-26\`, and \`2024-11-05\`) and exposes 5 read-only, idempotent tools backed by peer-reviewed sports science and double-blind road-telemetry calibration.
 
 ## Endpoints
 
@@ -158,6 +158,7 @@ Base URL: https://mcp.vivaldi-cycling.app/
 - Server Name: \`${SERVER_NAME}\` (\`${SERVER_DISPLAY_NAME}\`)
 - Version: \`${SERVER_VERSION}\`
 - Supported MCP Protocols: \`${SUPPORTED_PROTOCOL_VERSIONS.join("`, `")}\`
+- Legacy Handshake Compatibility (under \`2025-11-25\` wire era): \`${LEGACY_COMPAT_PROTOCOL_VERSIONS.filter((v) => v !== "2025-11-25").join("`, `")}\` (backward-compatible Streamable HTTP \`initialize\` echo and subsequent JSON-RPC handling)
 - Transport: Stateless Streamable HTTP JSON-RPC (\`POST\` only; \`GET\`/\`DELETE\` return \`405\`)
 - Authentication: None required
 - Primary Endpoint (5 tools): \`https://mcp.vivaldi-cycling.app/physics/mcp\`
@@ -301,7 +302,7 @@ function isHeavyOrGpxPayload(parsed: unknown, byteLength: number): boolean {
 
 function inferEraFromHeader(headerVersion: string): TelemetryEra {
   if (headerVersion === MCP_PROTOCOL_MODERN) return "2026-07-28";
-  if (headerVersion === MCP_PROTOCOL_LEGACY) return "2025-11-25";
+  if (LEGACY_COMPAT_PROTOCOL_VERSIONS.includes(headerVersion)) return "2025-11-25";
   return "unknown";
 }
 

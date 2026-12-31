@@ -1,6 +1,6 @@
 # Sports Science and Modeling Reference
 
-- **Version:** `1.1.3`
+- **Version:** `1.1.4`
 - **Scope:** Deterministic cycling calculation modules under `src/` (`optimize_climb_pacing`, `analyze_route_gpx`, `calculate_fueling_plan`, `calculate_cycling_physiology`, `generate_training_plan`).
 - **Reproducibility:** Benchmark comparisons use exact trigonometry, humid-air density, and the equations documented below. Citations include DOIs or PMIDs verified against primary literature databases; books and classic pre-DOI papers omit DOIs.
 
@@ -296,9 +296,9 @@ Measured `sweatRateLPerH` should be preferred whenever available. When optional 
 - **Key workout structure:** `vo2_ronnestad_65` models 3 sets of `13 × (30s @ 118-122% / 15s @ 48%)` with `4 min` Z1 inter-set recoveries; `ana_60` splits sprint work into 2 sets of `6 × 30s` with inter-set recovery.
 - **Shortfall transparency:** Emits explicit warnings when `maxSessionMinutesByDay` caps prevent achieving target weekly hours or TSS.
 
-### 5.3 Roadmap (Not Implemented in v1.1.3)
+### 5.3 Roadmap (Not Implemented in v1.1.4)
 
-The following models are evaluated literature extensions and are **not** included in v1.1.3 `src/physiology.ts`:
+The following models are evaluated literature extensions and are **not** included in v1.1.4 `src/physiology.ts`:
 
 - **Omni-domain power-duration model (`OmPD`):** Puchowicz et al. (2020) sprint-to-endurance extension.
 - **Collapsed `W′` automated detector (`isWPrimeCollapsed`):** Flagging implausibly low fitted $W'$ (`< 150 J/kg` or `< 12 kJ`) from non-maximal short efforts.

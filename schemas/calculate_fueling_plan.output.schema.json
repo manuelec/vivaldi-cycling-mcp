@@ -28,11 +28,13 @@
   "properties": {
     "durationMinutes": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Total planned or actual ride duration in minutes."
     },
     "intensityFactor": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Effective ride Intensity Factor (NP/FTP) used for fueling calculations."
     },
     "scenario": {
       "type": "string",
@@ -42,15 +44,18 @@
         "tempo",
         "gran_fondo",
         "race"
-      ]
+      ],
+      "description": "Active riding intensity scenario."
     },
     "choGPerH": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Target hourly exogenous carbohydrate intake in grams per hour."
     },
     "totalChoG": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Total ride carbohydrate intake in grams reconciled across scheduleBlocks."
     },
     "glucoseFructoseRatio": {
       "type": "string",
@@ -59,44 +64,54 @@
         "1:0",
         "2:1",
         "1:0.8"
-      ]
+      ],
+      "description": "Recommended carbohydrate transporter blend ratio (none, 1:0, 2:1, or 1:0.8)."
     },
     "sweatRateLPerH": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Effective hourly sweat loss rate in liters per hour."
     },
     "sweatRateSource": {
       "type": "string",
       "enum": [
         "user_override",
         "modeled"
-      ]
+      ],
+      "description": "Whether sweatRateLPerH was caller-supplied or modeled from metabolic heat and climate."
     },
     "fluidMlPerH": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Target hourly fluid intake in milliliters per hour, bounded by eahSafetyCapMlPerH."
     },
     "totalFluidL": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Total ride fluid volume in liters reconciled across scheduleBlocks."
     },
     "eahSafetyCapMlPerH": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Hard exercise-associated hyponatremia (EAH) fluid intake ceiling in mL/h (<=950 mL/h and <=85% sweat loss)."
     },
     "sodiumMgPerH": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Target hourly sodium replacement in milligrams per hour."
     },
     "totalSodiumMg": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Total ride sodium replacement in milligrams reconciled across scheduleBlocks."
     },
     "sweatSodiumMgPerL": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Sweat sodium concentration in milligrams per liter used for electrolyte sizing."
     },
     "caffeinePlan": {
+      "description": "Optional EFSA-capped ergogenic caffeine dosing and timing plan, or null when disabled or caffeineSensitivity is 'avoid'.",
       "anyOf": [
         {
           "type": "object",
@@ -143,6 +158,7 @@
         "level",
         "drivers"
       ],
+      "description": "Composite gastrointestinal distress risk index (0-100), risk level (low, moderate, high), and key physiological drivers.",
       "properties": {
         "score": {
           "type": "number",
@@ -167,6 +183,7 @@
     },
     "scheduleBlocks": {
       "type": "array",
+      "description": "Time-bucketed 20-30 minute intake schedule blocks whose sums reconcile with totalChoG, totalFluidL, and totalSodiumMg.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -209,13 +226,15 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Explicit physiological, metabolic-heat, and EAH-safety modeling assumptions applied."
     },
     "defaultsApplied": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Default parameter values substituted for omitted optional inputs."
     },
     "safetyDisclaimer": {
       "type": "object",
@@ -224,6 +243,7 @@
         "en",
         "it"
       ],
+      "description": "Bilingual (English and Italian) educational sports-science and safety disclaimer.",
       "properties": {
         "en": {
           "type": "string",
@@ -238,7 +258,8 @@
     "sourceUrl": {
       "type": "string",
       "format": "uri",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Canonical Vivaldi Cycling web reference URL for the fueling calculator."
     }
   }
 }

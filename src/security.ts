@@ -549,7 +549,11 @@ export function classifyClientFamily(userAgent: string | null | undefined): Tele
     ua.includes("scanner") ||
     ua.includes("sentinel") ||
     ua.includes("mcpbeat") ||
-    ua.includes("histor/")
+    ua.includes("histor/") ||
+    ua.includes("mcptry") ||
+    ua.includes("pulsemcp") ||
+    ua.includes("smithery") ||
+    ua.includes("indexer")
   ) {
     return "bot_crawler";
   }

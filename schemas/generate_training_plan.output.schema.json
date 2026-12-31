@@ -16,6 +16,7 @@
     "summary": {
       "type": "object",
       "additionalProperties": false,
+      "description": "High-level mesocycle summary covering athlete tier, requested vs adjusted weekly volume/TSS, total planned load, and starting-to-ending Banister PMC metrics (CTL, ATL, TSB).",
       "required": [
         "athleteLevel",
         "wkg",
@@ -149,6 +150,7 @@
     },
     "weeks": {
       "type": "array",
+      "description": "Ordered weekly schedule blocks (1 to 12 weeks), each containing 7 daily sessions (workouts plus rest days), zone distribution, and end-of-week PMC projection.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -409,7 +411,8 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Transparent safety, readiness, fatigue-deload, or weekday-cap adaptations applied while generating the plan."
     },
     "validation": {
       "type": "object",
@@ -419,6 +422,7 @@
         "checksPassed",
         "warnings"
       ],
+      "description": "10-invariant structural and physiological plan validation audit (pass flag, checks passed, and non-blocking warnings).",
       "properties": {
         "valid": {
           "type": "boolean"
@@ -441,13 +445,15 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Explicit periodization, Coggan TSS, and Banister PMC modeling assumptions applied."
     },
     "defaultsApplied": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Default parameter values substituted for omitted optional inputs."
     },
     "safetyDisclaimer": {
       "type": "object",
@@ -456,6 +462,7 @@
         "en",
         "it"
       ],
+      "description": "Bilingual (English and Italian) educational sports-science and safety disclaimer.",
       "properties": {
         "en": {
           "type": "string",
@@ -470,7 +477,8 @@
     "sourceUrl": {
       "type": "string",
       "format": "uri",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Canonical Vivaldi Cycling web reference URL for the training plan engine."
     }
   }
 }

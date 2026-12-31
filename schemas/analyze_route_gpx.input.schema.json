@@ -28,12 +28,14 @@
           "distanceKm": {
             "type": "number",
             "minimum": 0,
-            "maximum": 1000
+            "maximum": 1000,
+            "description": "Cumulative distance from route start in kilometers (0 to 1000)."
           },
           "elevationM": {
             "type": "number",
             "minimum": -500,
-            "maximum": 9000
+            "maximum": 9000,
+            "description": "Elevation in meters above sea level (-500 to 9000)."
           }
         }
       }
@@ -45,6 +47,7 @@
         "ftpWatts",
         "weightKg"
       ],
+      "description": "Rider physiological baseline ({ ftpWatts, weightKg, optional cpWatts and wPrimeJ }); cpWatts defaults to round(ftpWatts / 0.95) and wPrimeJ defaults to the rider's W/kg tier when omitted.",
       "properties": {
         "ftpWatts": {
           "type": "number",
@@ -105,6 +108,7 @@
     "environment": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Optional ambient weather and altitude conditions ({ tempC, altitudeM, humidityPct, barometricPressureHpa, windMs, windYawDeg, acclimatized }) governing QFE humid-air density, aerodynamic drag, and hypoxic/thermal CP scaling.",
       "properties": {
         "tempC": {
           "type": "number",
@@ -156,6 +160,7 @@
     "equipment": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Optional bike, tire, mass, and drivetrain configuration ({ bikeProfile, cdaM2, roadSurface, crr, bikeMassKg, gearMassKg, waterMassKg, drivetrainEff }); explicit cdaM2, crr, or bikeMassKg take precedence over presets.",
       "properties": {
         "bikeProfile": {
           "type": "string",

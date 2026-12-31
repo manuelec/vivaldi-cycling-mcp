@@ -21,12 +21,14 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 100,
+            "description": "Optional display name for the climb."
           },
           "lengthKm": {
             "type": "number",
             "minimum": 0.1,
-            "maximum": 100
+            "maximum": 100,
+            "description": "Climb length in kilometers (0.1 to 100)."
           },
           "gainM": {
             "type": "number",
@@ -43,17 +45,20 @@
           "startElevationM": {
             "type": "number",
             "minimum": 0,
-            "maximum": 4500
+            "maximum": 4500,
+            "description": "Optional starting elevation at the base of the climb in meters above sea level (0 to 4500)."
           },
           "startKm": {
             "type": "number",
             "minimum": 0,
-            "maximum": 500
+            "maximum": 500,
+            "description": "Optional cumulative route distance in km where the climb begins (used for inter-climb W' recovery modeling)."
           },
           "endKm": {
             "type": "number",
             "minimum": 0,
-            "maximum": 500
+            "maximum": 500,
+            "description": "Optional cumulative route distance in km where the climb finishes."
           }
         }
       }
@@ -94,6 +99,7 @@
         "ftpWatts",
         "weightKg"
       ],
+      "description": "Rider physiological baseline ({ ftpWatts, weightKg, optional cpWatts and wPrimeJ }); cpWatts defaults to round(ftpWatts / 0.95) and wPrimeJ defaults to the rider's W/kg tier when omitted.",
       "properties": {
         "ftpWatts": {
           "type": "number",
@@ -145,6 +151,7 @@
     "environment": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Optional ambient weather and altitude conditions ({ tempC, altitudeM, humidityPct, barometricPressureHpa, windMs, windYawDeg, acclimatized }) governing QFE humid-air density, aerodynamic drag, and hypoxic/thermal CP scaling.",
       "properties": {
         "tempC": {
           "type": "number",
@@ -196,6 +203,7 @@
     "equipment": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Optional bike, tire, mass, and drivetrain configuration ({ bikeProfile, cdaM2, roadSurface, crr, bikeMassKg, gearMassKg, waterMassKg, drivetrainEff }); explicit cdaM2, crr, or bikeMassKg take precedence over presets.",
       "properties": {
         "bikeProfile": {
           "type": "string",

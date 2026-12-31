@@ -18,6 +18,7 @@
     "routeSummary": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Full-route distance, smoothed elevation gain/loss, point counts, detected climb count, and estimated total duration, speed, power, and mechanical work.",
       "required": [
         "distanceKm",
         "elevationGainM",
@@ -752,7 +753,8 @@
             }
           }
         }
-      }
+      },
+      "description": "Ordered detected climbs with all four effort tiers (efforts), W'-balance trajectories (raceReserve), terrain-coupled 3-sector pacingSplits, and tierGuidance."
     },
     "routeQualityWarnings": {
       "type": "array",
@@ -764,6 +766,7 @@
     "fuelingEstimate": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Route-coupled carbohydrate, hyponatremia-safe hydration, sodium, and GI distress estimate derived from the full-route duration and intensity.",
       "required": [
         "durationMinutes",
         "scenario",
@@ -837,6 +840,7 @@
             "level",
             "drivers"
           ],
+          "description": "Composite gastrointestinal distress risk index (0-100), risk level (low, moderate, high), and key physiological drivers.",
           "properties": {
             "score": {
               "type": "number",
@@ -865,13 +869,15 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Explicit route parsing, descent physics, atmospheric, and physiological assumptions applied in this analysis."
     },
     "defaultsApplied": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Default parameter values substituted for omitted optional inputs."
     },
     "sensitivityHints": {
       "type": "array",
@@ -910,7 +916,8 @@
             "type": "string"
           }
         }
-      }
+      },
+      "description": "Quantitative what-if time and power deltas for key defaulted parameters."
     },
     "safetyDisclaimer": {
       "type": "object",
@@ -919,6 +926,7 @@
         "en",
         "it"
       ],
+      "description": "Bilingual (English and Italian) educational sports-science and safety disclaimer.",
       "properties": {
         "en": {
           "type": "string",
@@ -931,12 +939,14 @@
       }
     },
     "privacyNote": {
-      "type": "string"
+      "type": "string",
+      "description": "Zero-storage privacy disclosure confirming transient in-memory processing of submitted route geometry."
     },
     "sourceUrl": {
       "type": "string",
       "format": "uri",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Canonical Vivaldi Cycling web reference URL for the GPX route analyzer."
     }
   }
 }

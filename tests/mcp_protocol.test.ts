@@ -58,7 +58,7 @@ test("MCP 2026-07-28 server/discover, deterministic tools/list, dual tools/call,
   assert.equal(discover.result.resultType, "complete");
   assert.equal(discover.result.cacheScope, "public");
   assert.equal(typeof discover.result.ttlMs, "number");
-  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.3");
+  assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, "1.1.4");
   assert.equal(discover.result._meta["io.modelcontextprotocol/serverInfo"].version, SERVER_VERSION);
   assert.deepEqual(discover.result.supportedVersions, [MCP_PROTOCOL_MODERN, MCP_PROTOCOL_LEGACY]);
 
@@ -308,7 +308,7 @@ test("MCP 2025-11-25 legacy era omits resultType, ttlMs, and cacheScope", async 
     result: { protocolVersion: string; serverInfo: { version: string } };
   };
   assert.equal(init.result.protocolVersion, MCP_PROTOCOL_LEGACY);
-  assert.equal(init.result.serverInfo.version, "1.1.3");
+  assert.equal(init.result.serverInfo.version, "1.1.4");
   assert.equal("resultType" in init.result, false);
 
   const notifRes = await handleRequest(
@@ -1669,5 +1669,168 @@ test("Sprint 4: Aero V favicon routes (/favicon.ico, /favicon.svg, /apple-touch-
   ]) {
     assert.ok(llmsFull.includes(token), `/llms-full.txt missing '${token}'`);
   }
+});
+
+test("Wave 1: pre-Nov-2025 legacy MCP handshake compatibility (2025-06-18, 2025-03-26, 2024-11-05) and directory indexer classification", async () => {
+  const legacyCompatVersions = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
+  const limiter = new EphemeralRateLimiter({ generalLimitPerMin: 200, gpxLimitPerMin: 50, globalBurstPerSec: 200 });
+
+  // 1. initialize echoes each compatible legacy protocolVersion; modern/unknown negotiates 2025-11-25
+  for (const ver of legacyCompatVersions) {
+    const res = await handleRequest(
+      makePost({
+        jsonrpc: "2.0",
+        id: 501,
+        method: "initialize",
+        params: { protocolVersion: ver, capabilities: {} },
+      }),
+      undefined,
+      undefined,
+      limiter,
+    );
+    assert.equal(res.status, 200, `initialize(${ver}) must return 200`);
+    const json = (await res.json()) as { result: Record<string, unknown> };
+    assert.equal(json.result.protocolVersion, ver, `initialize must echo legacy compat version ${ver}`);
+    assert.equal("resultType" in json.result, false);
+    assert.equal("ttlMs" in json.result, false);
+    assert.equal("cacheScope" in json.result, false);
+  }
+
+  for (const nonLegacyVer of [MCP_PROTOCOL_MODERN, "2099-01-01"]) {
+    const res = await handleRequest(
+      makePost({
+        jsonrpc: "2.0",
+        id: 502,
+        method: "initialize",
+        params: { protocolVersion: nonLegacyVer, capabilities: {} },
+      }),
+      undefined,
+      undefined,
+      limiter,
+    );
+    assert.equal(res.status, 200, `initialize(${nonLegacyVer}) without modern header must return 200`);
+    const json = (await res.json()) as { result: { protocolVersion: string } };
+    assert.equal(
+      json.result.protocolVersion,
+      MCP_PROTOCOL_LEGACY,
+      `initialize(${nonLegacyVer}) without legacy compat header must negotiate ${MCP_PROTOCOL_LEGACY}`,
+    );
+  }
+
+  // 2. Subsequent requests with MCP-Protocol-Version in [2025-06-18, 2025-03-26, 2024-11-05] succeed and record WAE mcpEra = 2025-11-25
+  for (const ver of legacyCompatVersions) {
+    const events: AnalyticsEngineDataPoint[] = [];
+    const mockMetrics: AnalyticsEngineDatasetLike = {
+      writeDataPoint(point) {
+        events.push(point);
+      },
+    };
+    const headers = { "MCP-Protocol-Version": ver };
+
+    const notifRes = await handleRequest(
+      makePost({ jsonrpc: "2.0", method: "notifications/initialized" }, headers),
+      { MCP_METRICS: mockMetrics },
+      undefined,
+      limiter,
+    );
+    assert.equal(notifRes.status, 202, `notifications/initialized(${ver}) expected 202`);
+
+    const pingRes = await handleRequest(
+      makePost({ jsonrpc: "2.0", id: 510, method: "ping" }, headers),
+      { MCP_METRICS: mockMetrics },
+      undefined,
+      limiter,
+    );
+    assert.equal(pingRes.status, 200, `ping(${ver}) expected 200`);
+
+    const listRes = await handleRequest(
+      makePost({ jsonrpc: "2.0", id: 511, method: "tools/list" }, headers),
+      { MCP_METRICS: mockMetrics },
+      undefined,
+      limiter,
+    );
+    assert.equal(listRes.status, 200, `tools/list(${ver}) expected 200`);
+    const listJson = (await listRes.json()) as { result: Record<string, unknown> };
+    assert.equal("resultType" in listJson.result, false, `tools/list(${ver}) must omit resultType`);
+    assert.equal("ttlMs" in listJson.result, false, `tools/list(${ver}) must omit ttlMs`);
+    assert.equal("cacheScope" in listJson.result, false, `tools/list(${ver}) must omit cacheScope`);
+
+    const callRes = await handleRequest(
+      makePost(
+        {
+          jsonrpc: "2.0",
+          id: 512,
+          method: "tools/call",
+          params: { name: "calculate_fueling_plan", arguments: { durationMinutes: 120, weightKg: 70 } },
+        },
+        headers,
+      ),
+      { MCP_METRICS: mockMetrics },
+      undefined,
+      limiter,
+    );
+    assert.equal(callRes.status, 200, `tools/call(${ver}) expected 200`);
+    const callJson = (await callRes.json()) as { result: Record<string, unknown> };
+    assert.equal(callJson.result.isError, false);
+    assert.equal("resultType" in callJson.result, false, `tools/call(${ver}) must omit resultType`);
+
+    assert.equal(events.length, 4, `Expected 4 WAE events for legacy version ${ver}`);
+    for (const ev of events) {
+      assert.equal(ev.blobs?.[1], MCP_PROTOCOL_LEGACY, `WAE mcpEra must map ${ver} -> ${MCP_PROTOCOL_LEGACY}`);
+    }
+  }
+
+  // 3. Strict protocol guards remain enforced on legacy compat versions & unknown versions
+  const discoverLegacy = await handleRequest(
+    makePost({ jsonrpc: "2.0", id: 520, method: "server/discover" }, { "MCP-Protocol-Version": "2025-06-18" }),
+    undefined,
+    undefined,
+    limiter,
+  );
+  assert.equal(discoverLegacy.status, 400);
+  assert.equal(((await discoverLegacy.json()) as { error: { code: number } }).error.code, -32022);
+
+  const mixedMethod = await handleRequest(
+    makePost(
+      { jsonrpc: "2.0", id: 521, method: "tools/list" },
+      { "MCP-Protocol-Version": "2025-06-18", "Mcp-Method": "tools/list" },
+    ),
+    undefined,
+    undefined,
+    limiter,
+  );
+  assert.equal(mixedMethod.status, 400);
+  assert.equal(((await mixedMethod.json()) as { error: { code: number } }).error.code, -32020);
+
+  const mixedName = await handleRequest(
+    makePost(
+      {
+        jsonrpc: "2.0",
+        id: 522,
+        method: "tools/call",
+        params: { name: "calculate_fueling_plan", arguments: { durationMinutes: 120, weightKg: 70 } },
+      },
+      { "MCP-Protocol-Version": "2025-06-18", "Mcp-Name": "calculate_fueling_plan" },
+    ),
+    undefined,
+    undefined,
+    limiter,
+  );
+  assert.equal(mixedName.status, 400);
+  assert.equal(((await mixedName.json()) as { error: { code: number } }).error.code, -32020);
+
+  const unknownFuture = await handleRequest(
+    makePost({ jsonrpc: "2.0", id: 523, method: "tools/list" }, { "MCP-Protocol-Version": "2099-01-01" }),
+    undefined,
+    undefined,
+    limiter,
+  );
+  assert.equal(unknownFuture.status, 400);
+  assert.equal(((await unknownFuture.json()) as { error: { code: number } }).error.code, -32022);
+
+  // 4. Directory indexers classify cleanly under bot_crawler
+  assert.equal(classifyClientFamily("mcptry.com indexer"), "bot_crawler");
+  assert.equal(classifyClientFamily("PulseMCP/1.0"), "bot_crawler");
+  assert.equal(classifyClientFamily("Smithery/1.0"), "bot_crawler");
 });
 

@@ -8,7 +8,7 @@ description: >-
 license: Apache-2.0
 metadata:
   author: Vivaldi Cycling
-  version: "1.1.3"
+  version: "1.1.4"
 ---
 
 # Cycling Training Plan Workflow

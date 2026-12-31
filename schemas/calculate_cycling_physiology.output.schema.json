@@ -21,7 +21,8 @@
         "substrate_fatmax",
         "load_tss",
         "altitude_adjustment"
-      ]
+      ],
+      "description": "Executed physiology calculator mode."
     },
     "result": {
       "type": "object",
@@ -31,19 +32,22 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Explicit physiological and mechanical modeling assumptions applied in this mode."
     },
     "defaultsApplied": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Default parameter values substituted for omitted optional inputs."
     },
     "caveats": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Domain-specific validity warnings, model boundary notes, and interpretation caveats."
     },
     "safetyDisclaimer": {
       "type": "object",
@@ -52,6 +56,7 @@
         "en",
         "it"
       ],
+      "description": "Bilingual (English and Italian) educational sports-science and safety disclaimer.",
       "properties": {
         "en": {
           "type": "string",
@@ -66,7 +71,8 @@
     "sourceUrl": {
       "type": "string",
       "format": "uri",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Canonical Vivaldi Cycling web reference URL for cycling physiology calculators."
     }
   }
 }

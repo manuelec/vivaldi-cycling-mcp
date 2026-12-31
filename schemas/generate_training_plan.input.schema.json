@@ -15,6 +15,7 @@
         "ftpWatts",
         "weightKg"
       ],
+      "description": "Rider baseline and current load state ({ ftpWatts, weightKg, optional cpWatts, currentCtl, currentAtl, riderProfile, readinessState }); TSB (currentCtl - currentAtl) < -25 or non-normal readinessState triggers automatic deload or transition adaptation.",
       "properties": {
         "ftpWatts": {
           "type": "number",
@@ -80,6 +81,7 @@
         "numWeeks",
         "mode"
       ],
+      "description": "Mesocycle target ({ mesocycleType, numWeeks 1..12, mode 'hours' | 'tss', XOR weeklyHours or weeklyTss, optional targetRaceDayIndex 0=Mon..6=Sun }); supply weeklyHours only when mode='hours' and weeklyTss only when mode='tss'.",
       "properties": {
         "mesocycleType": {
           "type": "string",
@@ -138,6 +140,7 @@
       "required": [
         "availableDays"
       ],
+      "description": "Weekly availability and session-cap constraints ({ availableDays[7] Mon..Sun with >=2 true, optional trainingDaysPerWeek <= available true count, preferredLongDay, maxSessionMinutesByDay[7] }); weekday caps strictly bound generated workout durations.",
       "properties": {
         "availableDays": {
           "type": "array",

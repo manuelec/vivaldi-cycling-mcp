@@ -7,3 +7,5 @@ dist/
 .dev.vars.*
 *.log
 .DS_Store
+.mcp_publisher_token
+.mcp_publisher_cbtoken

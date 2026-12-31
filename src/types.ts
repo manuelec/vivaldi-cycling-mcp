@@ -11,13 +11,19 @@
 
 export const SERVER_NAME = "vivaldi-cycling-mcp";
 export const SERVER_DISPLAY_NAME = "Vivaldi Cycling MCP";
-export const SERVER_VERSION = "1.1.3";
+export const SERVER_VERSION = "1.1.4";
 
 export const MCP_PROTOCOL_MODERN = "2026-07-28";
 export const MCP_PROTOCOL_LEGACY = "2025-11-25";
 export const SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = [
   MCP_PROTOCOL_MODERN,
   MCP_PROTOCOL_LEGACY,
+];
+export const LEGACY_COMPAT_PROTOCOL_VERSIONS: readonly string[] = [
+  MCP_PROTOCOL_LEGACY,
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
 ];
 
 export const CACHE_TTL_DISCOVER_MS = 3_600_000; // 1 hour

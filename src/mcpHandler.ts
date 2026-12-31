@@ -18,6 +18,7 @@
 import {
   CACHE_TTL_DISCOVER_MS,
   CACHE_TTL_TOOLS_LIST_MS,
+  LEGACY_COMPAT_PROTOCOL_VERSIONS,
   MCP_PROTOCOL_LEGACY,
   MCP_PROTOCOL_MODERN,
   SERVER_VERSION,
@@ -203,6 +204,14 @@ export function buildMissingCapabilityError(
   );
 }
 
+function isLegacyCompatVersion(v: string): boolean {
+  return LEGACY_COMPAT_PROTOCOL_VERSIONS.includes(v);
+}
+
+function isAcceptedProtocolVersion(v: string): boolean {
+  return v === MCP_PROTOCOL_MODERN || isLegacyCompatVersion(v);
+}
+
 function isLegacyHandshakeMethod(method: string): boolean {
   return (
     method === "initialize" ||
@@ -248,7 +257,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
   const decodedHeaderName = decodeMcpNameHeader(headerName);
 
   // Reject clearly unsupported protocol version headers with -32022
-  if (headerVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(headerVersion)) {
+  if (headerVersion && !isAcceptedProtocolVersion(headerVersion)) {
     return {
       status: 400,
       body: rpcError(
@@ -328,26 +337,27 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
     };
   }
 
-  // Reject server/discover on legacy 2025-11-25 protocol version
-  if (
-    method === "server/discover" &&
-    (headerVersion === MCP_PROTOCOL_LEGACY || metaVersion === MCP_PROTOCOL_LEGACY)
-  ) {
+  const headerIsLegacyCompat = headerVersion !== null && isLegacyCompatVersion(headerVersion);
+  const metaIsLegacyCompat = metaVersion !== null && isLegacyCompatVersion(metaVersion);
+
+  // Reject server/discover on legacy protocol versions (2025-11-25 and pre-Nov-2025 compat versions)
+  if (method === "server/discover" && (headerIsLegacyCompat || metaIsLegacyCompat)) {
+    const legacyVer = headerIsLegacyCompat ? headerVersion! : metaVersion!;
     return {
       status: 400,
       body: rpcError(
         id,
         -32022,
-        `Method 'server/discover' is not supported under protocol version '${MCP_PROTOCOL_LEGACY}'. Use 'initialize' or '${MCP_PROTOCOL_MODERN}'.`,
+        `Method 'server/discover' is not supported under protocol version '${clipDiagnosticSample(legacyVer)}'. Use 'initialize' or '${MCP_PROTOCOL_MODERN}'.`,
         { supported: [...SUPPORTED_PROTOCOL_VERSIONS] },
       ),
       meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32022, errorCategory: "unsupported_protocol" }),
     };
   }
 
-  // Reject mixed-era headers/meta when caller explicitly selects legacy 2025-11-25
-  if (headerVersion === MCP_PROTOCOL_LEGACY) {
-    if (metaVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(metaVersion)) {
+  // Reject mixed-era headers/meta when caller explicitly selects a legacy compat protocol version
+  if (headerIsLegacyCompat) {
+    if (metaVersion && !isAcceptedProtocolVersion(metaVersion)) {
       return {
         status: 400,
         body: rpcError(
@@ -376,7 +386,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         body: rpcError(
           id,
           -32020,
-          `HeaderMismatch: 'Mcp-Method' and 'Mcp-Name' headers cannot be combined with legacy protocol version '${MCP_PROTOCOL_LEGACY}'.`,
+          `HeaderMismatch: 'Mcp-Method' and 'Mcp-Name' headers cannot be combined with legacy protocol version '${headerVersion}'.`,
         ),
         meta: makeMeta({ era: "2025-11-25", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
@@ -386,7 +396,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
   // Determine protocol era
   const isModernRequest =
     headerVersion === MCP_PROTOCOL_MODERN ||
-    (headerVersion !== MCP_PROTOCOL_LEGACY &&
+    (!headerIsLegacyCompat &&
       (metaVersion === MCP_PROTOCOL_MODERN ||
         method === "server/discover" ||
         Boolean(headerMethod)));
@@ -404,7 +414,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
         meta: makeMeta({ era: "2026-07-28", method, isError: true, rpcErrorCode: -32020, errorCategory: "header_mismatch" }),
       };
     }
-    if (metaVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(metaVersion)) {
+    if (metaVersion && !isAcceptedProtocolVersion(metaVersion)) {
       return {
         status: 400,
         body: rpcError(
@@ -469,7 +479,7 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
     }
 
     // 2. Check _meta version compatibility (-32022)
-    if (metaVersion && !SUPPORTED_PROTOCOL_VERSIONS.includes(metaVersion)) {
+    if (metaVersion && !isAcceptedProtocolVersion(metaVersion)) {
       return {
         status: 400,
         body: rpcError(
@@ -767,11 +777,19 @@ export function handleMcpJsonRpc(input: McpHandleInput): McpHandleOutput {
   }
 
   if (method === "initialize") {
-    // Dual-era MCP 2026-07-28 rule: legacy handshake MUST negotiate 2025-11-25, never 2026-07-28.
+    // Dual-era MCP 2026-07-28 rule: legacy handshake MUST negotiate a legacy compat version (default 2025-11-25), never 2026-07-28.
+    const requestedVersion =
+      typeof params.protocolVersion === "string" ? params.protocolVersion.trim() : null;
+    const negotiatedVersion =
+      requestedVersion && isLegacyCompatVersion(requestedVersion)
+        ? requestedVersion
+        : headerIsLegacyCompat
+          ? headerVersion!
+          : MCP_PROTOCOL_LEGACY;
     return {
       status: 200,
       body: rpcResult(id, {
-        protocolVersion: MCP_PROTOCOL_LEGACY,
+        protocolVersion: negotiatedVersion,
         capabilities: {
           tools: { listChanged: false },
         },

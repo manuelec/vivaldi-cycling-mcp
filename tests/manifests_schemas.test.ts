@@ -606,3 +606,270 @@ test("live runtime outputs of all 5 tools (including caffeine avoid/high, all 6 
   assert.equal("structuredContent" in gpxErrRes, false);
   assert.equal(gpxErrRes.structuredContent, undefined);
 });
+
+test("TDQS v1.3 structural lint gate: 100% inputSchema & outputSchema description coverage, non-zero invocationCost, meaningful titles, complete annotations, and sibling disambiguation", () => {
+  function isNullableUnion(branches: unknown[]): boolean {
+    return branches.some(
+      (b) => b !== null && typeof b === "object" && (b as Record<string, unknown>).type === "null",
+    );
+  }
+
+  function computeInvocationCost(schema: Record<string, unknown>): {
+    requiredFieldCount: number;
+    schemaDepth: number;
+    unionChoiceCount: number;
+    invocationCost: number;
+  } {
+    let requiredFieldCount = 0;
+    let unionChoiceCount = 0;
+
+    function depthOf(node: unknown, depth: number): number {
+      if (!node || typeof node !== "object") return depth;
+      const rec = node as Record<string, unknown>;
+      let maxDepth = depth;
+      if (rec.properties && typeof rec.properties === "object") {
+        for (const prop of Object.values(rec.properties as Record<string, unknown>)) {
+          const sub = depthOf(prop, depth + 1);
+          if (sub > maxDepth) maxDepth = sub;
+        }
+      }
+      if (rec.items && typeof rec.items === "object" && !Array.isArray(rec.items)) {
+        const sub = depthOf(rec.items, depth);
+        if (sub > maxDepth) maxDepth = sub;
+      }
+      return maxDepth;
+    }
+
+    function countRequired(node: unknown): void {
+      if (!node || typeof node !== "object") return;
+      const rec = node as Record<string, unknown>;
+      const req = Array.isArray(rec.required) ? (rec.required as string[]) : [];
+      requiredFieldCount += req.length;
+      const props = (rec.properties && typeof rec.properties === "object"
+        ? rec.properties
+        : {}) as Record<string, unknown>;
+      for (const k of req) {
+        if (Object.hasOwn(props, k)) countRequired(props[k]);
+      }
+    }
+
+    function countUnions(node: unknown): void {
+      if (!node || typeof node !== "object") return;
+      const rec = node as Record<string, unknown>;
+      for (const key of ["oneOf", "anyOf"] as const) {
+        if (Array.isArray(rec[key]) && !isNullableUnion(rec[key] as unknown[])) {
+          unionChoiceCount += (rec[key] as unknown[]).length;
+        }
+      }
+      if (rec.properties && typeof rec.properties === "object") {
+        for (const prop of Object.values(rec.properties as Record<string, unknown>)) {
+          countUnions(prop);
+        }
+      }
+      if (rec.items && typeof rec.items === "object" && !Array.isArray(rec.items)) {
+        countUnions(rec.items);
+      }
+    }
+
+    countRequired(schema);
+    countUnions(schema);
+    const hasProps =
+      schema.properties !== undefined &&
+      typeof schema.properties === "object" &&
+      Object.keys(schema.properties as Record<string, unknown>).length > 0;
+    const schemaDepth = hasProps ? depthOf(schema, 0) : 0;
+    const invocationCost = requiredFieldCount + 2 * Math.max(0, schemaDepth - 1) + 2 * unionChoiceCount;
+    return { requiredFieldCount, schemaDepth, unionChoiceCount, invocationCost };
+  }
+
+  function findShadowCandidates(
+    targetName: string,
+    costs: Map<string, number>,
+  ): string[] {
+    const cost = costs.get(targetName)!;
+    const shadows: string[] = [];
+    for (const [siblingName, siblingCost] of costs.entries()) {
+      if (siblingName === targetName) continue;
+      if (cost >= 2 * siblingCost && cost - siblingCost >= 4) {
+        shadows.push(siblingName);
+      }
+    }
+    return shadows;
+  }
+
+  const allToolNames = TOOL_DEFINITIONS.map((t) => t.name);
+  const costs = new Map<string, number>();
+
+  for (const tool of TOOL_DEFINITIONS) {
+    // 1. Top-level inputSchema.properties > 0 and 100% described
+    const inProps = (tool.inputSchema.properties ?? {}) as Record<string, Record<string, unknown>>;
+    const inKeys = Object.keys(inProps);
+    assert.ok(inKeys.length > 0, `${tool.name} inputSchema must expose top-level properties (paramCount > 0)`);
+    if (tool.name === "calculate_cycling_physiology") {
+      assert.equal(inKeys.length, 45, "calculate_cycling_physiology must expose all 45 top-level input properties");
+    }
+    for (const k of inKeys) {
+      const d = inProps[k]?.description;
+      assert.ok(
+        typeof d === "string" && d.trim().length > 0,
+        `${tool.name}.inputSchema.properties.${k} missing non-empty description`,
+      );
+    }
+
+    // 2. Top-level outputSchema.properties > 0 and 100% described
+    const outProps = (tool.outputSchema.properties ?? {}) as Record<string, Record<string, unknown>>;
+    const outKeys = Object.keys(outProps);
+    assert.ok(outKeys.length > 0, `${tool.name} outputSchema must expose top-level properties`);
+    for (const k of outKeys) {
+      const d = outProps[k]?.description;
+      assert.ok(
+        typeof d === "string" && d.trim().length > 0,
+        `${tool.name}.outputSchema.properties.${k} missing non-empty description`,
+      );
+    }
+
+    // 3. Meaningful non-tautological title & description
+    assert.ok(typeof tool.title === "string" && tool.title.trim().length > 0, `${tool.name} missing title`);
+    assert.notEqual(tool.title, tool.name, `${tool.name} title must not equal tool.name`);
+    assert.ok(
+      tool.title.length > tool.name.length,
+      `${tool.name} title (${tool.title.length}) must be longer than name (${tool.name.length})`,
+    );
+    const normDesc = tool.description.trim().toLowerCase();
+    assert.notEqual(normDesc, tool.name.toLowerCase(), `${tool.name} description must not equal name`);
+    assert.notEqual(normDesc, tool.title.trim().toLowerCase(), `${tool.name} description must not equal title`);
+
+    // 4. All 4 explicit boolean annotations
+    assert.equal(tool.annotations.readOnlyHint, true, `${tool.name} readOnlyHint must be true`);
+    assert.equal(tool.annotations.destructiveHint, false, `${tool.name} destructiveHint must be false`);
+    assert.equal(tool.annotations.idempotentHint, true, `${tool.name} idempotentHint must be true`);
+    assert.equal(tool.annotations.openWorldHint, false, `${tool.name} openWorldHint must be false`);
+
+    // 5. Concise scannable 4-block description with sibling disambiguation
+    assert.ok(
+      tool.description.length >= 200 && tool.description.length <= 2400,
+      `${tool.name} description length (${tool.description.length}) must be in [200, 2400]`,
+    );
+    assert.ok(
+      tool.description.includes("Use when / not when:"),
+      `${tool.name} description must include 'Use when / not when:' section`,
+    );
+    assert.match(tool.description, /\bUse (?:when|for)\b/, `${tool.name} description missing 'Use when'/'Use for'`);
+    assert.match(tool.description, /\bDo not use\b/, `${tool.name} description missing 'Do not use'`);
+    const siblingsNamed = allToolNames.filter((sib) => sib !== tool.name && tool.description.includes(sib));
+    assert.ok(
+      siblingsNamed.length >= 1,
+      `${tool.name} description must disambiguate against at least one sibling tool`,
+    );
+
+    // 6. TDQS v1.3 invocationCost > 0
+    const costInfo = computeInvocationCost(tool.inputSchema);
+    assert.ok(
+      costInfo.invocationCost > 0,
+      `${tool.name} must have invocationCost > 0 (got ${JSON.stringify(costInfo)})`,
+    );
+    costs.set(tool.name, costInfo.invocationCost);
+  }
+
+  // Assert zero shadow candidates on pacing, GPX, and fueling tools
+  for (const name of ["optimize_climb_pacing", "analyze_route_gpx", "calculate_fueling_plan"] as const) {
+    assert.deepEqual(
+      findShadowCandidates(name, costs),
+      [],
+      `${name} (cost=${costs.get(name)}) must produce 0 TDQS shadow candidates`,
+    );
+  }
+});
+
+test("calculate_cycling_physiology.input.schema.json validates root properties and 6 oneOf branches conjunctively", () => {
+  const schema = readJson("schemas/calculate_cycling_physiology.input.schema.json");
+  const rootOnlySchema: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === "oneOf") continue;
+    rootOnlySchema[k] = v;
+  }
+  const branches = schema.oneOf as Array<Record<string, unknown>>;
+  assert.equal(Array.isArray(branches) && branches.length, 6, "Expected exactly 6 oneOf branches");
+
+  function validateConjunctive(payload: Record<string, unknown>): {
+    rootErrors: string[];
+    matchedBranches: number;
+    ok: boolean;
+  } {
+    const rootErrors = validateSchema(payload, rootOnlySchema);
+    const matchedBranches = branches.filter((b) => validateSchema(payload, b).length === 0).length;
+    return {
+      rootErrors,
+      matchedBranches,
+      ok: rootErrors.length === 0 && matchedBranches === 1,
+    };
+  }
+
+  // Valid payloads across all 6 modes (including altitude_adjustment 1..1000 W and climb_vam 20..2500 W bounds)
+  const validPayloads: Array<{ label: string; payload: Record<string, unknown> }> = [
+    { label: "zones", payload: { mode: "zones", ftpWatts: 260, age: 38, hrRest: 50, lthr: 168 } },
+    {
+      label: "climb_vam (1200 W within 20..2500 W)",
+      payload: { mode: "climb_vam", lengthKm: 10, gainM: 800, powerWatts: 1200, weightKg: 70 },
+    },
+    {
+      label: "cp_wprime",
+      payload: {
+        mode: "cp_wprime",
+        model: "2p",
+        efforts: [
+          { durationSec: 180, watts: 390 },
+          { durationSec: 1200, watts: 295 },
+        ],
+        effortSource: "single_ride_or_race",
+        knownFtpWatts: 300,
+        knownCpWatts: 315,
+      },
+    },
+    {
+      label: "substrate_fatmax",
+      payload: { mode: "substrate_fatmax", weightKg: 70, ftpWatts: 260, profile: "trained", sex: "male", fedState: "fasted" },
+    },
+    {
+      label: "load_tss",
+      payload: { mode: "load_tss", movingTimeSec: 3600, ftpWatts: 260, avgWatts: 220, normalizedPowerWatts: 245 },
+    },
+    {
+      label: "altitude_adjustment (10 W within 1..1000 W)",
+      payload: { mode: "altitude_adjustment", powerWatts: 10, altitudeM: 2200 },
+    },
+  ];
+
+  for (const tc of validPayloads) {
+    const res = validateConjunctive(tc.payload);
+    assert.equal(
+      res.ok,
+      true,
+      `Expected valid '${tc.label}' to pass root + 1 oneOf branch, got rootErrors=${JSON.stringify(res.rootErrors)}, matchedBranches=${res.matchedBranches}`,
+    );
+  }
+
+  // Invalid payloads that MUST fail conjunctive validation
+  const missingMode = validateConjunctive({ ftpWatts: 260 });
+  assert.equal(missingMode.ok, false, "Missing mode must fail");
+  assert.ok(missingMode.rootErrors.length > 0, "Missing mode must fail root required:['mode']");
+
+  const unknownKey = validateConjunctive({ mode: "zones", ftpWatts: 260, extra: 1 });
+  assert.equal(unknownKey.ok, false, "Unknown key must fail zones branch additionalProperties:false");
+  assert.equal(unknownKey.matchedBranches, 0);
+
+  const crossModeKey = validateConjunctive({ mode: "zones", ftpWatts: 260, altitudeM: 2000 });
+  assert.equal(crossModeKey.rootErrors.length, 0, "Cross-mode key exists at root envelope");
+  assert.equal(crossModeKey.matchedBranches, 0, "Cross-mode key must be rejected by zones branch");
+  assert.equal(crossModeKey.ok, false);
+
+  const altOver1000 = validateConjunctive({ mode: "altitude_adjustment", powerWatts: 1200, altitudeM: 2200 });
+  assert.equal(altOver1000.rootErrors.length, 0, "1200 W passes root envelope 1..2500");
+  assert.equal(altOver1000.matchedBranches, 0, "1200 W must be rejected by altitude_adjustment oneOf maximum:1000");
+  assert.equal(altOver1000.ok, false);
+
+  const vamUnder20 = validateConjunctive({ mode: "climb_vam", lengthKm: 10, gainM: 800, powerWatts: 10, weightKg: 70 });
+  assert.equal(vamUnder20.rootErrors.length, 0, "10 W passes root envelope 1..2500");
+  assert.equal(vamUnder20.matchedBranches, 0, "10 W must be rejected by climb_vam oneOf minimum:20");
+  assert.equal(vamUnder20.ok, false);
+});
