@@ -15,6 +15,9 @@ Notable changes to this project are documented here. Format follows [Keep a Chan
 ### Changed
 - Bumped package, Worker, Registry `server.json`, `CITATION.cff`, `NOTICE`, 4 `SKILL.md`s, and all multi-platform plugin manifests to `1.1.4`.
 
+### Security
+- Pinned transitive devDependency `ws` to `^8.23.4` in `package.json` (`0` `npm audit --audit-level=high` advisories across `wrangler`/`miniflare`).
+
 ## [1.1.3] - 2026-12-30
 
 ### Added
