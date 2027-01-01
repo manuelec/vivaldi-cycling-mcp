@@ -49,12 +49,13 @@ function transformBundlePluginJson(raw) {
 
 function transformBundleReadme(raw) {
   const repoBase = "https://github.com/manuelec/vivaldi-cycling-mcp/blob/main/";
+  // Strip external badge images (line 3) so no image filenames/URLs appear in bundle text
+  let md = raw.replace(/^\[!\[Add to Claude\][^\n]*\n\n?/m, "");
   // Keep the human overview, capabilities, safety, privacy, and author sections;
   // replace CLI install commands and local `git clone` / `npm ci` shell blocks
   // with clean directory-safe links to the GitHub repository (avoids RUNTIME_FETCH_EXEC).
   const cutMarker = "## Connect Your AI Client";
   const authorMarker = "## About the Author";
-  let md = raw;
   const cutIdx = md.indexOf(cutMarker);
   const authorIdx = md.indexOf(authorMarker);
   if (cutIdx !== -1 && authorIdx !== -1 && authorIdx > cutIdx) {
@@ -67,7 +68,6 @@ function transformBundleReadme(raw) {
       "- **Source Code & Self-Hosting Docs:** [github.com/manuelec/vivaldi-cycling-mcp](https://github.com/manuelec/vivaldi-cycling-mcp)",
       "",
     ].join("\n");
-    // Also trim everything from "## For Developers & Contributors" onward
     const devIdx = md.indexOf("## For Developers & Contributors");
     const tail = devIdx !== -1 ? md.slice(authorIdx, devIdx).trimEnd() + "\n" : md.slice(authorIdx);
     md = md.slice(0, cutIdx) + devSection + tail;
@@ -81,6 +81,18 @@ function transformBundleReadme(raw) {
     .replaceAll("](CODE_OF_CONDUCT.md)", `](${repoBase}CODE_OF_CONDUCT.md)`);
 }
 
+function transformBundleLegalText(raw) {
+  return raw
+    .replace(
+      "`/icons/*`, `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`",
+      "static icon and favicon routes",
+    )
+    .replace(
+      "`/icons/icon.svg`, `/icons/icon-{48,96,512}.png`, `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`",
+      "Static icon and favicon routes",
+    );
+}
+
 function renderTarget(src, dst) {
   const buf = fs.readFileSync(path.join(root, src));
   if (dst === ".claude-plugin/plugin.json") {
@@ -88,6 +100,9 @@ function renderTarget(src, dst) {
   }
   if (dst === "README.md") {
     return Buffer.from(transformBundleReadme(buf.toString("utf8")), "utf8");
+  }
+  if (dst === "PRIVACY.md" || dst === "SECURITY.md") {
+    return Buffer.from(transformBundleLegalText(buf.toString("utf8")), "utf8");
   }
   return buf;
 }

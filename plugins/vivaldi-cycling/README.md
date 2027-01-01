@@ -1,7 +1,5 @@
 # Vivaldi Cycling MCP
 
-[![Add to Claude](https://img.shields.io/badge/Add_to-Claude-D97757?logo=claude&logoColor=white)](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Vivaldi%20Cycling%20Coach&connectorUrl=https%3A%2F%2Fmcp.vivaldi-cycling.app%2Fphysics%2Fmcp) [![Vivaldi Cycling MCP – Tool Definition Quality & Endpoint Health on Glama](https://glama.ai/mcp/connectors/io.github.manuelec/vivaldi-cycling-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.manuelec/vivaldi-cycling-mcp) [![mcptry](https://mcptry.com/badge/io.github.manuelec/vivaldi-cycling-mcp)](https://mcptry.com/servers/io.github.manuelec/vivaldi-cycling-mcp)
-
 Turn Claude (`claude.ai`, Desktop, Cowork, Mobile, Code), ChatGPT (`Plugins`), Grok / Grok Build (formerly Cursor) / Grok Bot, VS Code & GitHub Copilot, Google Antigravity, or Gemini CLI into a grounded **cycling coach and route planner** — stop getting guessed watts, invented climb times, and generic fueling tables. Pace climbs and GPX routes (with optional client-side Open-Meteo wind & weather lookup), debrief your rides, dial in periodized carbs and hydration, compute `FTP`/`CP` & HR zones, and build weekly training plans that respect your real schedule.
 
 **Free & Open Source (Apache-2.0)** · **No login, no API key, no tracking** · **1-Click Web Guide:** [English (`vivaldi-cycling.app/en/mcp`)](https://vivaldi-cycling.app/en/mcp) · [Italiano (`vivaldi-cycling.app/mcp`)](https://vivaldi-cycling.app/mcp)
