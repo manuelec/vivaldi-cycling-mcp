@@ -32,6 +32,7 @@ Inputs accepted by these tools (FTP, Critical Power, W′, body mass, heart-rate
 
 - **Hosting sub-processor:** Hosted endpoints run on **Cloudflare Workers** under [Cloudflare's Customer DPA](https://www.cloudflare.com/cloudflare-customer-dpa/).
 - **AI host / model provider:** When you invoke Vivaldi Cycling MCP from an AI client (such as Anthropic Claude, OpenAI ChatGPT, Google Antigravity, Gemini CLI, or Grok), the parameters you submit and the deterministic results returned pass through that AI provider under your own account, agreement, and privacy policy with that provider. Vivaldi Cycling never retains tool inputs and never uses them to train AI or machine-learning models.
+- **Optional client-side web lookups (performed by your AI client, never by Vivaldi servers):** When you provide a ride location/GPX and date and your AI client has web access, the optional pacing skill may ask your AI client to request an hourly forecast from Open-Meteo (`api.open-meteo.com`, sending latitude, longitude, and dates). When you ask about a named climb or public record, your AI client may search public cycling reference websites such as `climbfinder.com`, `cyclingcols.com`, and `salite.ch`. Vivaldi Cycling servers never make outbound requests to those services.
 - No external activity-platform accounts, APIs, routes, or activity exports are queried, stored, or returned.
 - No data is sold, no ad trackers run, and client chat history, memory, or unrelated user files are never inspected.
 

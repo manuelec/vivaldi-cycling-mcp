@@ -10,6 +10,7 @@ Your numbers are processed in memory and discarded immediately after every reply
 
 ## Privacy & Terms
 
+- **What this plugin connects to:** Calculations are sent to `https://mcp.vivaldi-cycling.app/physics/mcp` with the rider, climb, or route parameters you provide; inputs are processed in memory and discarded immediately. If you provide a location or GPX plus a date and your AI client can make web requests, the pacing skill may ask your client to request an hourly weather forecast from `api.open-meteo.com` (sending latitude, longitude, and dates). If you name a climb or ask about a record, your AI client may search public cycling reference sites such as `climbfinder.com`, `cyclingcols.com`, and `salite.ch`. Those optional web lookups are made by your AI client, never by the Vivaldi server.
 - **Privacy Policy:** [https://vivaldi-cycling.app/en/privacy#mcp](https://vivaldi-cycling.app/en/privacy#mcp) ([Italiano](https://vivaldi-cycling.app/privacy#mcp)) · [PRIVACY.md](PRIVACY.md)
 - **Terms of Service:** [https://vivaldi-cycling.app/en/terms#mcp](https://vivaldi-cycling.app/en/terms#mcp) ([Italiano](https://vivaldi-cycling.app/terms#mcp))
 - **Security & Support:** [SECURITY.md](SECURITY.md) · `vivaldi.cycling@gmail.com` · [GitHub Issues](https://github.com/manuelec/vivaldi-cycling-mcp/issues)
