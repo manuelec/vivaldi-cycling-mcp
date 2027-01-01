@@ -10,8 +10,8 @@ Your numbers are processed in memory and discarded immediately after every reply
 
 ## Privacy & Terms
 
-- **Privacy Policy:** [PRIVACY.md](PRIVACY.md) (English) · [https://vivaldi-cycling.app/privacy#mcp](https://vivaldi-cycling.app/privacy#mcp)
-- **Terms of Service:** [https://vivaldi-cycling.app/terms#mcp](https://vivaldi-cycling.app/terms#mcp)
+- **Privacy Policy:** [https://vivaldi-cycling.app/en/privacy#mcp](https://vivaldi-cycling.app/en/privacy#mcp) ([Italiano](https://vivaldi-cycling.app/privacy#mcp)) · [PRIVACY.md](PRIVACY.md)
+- **Terms of Service:** [https://vivaldi-cycling.app/en/terms#mcp](https://vivaldi-cycling.app/en/terms#mcp) ([Italiano](https://vivaldi-cycling.app/terms#mcp))
 - **Security & Support:** [SECURITY.md](SECURITY.md) · `vivaldi.cycling@gmail.com` · [GitHub Issues](https://github.com/manuelec/vivaldi-cycling-mcp/issues)
 
 ## What You Can Ask Right Away

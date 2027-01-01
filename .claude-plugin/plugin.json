@@ -14,8 +14,8 @@
   "icon": "./assets/icon-512.png",
   "documentationUrl": "https://vivaldi-cycling.app/en/mcp",
   "supportUrl": "https://github.com/manuelec/vivaldi-cycling-mcp/issues",
-  "privacyPolicyUrl": "https://vivaldi-cycling.app/privacy#mcp",
-  "termsOfServiceUrl": "https://vivaldi-cycling.app/terms#mcp",
+  "privacyPolicyUrl": "https://vivaldi-cycling.app/en/privacy#mcp",
+  "termsOfServiceUrl": "https://vivaldi-cycling.app/en/terms#mcp",
   "keywords": [
     "cycling",
     "bike",

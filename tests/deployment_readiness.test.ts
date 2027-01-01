@@ -278,7 +278,7 @@ test("DR-3: Strict marketplace manifest lint (Registry, OpenAI, Antigravity, Cla
   const glama = readJson("glama.json") as { maintainers: string[] };
 
   assert.equal(claude.version, server.version);
-  assert.equal(claude.privacyPolicyUrl, "https://vivaldi-cycling.app/privacy#mcp");
+  assert.equal(claude.privacyPolicyUrl, "https://vivaldi-cycling.app/en/privacy#mcp");
   assert.equal(marketplace.plugins[0].version, server.version);
   assert.equal(cursor.version, server.version);
   assert.equal(rootPlugin.version, server.version);
