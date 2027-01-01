@@ -57,9 +57,10 @@
     "test:watch": "node --test --watch tests/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:portable": "node scripts/check-clean.mjs",
+    "check:plugin-bundle": "node scripts/sync-claude-plugin-bundle.mjs --check",
     "check:bundle": "npx wrangler deploy --dry-run --outdir .wrangler/dry-run",
     "build:skills-zip": "node scripts/build-claude-skills-zip.mjs",
-    "validate": "npm run typecheck && npm run check:portable && npm run validate:okf && npm test"
+    "validate": "npm run typecheck && npm run check:portable && npm run check:plugin-bundle && npm run validate:okf && npm test"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

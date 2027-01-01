@@ -10,7 +10,7 @@ Requires **Node.js 22.18.0 or newer** (native TypeScript type-stripping and `nod
 
 ```bash
 npm ci
-npm run validate      # typecheck + check:portable + validate:okf + tests
+npm run validate      # typecheck + check:portable + check:plugin-bundle + validate:okf + tests
 npm run check:bundle  # Wrangler dry-run bundle check (< 1 MB)
 ```
 
@@ -29,6 +29,7 @@ npm run test:watch
 5. **Agent Skills formatting:** Follow [agentskills.io/specification](https://agentskills.io/specification): lowercase hyphenated `name` (`<= 64` chars), concise imperative `description` starting with `"Use this skill when"` (`<= 250` chars enforced by `tests/okf_and_skills.test.ts` and `scripts/build-claude-skills-zip.mjs`), `license: Apache-2.0`, `metadata` (`author`, `version`), and `SKILL.md` under 500 lines.
 6. **Test behavior changes:** Cover edge cases, clamping boundaries, and schema validation errors with `node:test`.
 7. **OKF bundle integrity:** Run `npm run validate:okf` after editing `knowledge/`. Never add `human:` review entries without explicit human approval.
+8. **Claude plugin bundle sync:** `plugins/vivaldi-cycling/` is generated, so never edit it by hand. After changing `skills/`, `schemas/`, `LICENSE`, `.claude-plugin/plugin.json`, or `assets/icon-512.png`, run `node scripts/sync-claude-plugin-bundle.mjs` and commit the result (`npm run check:plugin-bundle` fails on drift). The bundle README lives in that script, and skill text is rendered in plain language by `scripts/lib/claude-bundle-text.mjs`; if a canonical phrase it rewrites changes, the script names the phrase to update.
 
 ## Documentation
 

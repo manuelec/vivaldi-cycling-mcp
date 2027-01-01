@@ -84,8 +84,9 @@ npm run validate
 npm run check:bundle
 ```
 
-`npm run validate` runs 4 sequential gates:
+`npm run validate` runs 5 sequential gates:
 1. `npm run typecheck` (`tsc -p tsconfig.json --noEmit`).
 2. `npm run check:portable` (`scripts/check-clean.mjs`).
-3. `npm run validate:okf` (`scripts/validate-okf.mjs`).
-4. `npm test` (`node --test tests/*.test.ts`): unit tests, synthetic route parity, a 500-case pacing grid check, multi-tool simulations, security/edge tests, and randomized property tests.
+3. `npm run check:plugin-bundle` (`scripts/sync-claude-plugin-bundle.mjs --check`): fails when generated `plugins/vivaldi-cycling/` drifts from its root sources.
+4. `npm run validate:okf` (`scripts/validate-okf.mjs`).
+5. `npm test` (`node --test tests/*.test.ts`): unit tests, synthetic route parity, a 500-case pacing grid check, multi-tool simulations, security/edge tests, and randomized property tests.
