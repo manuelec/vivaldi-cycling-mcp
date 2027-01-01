@@ -54,7 +54,7 @@ function countNumbers(text: string): Map<string, number> {
 }
 
 function identifiers(text: string): Set<string> {
-  return new Set(text.match(/\b(?:[a-z][a-z0-9]*(?:[A-Z][A-Za-z0-9]*)+|[a-z][a-z0-9]*(?:_[A-Za-z0-9]+)+)\b/g) ?? []);
+  return new Set(text.match(/\b(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[a-z][a-z0-9]*(?:_[A-Za-z0-9]+)+)\b/g) ?? []);
 }
 
 test("CB-1: bundled skills keep every coaching number and tool identifier from the canonical skills", () => {
