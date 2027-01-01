@@ -42,7 +42,7 @@ Generate deterministic, Coggan-normalized 1–12 week cycling training plans via
 
 - **Multi-month prep (`> 12` weeks):** `generate_training_plan` accepts `1–12` weeks per call. Never promise a single 20–25 week call — outline the macrocycle phases and chain sequential `<= 12`-week `generate_training_plan` blocks (passing the previous block's final `CTL`/`ATL` into the next block).
 - **Never alter returned workout numbers:** Copy `durationMin`, `intensityFactor`, `tss`, and `pctFtpLow-pctFtpHigh` / `wattsLow-wattsHigh` verbatim whenever you display a workout.
-- **Do not pass both `weeklyHours` and `weeklyTss`:** `mode: "hours"` rejects `weeklyTss` and vice versa.
+- **Do not supply both `weeklyHours` and `weeklyTss`:** `mode: "hours"` rejects `weeklyTss` and vice versa.
 - **`off_season_transition` changes `effectiveMesocycle`:** Always report `summary.effectiveMesocycle`, not just the requested mesocycle name.
 - **Hydration hint safety:** Align any ride fluid advice with `min(950 mL/h, 85% sweat rate)`; never recommend `1.0-1.2 L/h` unconditionally.
 - **Weekday cap shortfalls:** Surface shortfall warnings clearly so the rider knows whether to relax weekday caps or lower target volume.
