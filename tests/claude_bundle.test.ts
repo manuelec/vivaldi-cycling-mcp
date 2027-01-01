@@ -109,6 +109,8 @@ test("CB-5: arrows, adjacent code spans, decimals, and banned-jargon lists rende
   assert.equal(render("flag `r2Power < 0.90` / `wPrimeJ < 5,000 J`"), "flag `r2Power` below 0.90 / `wPrimeJ` below 5,000 J");
   assert.equal(render("Never print `CP`, `IF`. Ride at `~75–80% CP`."), "Never print CP, IF. Ride at about 75–80% Critical Power.");
   assert.equal(render('use `mode: "zones"`'), 'use `mode: "zones"`');
+  assert.equal(render("for rides **`> 2 hours` or racing**"), "for rides **over 2 hours or racing**");
+  assert.equal(render("`acclimatized: false` vs `true`"), "`acclimatized: false` vs `acclimatized: true`");
   assert.throws(() => render("broken `span"), /Unbalanced code span/);
 });
 

@@ -241,6 +241,10 @@ const PHRASES = [
     "(missing elevation, entities, namespaced tags):** Explain that every track point needs an elevation (ele) tag for climb detection, and that a literal ampersand inside a name or description tag must be escaped as an XML entity. Namespaced track-point tags are accepted;",
   ],
 
+  // Symmetric boolean code spans for acclimatized comparisons
+  ["`acclimatized: true` vs `false`", "`acclimatized: true` vs `acclimatized: false`"],
+  ["`acclimatized: false` vs `true`", "`acclimatized: false` vs `acclimatized: true`"],
+
   // Sample output fragments shown to the rider
   ["(`Climb-only delta:`)", '("Climb-only delta")'],
   ["(`+14 s / +0.1%`, `-12 W / -3.4%`)", '("+14 s / +0.1%", "-12 W / -3.4%")'],
@@ -317,7 +321,7 @@ function unwrapSpan(span, api) {
     .trim();
   const isExpression = out !== span;
   return plainProse(out).replace(/\b[a-z][A-Za-z0-9_]*\b/g, (word) =>
-    isExpression && word !== "low" && isIdentifier(word, api) ? `\`${word}\`` : word,
+    isExpression && word !== "low" && word !== "hours" && isIdentifier(word, api) ? `\`${word}\`` : word,
   );
 }
 
