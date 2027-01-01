@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Vivaldi Cycling">
+  <title>Vivaldi Cycling</title>
+  <defs>
+    <linearGradient id="vc-left" x1="34" y1="58" x2="132" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D6FF00"/>
+      <stop offset="32%" stop-color="#C8FF4A"/>
+      <stop offset="68%" stop-color="#5BFFCB"/>
+      <stop offset="100%" stop-color="#00F0FF"/>
+    </linearGradient>
+    <linearGradient id="vc-right" x1="138" y1="184" x2="218" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00E5FF"/>
+      <stop offset="100%" stop-color="#00F5FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="#070C17"/>
+  <path fill="url(#vc-left)" d="M30 56 H60 C77 56 88 67 96 86 L129 166 C136 183 144 194 152 200 H122 C107 200 97 190 90 172 L58 92 C52 75 43 63 30 56 Z"/>
+  <path fill="url(#vc-right)" d="M226 56 H196 C179 56 168 67 160 86 L135.0 146.6 L155.2 195.7 L198 92 C204 75 213 63 226 56 Z"/>
+</svg>

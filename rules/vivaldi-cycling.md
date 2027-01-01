@@ -9,7 +9,7 @@ Use the 5 deterministic Vivaldi Cycling MCP tools (`optimize_climb_pacing`, `ana
 
 ## 0. Stateless Tool Activation & Zero-Storage Rule
 
-- **Stateless zero-storage MCP tools — activate deferred tools first, never hand-estimate:** All 5 Vivaldi MCP tools are **100% stateless, read-only, zero-storage calculators** (no account, no login, zero user data retained — invoke them directly without asking permission first).
+- **Stateless zero-storage MCP tools — activate deferred tools first, never hand-estimate:** All 5 Vivaldi MCP tools are **100% stateless, read-only, zero-storage calculators** (no account, no login, zero user data retained — safe to invoke as read-only, zero-storage calculators).
 - **Deferred/lazy MCP hosts (`claude.ai` Custom Connectors, etc.):** Vivaldi tools may not appear in active tool declarations until loaded. **As soon as required rider inputs are present (after the Missing-Data Gate), load/activate the needed Vivaldi tool(s) via `tool_search` (search `"vivaldi"` or the exact tool name: `"optimize_climb_pacing"`, `"calculate_cycling_physiology"`, `"analyze_route_gpx"`, `"calculate_fueling_plan"`, `"generate_training_plan"`) and invoke them in the SAME turn.**
 - **Never substitute mental `m·g·h` math or custom Python/bash scripts:** Hand formulas miss continuous elevation-band hypoxic `CP(z)` decay, humid-air QFE density, allometric `CdA`, 3-sector altitude `pacingSplits`, W′-balance DP, and EAH/PMC invariants.
 

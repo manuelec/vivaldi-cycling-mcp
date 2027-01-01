@@ -6,7 +6,13 @@ Turn Claude (`claude.ai`, Desktop, Cowork, Mobile, Code), ChatGPT (`Plugins`), G
 
 **Free & Open Source (Apache-2.0)** · **No login, no API key, no tracking** · **1-Click Web Guide:** [English (`vivaldi-cycling.app/en/mcp`)](https://vivaldi-cycling.app/en/mcp) · [Italiano (`vivaldi-cycling.app/mcp`)](https://vivaldi-cycling.app/mcp)
 
-Your numbers are processed in memory and discarded immediately after every reply — no accounts, no database, and no stored ride history.
+Your numbers are processed in memory and discarded immediately after every reply — no accounts, no database, and no stored ride history. *(Only zero-PII aggregate operational counters are recorded on MCP routes for uptime and rate-limit health; see [PRIVACY.md](PRIVACY.md).)*
+
+## Privacy & Terms
+
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md) (English) · [https://vivaldi-cycling.app/privacy#mcp](https://vivaldi-cycling.app/privacy#mcp)
+- **Terms of Service:** [https://vivaldi-cycling.app/terms#mcp](https://vivaldi-cycling.app/terms#mcp)
+- **Security & Support:** [SECURITY.md](SECURITY.md) · `vivaldi.cycling@gmail.com` · [GitHub Issues](https://github.com/manuelec/vivaldi-cycling-mcp/issues)
 
 ## What You Can Ask Right Away
 

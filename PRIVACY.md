@@ -1,7 +1,7 @@
 # Privacy Policy
 
-**Effective date:** December 26, 2026 *(updated December 30, 2026)*  
-**Hosted endpoints:** `https://mcp.vivaldi-cycling.app/physics/mcp` (5 tools), `/training/mcp` (1 tool), `/mcp` (defaults to `physics`)  
+**Effective date:** December 26, 2026 *(updated January 1, 2027)*  
+**Hosted endpoints:** `https://mcp.vivaldi-cycling.app/physics/mcp` (all 5 tools), `/training/mcp` (1-tool subset: `generate_training_plan`), `/mcp` (defaults to `physics`)  
 **Website & Web Privacy Notice:** [https://vivaldi-cycling.app/en/mcp](https://vivaldi-cycling.app/en/mcp) ([Italiano](https://vivaldi-cycling.app/mcp)) · [https://vivaldi-cycling.app/privacy#mcp](https://vivaldi-cycling.app/privacy#mcp)  
 **Contact:** `vivaldi.cycling@gmail.com`
 
@@ -17,6 +17,7 @@ Inputs accepted by these tools (FTP, Critical Power, W′, body mass, heart-rate
 
 - This service is not a medical device, health record system, or clinical nutrition service.
 - Do not submit protected health information (PHI), medical diagnoses, prescriptions, credentials, payment data, government identifiers, or personal names/addresses inside GPX waypoints.
+- **Audience / age scope:** Intended for adult cyclists and coaches; not directed at children under 13 (or under 16/18 where local law requires).
 
 ## 3. Minimal Operational Security
 
@@ -27,10 +28,12 @@ Inputs accepted by these tools (FTP, Critical Power, W′, body mass, heart-rate
   - **Never logged or stored:** raw IP addresses, HTTP headers, request bodies, GPX XML, GPS coordinates, weights, FTP/CP/watts, fueling/training inputs, invalid parameter values, or prompts.
 - Optional exported self-hoster telemetry helpers likewise accept only non-identifying operational counts.
 
-## 4. Third Parties
+## 4. Third Parties, Infrastructure & AI Clients
 
+- **Hosting sub-processor:** Hosted endpoints run on **Cloudflare Workers** under [Cloudflare's Customer DPA](https://www.cloudflare.com/cloudflare-customer-dpa/).
+- **AI host / model provider:** When you invoke Vivaldi Cycling MCP from an AI client (such as Anthropic Claude, OpenAI ChatGPT, Google Antigravity, Gemini CLI, or Grok), the parameters you submit and the deterministic results returned pass through that AI provider under your own account, agreement, and privacy policy with that provider. Vivaldi Cycling never retains tool inputs and never uses them to train AI or machine-learning models.
 - No external activity-platform accounts, APIs, routes, or activity exports are queried, stored, or returned.
-- No data is sold, no ad trackers run, and client chat history or unrelated user files are never inspected.
+- No data is sold, no ad trackers run, and client chat history, memory, or unrelated user files are never inspected.
 
 ## 5. Deterministic Calculations and Safety
 

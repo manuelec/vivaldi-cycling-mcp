@@ -1,0 +1,55 @@
+{
+  "name": "vivaldi-cycling",
+  "displayName": "Vivaldi Cycling",
+  "version": "1.1.4",
+  "description": "AI cycling & bike coach: pace climbs and granfondo GPX routes, analyze rides/FTP power, plan endurance nutrition, and build weekly training plans (ciclismo).",
+  "author": {
+    "name": "Vivaldi Cycling",
+    "email": "vivaldi.cycling@gmail.com",
+    "url": "https://vivaldi-cycling.app"
+  },
+  "homepage": "https://vivaldi-cycling.app/en/mcp",
+  "repository": "https://github.com/manuelec/vivaldi-cycling-mcp",
+  "license": "Apache-2.0",
+  "icon": "./assets/icon-512.png",
+  "documentationUrl": "https://vivaldi-cycling.app/en/mcp",
+  "supportUrl": "https://github.com/manuelec/vivaldi-cycling-mcp/issues",
+  "privacyPolicyUrl": "https://vivaldi-cycling.app/privacy#mcp",
+  "termsOfServiceUrl": "https://vivaldi-cycling.app/terms#mcp",
+  "keywords": [
+    "cycling",
+    "bike",
+    "road cycling",
+    "gravel",
+    "ftp",
+    "power",
+    "watts",
+    "pacing",
+    "race time",
+    "gpx",
+    "nutrition",
+    "fueling",
+    "training plan",
+    "training-plan",
+    "training zones",
+    "coach",
+    "ciclismo",
+    "bici",
+    "granfondo",
+    "allenamento",
+    "entrenamiento",
+    "cyclisme",
+    "entrainement",
+    "radsport",
+    "training",
+    "physiology",
+    "endurance"
+  ],
+  "skills": "./skills/",
+  "mcpServers": {
+    "physics": {
+      "type": "http",
+      "url": "https://mcp.vivaldi-cycling.app/physics/mcp"
+    }
+  }
+}
