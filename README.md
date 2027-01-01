@@ -98,7 +98,7 @@ Requires **Node.js 22.18.0 or newer**.
 git clone https://github.com/manuelec/vivaldi-cycling-mcp.git
 cd vivaldi-cycling-mcp
 npm ci
-npm run validate      # typecheck + check:portable + validate:okf + tests
+npm run validate      # typecheck + check:portable + check:plugin-bundle + validate:okf + tests
 npm run check:bundle  # Wrangler dry-run bundle check (< 1 MB)
 ```
 
