@@ -38,7 +38,7 @@ export function loadApiLiterals(root) {
   return literals;
 }
 
-const COMPOUND_IDENTIFIER = /^(?:[a-z][a-z0-9]*(?:[A-Z][A-Za-z0-9]*)+|[a-z][a-z0-9]*(?:_[A-Za-z0-9]+)+)$/;
+const COMPOUND_IDENTIFIER = /^(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[a-z][a-z0-9]*(?:_[A-Za-z0-9]+)+)$/;
 
 const UNITS = new Set(["kJ", "mL", "mmol"]);
 
@@ -275,7 +275,7 @@ function applyPhrases(text, unused) {
   return out;
 }
 
-const TIME_UNIT = /^[+\d.,–-]+(?:\+)?\s?(?:s|min|h|hours|days|weeks)\b/;
+const TIME_UNIT = /^[+\d.,–-]+\s?(?:s|min|h|hours|days|weeks)\b/;
 
 function comparisonWord(op, operand) {
   if (op === ">=") return "at least";
