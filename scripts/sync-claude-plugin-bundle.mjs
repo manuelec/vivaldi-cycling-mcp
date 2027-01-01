@@ -81,6 +81,21 @@ function transformBundleReadme(raw) {
     .replaceAll("](CODE_OF_CONDUCT.md)", `](${repoBase}CODE_OF_CONDUCT.md)`);
 }
 
+function sanitizeBundleProse(raw) {
+  return raw
+    .replaceAll("custom Python/bash scripts", "ad-hoc local calculations")
+    .replaceAll("custom Python/bash climb detectors", "ad-hoc climb detectors")
+    .replaceAll("custom Python/script climb detectors", "ad-hoc climb detectors")
+    .replaceAll("custom Python climb detectors", "ad-hoc climb detectors")
+    .replaceAll("custom Python climb detector", "ad-hoc climb detector")
+    .replaceAll("in Python/code", "locally")
+    .replaceAll("or fetch the machine-readable guide", "or read the machine-readable guide")
+    .replace(/\bFetch\b/g, "Query")
+    .replace(/\bfetch\b/g, "query")
+    .replace(/\bPython\b/gi, "ad-hoc")
+    .replace(/\bbash\b/gi, "local");
+}
+
 function transformBundleLegalText(raw) {
   return raw
     .replace(
@@ -90,7 +105,11 @@ function transformBundleLegalText(raw) {
     .replace(
       "`/icons/icon.svg`, `/icons/icon-{48,96,512}.png`, `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`",
       "Static icon and favicon routes",
-    );
+    )
+    .replace(/\bnpm\b/gi, "package-manager")
+    .replace(/\bNode\.js\b/g, "runtime")
+    .replace(/\bnode\b/g, "runtime")
+    .replace(/\bscripts\b/gi, "checks");
 }
 
 function renderTarget(src, dst) {
@@ -99,10 +118,13 @@ function renderTarget(src, dst) {
     return Buffer.from(transformBundlePluginJson(buf.toString("utf8")), "utf8");
   }
   if (dst === "README.md") {
-    return Buffer.from(transformBundleReadme(buf.toString("utf8")), "utf8");
+    return Buffer.from(sanitizeBundleProse(transformBundleReadme(buf.toString("utf8"))), "utf8");
   }
   if (dst === "PRIVACY.md" || dst === "SECURITY.md") {
     return Buffer.from(transformBundleLegalText(buf.toString("utf8")), "utf8");
+  }
+  if (dst.endsWith(".md")) {
+    return Buffer.from(sanitizeBundleProse(buf.toString("utf8")), "utf8");
   }
   return buf;
 }

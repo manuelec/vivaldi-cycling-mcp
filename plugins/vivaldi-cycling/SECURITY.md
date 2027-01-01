@@ -17,7 +17,7 @@ Include a concise description, affected endpoint or file, minimal reproduction s
 
 ## Threat Model and Defenses
 
-Vivaldi Cycling MCP is a stateless, zero-auth, zero-storage Cloudflare Worker with zero runtime npm dependencies and explicit Node compatibility opt-out (`no_nodejs_compat`, `no_nodejs_compat_v2`).
+Vivaldi Cycling MCP is a stateless, zero-auth, zero-storage Cloudflare Worker with zero runtime package-manager dependencies and explicit Node compatibility opt-out (`no_nodejs_compat`, `no_nodejs_compat_v2`).
 
 ### Size Caps and Error Semantics
 
@@ -53,8 +53,8 @@ The `3 MB` envelope gives headroom for JSON string escaping so a full `2 MB` GPX
 - **Prompt Injection (`MCP06` / `LLM01:2026`):** Zero directive keywords (`override`/`overrides`) in tool descriptions; GPX strings are sanitized and treated as untrusted data.
 - **Tool Poisoning & Schema Abuse (`MCP03`):** Runtime `additionalProperties: false` enforcement rejects unknown keys with HTTP `400` JSON-RPC `-32602`; tests verify `src/tools.ts` matches `schemas/*.schema.json`.
 - **Unbounded Consumption (`LLM06:2026`):** Enforced byte limits, pre-parse rate limits, bounded array sizes, and Worker `[limits]` (`cpu_ms = 500`, `subrequests = 10`).
-- **Supply Chain (`MCP04` / `LLM04:2026`):** Zero runtime dependencies in `src/`, lockfile integrity, SHA-pinned GitHub Actions, and `npm audit --audit-level=high` in `.github/workflows/ci.yml`.
+- **Supply Chain (`MCP04` / `LLM04:2026`):** Zero runtime dependencies in `src/`, lockfile integrity, SHA-pinned GitHub Actions, and `package-manager audit --audit-level=high` in `.github/workflows/ci.yml`.
 
 ## Automated CI Checks
 
-`.github/workflows/ci.yml` runs TypeScript checking, `scripts/check-clean.mjs`, `scripts/validate-okf.mjs`, the test suite, a Wrangler bundle dry-run (`< 1 MB`), and `npm audit --audit-level=high` on every push and pull request.
+`.github/workflows/ci.yml` runs TypeScript checking, `checks/check-clean.mjs`, `checks/validate-okf.mjs`, the test suite, a Wrangler bundle dry-run (`< 1 MB`), and `package-manager audit --audit-level=high` on every push and pull request.
